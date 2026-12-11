@@ -47,8 +47,11 @@
 //  REGLAS QUE NO SE DEBEN ROMPER
 //    1. Las secciones se ven y funcionan IGUAL que sus apps sueltas: no se rediseñan acá.
 //    2. Nada de datos reales en el repositorio: la app sale vacía; las pruebas usan datos inventados.
-//    3. Sin segundo plano: la X guarda todo y cierra (ni ícono junto al reloj ni arranque con
-//       Windows, como Presupuestos JB desde la 1.0.12).
+//    3. SEGUNDO PLANO (PC), pedido por Javier: Serie JB arranca con Windows sin ventana
+//       («--escondida») y queda junto al reloj; la X guarda todo y la esconde ahí; se cierra del
+//       todo con clic derecho en el ícono → «Salir». Ícono y menú: nativos, sin plugins
+//       (windows/runner/flutter_window.cpp); en Dart: lib/serie/marco.dart («Segundo plano»).
+//    3b. UN SOLO RESPALDO (.json) con las tres secciones: lib/serie/respaldo_serie.dart.
 //    4. El AppId del instalador y la firma del APK no se cambian nunca (actualizar sin perder datos).
 //    5. Nada de Mac / iPhone: solo Windows y Android.
 // =====================================================================================
@@ -124,6 +127,7 @@ Future<void> main(List<String> args) async {
     editor: editor,
     prefs: prefs,
     inicial: inicial,
+    escondida: _escritorio && args.contains('--escondida'),
     sincroTrabajo: sTrabajo,
     sincroGastos: sGastos,
     sincroPresupuestos: sPresupuestos,

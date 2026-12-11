@@ -3,6 +3,8 @@ package com.boccanera.seriejb
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -25,6 +27,13 @@ import io.flutter.plugin.common.MethodChannel
 //  nombre, y acá se escribe el archivo ahí. No hace falta ningún permiso de almacenamiento: el
 //  sistema le da a la app acceso solo a ese archivo. Devuelve a Dart el nombre con el que quedó
 //  (Android le agrega « (1)» si ya había uno igual) o null si se canceló.
+//
+//  3. RESPALDO ÚNICO DE SERIE JB (canal "seriejb/respaldo", lo usa lib/serie/respaldo_serie.dart):
+//     · «guardar»: el mismo «Guardar como», pero abre en la carpeta del respaldo anterior
+//       (EXTRA_INITIAL_URI) y se queda con el permiso de ESE archivo (takePersistableUriPermission)
+//       para poder reemplazarlo. Devuelve {nombre, uri}.
+//     · «reemplazar»: escribe directo sobre el respaldo del mes guardado antes (sin preguntar
+//       dónde). Si ya no existe o Android no deja, da error y Dart vuelve a «guardar».
 //  El resto de la app es Flutter.
 // =====================================================================================
 class MainActivity : FlutterActivity() {
@@ -33,6 +42,8 @@ class MainActivity : FlutterActivity() {
     private var bytes: ByteArray? = null
 
     private var canalSerie: MethodChannel? = null
+    /// true = el pedido de «Guardar como» en curso es el respaldo de Serie JB (devuelve {nombre, uri}).
+    private var esRespaldo = false
 
     /// La sección del ícono (alias) o del atajo con que se abrió; null si fue un link u otra cosa.
     private fun seccionDe(intent: Intent?): String? {
@@ -65,11 +76,18 @@ class MainActivity : FlutterActivity() {
             }
         }
         for (canal in listOf("registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como")) {
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canal).setMethodCallHandler { call, result -> guardarComo(call, result) }
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canal).setMethodCallHandler { call, result -> guardarComo(call, result, false) }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/respaldo").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "guardar" -> guardarComo(call, result, true)
+                "reemplazar" -> reemplazar(call, result)
+                else -> result.notImplemented()
+            }
         }
     }
 
-    private fun guardarComo(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+    private fun guardarComo(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result, respaldo: Boolean) {
         run {
             if (call.method != "guardar") {
                 result.notImplemented()
@@ -78,11 +96,20 @@ class MainActivity : FlutterActivity() {
             // Un pedido viejo que quedó colgado (no debería pasar) se da por cancelado.
             resultado?.success(null)
             resultado = result
+            esRespaldo = respaldo
             bytes = call.argument<ByteArray>("bytes")
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = call.argument<String>("tipo") ?: "application/octet-stream"
+                type = call.argument<String>("tipo") ?: (if (respaldo) "application/json" else "application/octet-stream")
                 putExtra(Intent.EXTRA_TITLE, call.argument<String>("nombre") ?: "archivo")
+                // el respaldo abre en la carpeta del anterior
+                val carpeta = call.argument<String>("carpeta")
+                if (respaldo && carpeta != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(carpeta))
+                    } catch (_: Exception) {}
+                }
+                if (respaldo) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
             try {
                 startActivityForResult(intent, pedidoGuardar)
@@ -102,8 +129,10 @@ class MainActivity : FlutterActivity() {
         }
         val r = resultado
         val b = bytes
+        val respaldo = esRespaldo
         resultado = null
         bytes = null
+        esRespaldo = false
         val uri = data?.data
         if (r == null) return
         if (resultCode != Activity.RESULT_OK || uri == null || b == null) {
@@ -111,13 +140,38 @@ class MainActivity : FlutterActivity() {
             return
         }
         // La escritura va en otro hilo (un PDF grande o Google Drive pueden tardar).
+        if (respaldo) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (_: Exception) {}
+        }
         Thread {
             try {
                 escribir(uri, b)
                 val nombre = nombreDe(uri)
-                runOnUiThread { r.success(nombre) }
+                runOnUiThread { if (respaldo) r.success(mapOf("nombre" to nombre, "uri" to uri.toString())) else r.success(nombre) }
             } catch (e: Exception) {
                 runOnUiThread { r.error("escritura", e.message ?: e.toString(), null) }
+            }
+        }.start()
+    }
+
+    /// Reemplaza el respaldo del mes guardado antes (con el permiso que se guardó al crearlo).
+    private fun reemplazar(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+        val u = call.argument<String>("uri")
+        val b = call.argument<ByteArray>("bytes")
+        if (u == null || b == null) {
+            result.error("datos", "Falta el archivo.", null)
+            return
+        }
+        val uri = Uri.parse(u)
+        Thread {
+            try {
+                escribir(uri, b)
+                val nombre = nombreDe(uri)
+                runOnUiThread { result.success(nombre) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("escritura", e.message ?: e.toString(), null) }
             }
         }.start()
     }

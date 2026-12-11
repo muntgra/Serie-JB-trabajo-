@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Silueta del logo de Serie JB (la «S» de tres tramos) para los íconos «temáticos» de Android. -->
+<!-- Silueta del logo de Serie JB (tres tarjetas apiladas, la de adelante con un rayo) para los
+     íconos «temáticos» de Android. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="54" android:translateY="54" android:scaleX="1.18" android:scaleY="1.18">
+    <group android:translateX="54" android:translateY="54" android:scaleX="1.15" android:scaleY="1.15">
         <group android:translateX="-32" android:translateY="-32">
-            <path android:pathData="M40.5,14.8 H32 A8.6,8.6 0 0 0 32,32 A8.6,8.6 0 0 1 32,49.2 H23.5"
-                android:strokeColor="#FFFFFFFF" android:strokeWidth="7.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            <!-- las dos de atrás, solo la parte que asoma -->
+            <path android:fillColor="#99FFFFFF" android:pathData="M30,11 h14 a6,6 0 0 1 6,6 v18 a6,6 0 0 1 -6,6 h-2 v-18 a6,6 0 0 0 -6,-6 h-12 v0 a6,6 0 0 1 6,-6 Z" />
+            <path android:fillColor="#CCFFFFFF" android:pathData="M25,17 h14 a6,6 0 0 1 6,6 v18 a6,6 0 0 1 -6,6 h-2 v-18 a6,6 0 0 0 -6,-6 h-12 v0 a6,6 0 0 1 6,-6 Z" />
+            <!-- la de adelante, con el rayo calado -->
+            <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+                android:pathData="M20,23 h14 a6,6 0 0 1 6,6 v18 a6,6 0 0 1 -6,6 h-14 a6,6 0 0 1 -6,-6 v-18 a6,6 0 0 1 6,-6 Z M28.8,29 L21.8,39 H26.3 L24.8,47 L32.2,36.6 H27.8 L28.8,29 Z" />
         </group>
     </group>
 </vector>

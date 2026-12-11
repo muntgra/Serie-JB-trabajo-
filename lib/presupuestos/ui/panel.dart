@@ -174,8 +174,8 @@ class PanelMenu extends StatelessWidget {
             ],
             entre,
             seccion('Respaldo', 'UN solo archivo .json con todo. Guardalo en Drive de vez en cuando: el del mes se reemplaza.'),
-            tarjeta(Ic.guardar, verde, 'Exportar respaldo', 'Todos los presupuestos, la papelera y tus datos', () => accion(() => exportarRespaldo(pantalla, editor))),
-            tarjeta(Ic.subir, gris, 'Importar .json', 'Un respaldo, o presupuestos sueltos (varios a la vez, también los del HTML)', () => accion(() => importar(pantalla, editor)), atajo: 'Ctrl O'),
+            tarjeta(Ic.guardar, verde, 'Exportar respaldo', 'Un solo archivo con todo Serie JB (las tres secciones)', () => accion(() => exportarRespaldo(pantalla, editor))),
+            tarjeta(Ic.subir, gris, 'Importar .json', 'El respaldo de Serie JB, o presupuestos sueltos (varios a la vez)', () => accion(() => importar(pantalla, editor)), atajo: 'Ctrl O'),
             if (!Platform.isAndroid) ...[
               entre,
               seccion('Dónde se guardan los PDF', 'Por ejemplo, tu carpeta de presupuestos de Google Drive. Es de esta PC.'),

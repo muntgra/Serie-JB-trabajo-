@@ -26,6 +26,7 @@ import '../datos/gastos.dart';
 import '../datos/reporte.dart';
 import '../datos/respaldo.dart';
 import '../datos/util.dart';
+import '../../serie/respaldo_serie.dart' show respaldoSerie;
 import 'estilo.dart';
 import 'iconos.dart';
 
@@ -88,6 +89,9 @@ Future<String?> guardarComo(BuildContext context, {required String nombre, requi
 // ── Respaldo ────────────────────────────────────────────────────────────────────────
 
 Future<void> exportarRespaldo(BuildContext context, Gastos s) async {
+  // Serie JB: un solo respaldo con todo (lib/serie/respaldo_serie.dart)
+  final serie = respaldoSerie;
+  if (serie != null) return serie.exportar(context, avisar: (t) => aviso(context, t));
   await s.guardarAhora();
   if (!context.mounted) return;
   final n = await guardarComo(context, nombre: nombreRespaldo(), extension: 'json', tipo: 'application/json', etiqueta: 'Respaldo de gastos (.json)', bytes: utf8.encode(s.respaldoTexto()));
@@ -98,6 +102,8 @@ Future<void> exportarRespaldo(BuildContext context, Gastos s) async {
 Future<XFile?> Function({List<XTypeGroup> acceptedTypeGroups, String? confirmButtonText}) elegirArchivo = openFile;
 
 Future<void> importarRespaldo(BuildContext context, Gastos s) async {
+  final serie = respaldoSerie;
+  if (serie != null) return serie.importar(context);
   final f = await elegirArchivo(
     acceptedTypeGroups: Platform.isAndroid
         ? const [XTypeGroup(label: 'Respaldo (.json)', mimeTypes: ['application/json', 'text/json', 'text/plain'], extensions: ['json'])]

@@ -15,6 +15,9 @@
 ;    Al desinstalar se van todos juntos.
 ;  · Los DATOS no se tocan nunca: viven aparte, en %APPDATA%\Serie JB (Trabajo). Antes de
 ;    actualizar o desinstalar se le pide a la app abierta que guarde y se cierre («--salir»).
+;  · SEGUNDO PLANO: arranca con Windows sin ventana («--escondida»), y queda junto al reloj como
+;    Drive, Mega u OBS (valor «Serie JB» en HKCU\...\Run; se puede apagar desde el Administrador
+;    de tareas → Aplicaciones de arranque). Al desinstalar se borra ese valor.
 ;  · EL AppId NO SE CAMBIA NUNCA: es lo que hace que una versión nueva se instale encima.
 ; La versión la pone la compilación automática (variable APP_VERSION).
 
@@ -73,6 +76,10 @@ Name: "{autodesktop}\{#Nombre}"; Filename: "{app}\{#Exe}"; IconFilename: "{app}\
 Name: "{autodesktop}\Registro de Trabajo (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=trabajo"; IconFilename: "{app}\iconos\trabajo.ico"; AppUserModelID: "Boccanera.SerieJB.Trabajo"
 Name: "{autodesktop}\Registro de Gastos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=gastos"; IconFilename: "{app}\iconos\gastos.ico"; AppUserModelID: "Boccanera.SerieJB.Gastos"
 Name: "{autodesktop}\Presupuestos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=presupuestos"; IconFilename: "{app}\iconos\presupuestos.ico"; AppUserModelID: "Boccanera.SerieJB.Presupuestos"
+
+[Registry]
+; arranque con Windows, escondida junto al reloj (ver windows/runner/main.cpp)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Serie JB"; ValueData: """{app}\{#Exe}"" --escondida"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "Abrir {#Nombre}"; Flags: nowait postinstall skipifsilent

@@ -19,6 +19,8 @@
 //    sección (flutter_window.cpp → canal «seriejb/abrir» → lib/serie/marco.dart).
 //    Excepción: «--salir» (lo usa el instalador antes de actualizar) sigue, escondida, para que
 //    la parte en Dart le pida a la copia abierta que guarde y se cierre (lib/serie/timbre.dart).
+//  · SEGUNDO PLANO: Serie JB arranca con Windows («--escondida»: sin ventana, solo el ícono junto
+//    al reloj) y la X la esconde ahí; se cierra del todo con clic derecho en el ícono → «Salir».
 //  · BARRA DE TAREAS: cada acceso directo tiene su «identidad» (AppUserModelID, la misma que le
 //    pone el instalador al acceso). Así, si Javier ancla «Gastos» a la barra de tareas y abre
 //    la app desde ahí, la ventana aparece en ESE ícono anclado.
@@ -54,9 +56,12 @@ const wchar_t* IdentidadDe(const std::string& seccion) {
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   const bool salir = wcsstr(command_line, L"--salir") != nullptr;
+  const bool escondida = wcsstr(command_line, L"--escondida") != nullptr;
   const std::string seccion = SeccionPedida(command_line);
   HANDLE instance_mutex = ::CreateMutexW(nullptr, TRUE, L"SerieJB.InstanciaUnica");
   if (::GetLastError() == ERROR_ALREADY_EXISTS && !salir) {
+    // (arranque con Windows y ya hay una abierta: no hace nada)
+    if (escondida) return EXIT_SUCCESS;
     HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Serie JB (Trabajo)");
     if (existing) {
       COPYDATASTRUCT cds{};
@@ -66,8 +71,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       DWORD_PTR resultado = 0;
       ::SendMessageTimeoutW(existing, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds),
                             SMTO_ABORTIFHUNG, 3000, &resultado);
+      // (escondida junto al reloj: vuelve como estaba, maximizada o no; si nunca se mostró, la
+      // parte en Dart la maximiza si corresponde: ver _mostrar en lib/serie/marco.dart)
       if (!::IsWindowVisible(existing)) {
-        ::ShowWindow(existing, SW_SHOWMAXIMIZED);
+        ::ShowWindow(existing, SW_SHOW);
       } else if (::IsIconic(existing)) {
         ::ShowWindow(existing, SW_RESTORE);
       }
@@ -75,8 +82,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
     return EXIT_SUCCESS;
   }
-  // («--salir» arranca escondida: solo le pide a la copia abierta que guarde y se cierre.)
-  g_arrancar_escondida = salir;
+  // «--escondida»: arranque con Windows, sin mostrar la ventana (queda el ícono junto al reloj).
+  // («--salir» también arranca escondida: solo le pide a la copia abierta que guarde y se cierre.)
+  g_arrancar_escondida = salir || escondida;
 
   // (antes de crear la ventana: así la barra de tareas la agrupa con su acceso directo)
   ::SetCurrentProcessExplicitAppUserModelID(IdentidadDe(seccion));

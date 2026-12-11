@@ -5,6 +5,7 @@
 //    · el encabezado con el logo y el mes;
 //    · una tarjeta por sección (Registro de Trabajo, Registro de Gastos, Presupuestos) con un
 //      resumen del mes que se lee de sus datos (solo se LEE: acá no se cambia nada);
+//    · el RESPALDO ÚNICO: un solo .json con las tres secciones (lib/serie/respaldo_serie.dart);
 //    · la apariencia de esta pantalla (cada sección tiene la suya en su menú ☰, como siempre).
 //  Tocar una tarjeta lleva a esa sección; en la PC también está la barra de la izquierda.
 // =====================================================================================
@@ -17,6 +18,7 @@ import '../presupuestos/datos/editor.dart';
 import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
 import 'cambiar.dart';
+import 'respaldo_serie.dart';
 import 'secciones.dart';
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -139,7 +141,10 @@ class InicioSerie extends StatelessWidget {
                             ],
                           ]),
                         ),
-                      SizedBox(height: angosto ? 28 : 40),
+                      SizedBox(height: angosto ? 20 : 28),
+                      // ── Respaldo único ──
+                      _Respaldo(angosto: angosto),
+                      SizedBox(height: angosto ? 24 : 32),
                       // ── Apariencia de esta pantalla ──
                       _Apariencia(modo: modoTema, alCambiar: alCambiarTema),
                       const SizedBox(height: 16),
@@ -215,6 +220,74 @@ class _TarjetaState extends State<_Tarjeta> {
                 const SizedBox(width: 6),
                 Icono(IcG.right, size: 16, color: _h ? p.azul : p.suave),
               ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «Respaldo de todo»: exportar e importar el .json único de Serie JB.
+class _Respaldo extends StatelessWidget {
+  const _Respaldo({required this.angosto});
+  final bool angosto;
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    Widget boton(List<String> icono, String texto, VoidCallback alTocar, {bool principal = false}) => _BotonRespaldo(icono: icono, texto: texto, principal: principal, alTocar: alTocar);
+    final textos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Respaldo de todo', style: _ts(15, w: FontWeight.w800, c: p.fuerte)),
+      const SizedBox(height: 4),
+      Text('Un solo archivo con las tres secciones («${nombreRespaldoSerie()}»). Se acuerda de la carpeta: «Guardar», «Reemplazar» y listo.', style: _ts(12.5, c: p.tenue, h: 1.45)),
+    ]);
+    final botones = Wrap(spacing: 10, runSpacing: 10, children: [
+      boton(Ic.guardar, 'Exportar respaldo', () => respaldoSerie?.exportar(context), principal: true),
+      boton(Ic.subir, 'Importar', () => respaldoSerie?.importar(context)),
+    ]);
+    return Container(
+      padding: EdgeInsets.all(angosto ? 16 : 20),
+      decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.borde)),
+      child: angosto
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [textos, const SizedBox(height: 14), botones])
+          : Row(children: [Expanded(child: textos), const SizedBox(width: 20), botones]),
+    );
+  }
+}
+
+class _BotonRespaldo extends StatefulWidget {
+  const _BotonRespaldo({required this.icono, required this.texto, required this.principal, required this.alTocar});
+  final List<String> icono;
+  final String texto;
+  final bool principal;
+  final VoidCallback alTocar;
+  @override
+  State<_BotonRespaldo> createState() => _BotonRespaldoState();
+}
+
+class _BotonRespaldoState extends State<_BotonRespaldo> {
+  bool _h = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    final fondo = widget.principal ? (_h ? (p.oscuro ? const Color(0xFF3B82F6) : const Color(0xFF1D4ED8)) : p.azul) : (_h ? p.tarjetaHover : Colors.transparent);
+    final color = widget.principal ? Colors.white : p.fuerte;
+    return Semantics(
+      button: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _h = true),
+        onExit: (_) => setState(() => _h = false),
+        child: GestureDetector(
+          onTap: widget.alTocar,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(12), border: widget.principal ? null : Border.all(color: p.borde)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icono(widget.icono, size: 18, color: color),
+              const SizedBox(width: 8),
+              Text(widget.texto, style: _ts(13.5, w: FontWeight.w700, c: color)),
             ]),
           ),
         ),

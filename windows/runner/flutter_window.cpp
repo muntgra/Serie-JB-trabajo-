@@ -6,6 +6,22 @@
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+
+namespace {
+// Mensaje que manda el ícono junto al reloj, y los comandos de su menú.
+constexpr UINT kMsgBandeja = WM_APP + 77;
+constexpr UINT kAbrir = 1, kSalir = 2;
+
+// UTF-8 (lo que manda Dart) → texto de Windows.
+std::wstring Ancho(const std::string& s) {
+  if (s.empty()) return std::wstring();
+  const int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+  std::wstring w(n, L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+  return w;
+}
+}  // namespace
 
 // true = no mostrar la ventana al arrancar (ver main.cpp: «--escondida» / «--salir»).
 bool g_arrancar_escondida = false;
@@ -41,6 +57,29 @@ bool FlutterWindow::OnCreate() {
   abrir_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "seriejb/abrir",
       &flutter::StandardMethodCodec::GetInstance());
+  // Canal «seriejb/bandeja» y el ícono junto al reloj (ver flutter_window.h).
+  bandeja_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "seriejb/bandeja",
+      &flutter::StandardMethodCodec::GetInstance());
+  bandeja_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "aviso") {
+          std::string titulo, texto;
+          if (const auto* m = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto t = m->find(flutter::EncodableValue("titulo"));
+            auto x = m->find(flutter::EncodableValue("texto"));
+            if (t != m->end()) if (const auto* v = std::get_if<std::string>(&t->second)) titulo = *v;
+            if (x != m->end()) if (const auto* v = std::get_if<std::string>(&x->second)) texto = *v;
+          }
+          AvisoBandeja(Ancho(titulo), Ancho(texto));
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+  msg_barra_creada_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  PonerBandeja();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -56,8 +95,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  SacarBandeja();
   nav_channel_ = nullptr;
   abrir_channel_ = nullptr;
+  bandeja_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -79,13 +120,29 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  // (si el Explorador de Windows se reinicia, el ícono junto al reloj se pone de nuevo)
+  if (msg_barra_creada_ != 0 && message == msg_barra_creada_) {
+    bandeja_puesta_ = false;
+    PonerBandeja();
+    return 0;
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
-    // Botones laterales del mouse (o teclas «Atrás» / «Adelante») que Windows manda como comando:
-    // se pasan a la app (lib/ui/navegacion.dart). Los que llegan como botón del mouse los ve
-    // Flutter solo; si llegan por los dos lados, la app descarta el repetido.
+    // El ícono junto al reloj: clic → mostrar la ventana; clic derecho → menú.
+    case kMsgBandeja:
+      switch (LOWORD(lparam)) {
+        case WM_LBUTTONUP:
+          if (bandeja_channel_) bandeja_channel_->InvokeMethod("mostrar", nullptr);
+          return 0;
+        case WM_RBUTTONUP:
+        case WM_CONTEXTMENU:
+          MenuBandeja();
+          return 0;
+      }
+      return 0;
     // Otra copia (un acceso directo) pide una sección: llega la clave («gastos», «inicio»...).
     case WM_COPYDATA: {
       const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
@@ -98,6 +155,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
     }
+    // Botones laterales del mouse (o teclas «Atrás» / «Adelante») que Windows manda como comando:
+    // se pasan a la app (lib/serie/marco.dart, botonMouse). Los que llegan como botón del mouse
+    // los ve Flutter solo; si llegan por los dos lados, la app descarta el repetido.
     case WM_APPCOMMAND: {
       const int cmd = GET_APPCOMMAND_LPARAM(lparam);
       if ((cmd == APPCOMMAND_BROWSER_BACKWARD || cmd == APPCOMMAND_BROWSER_FORWARD) && nav_channel_) {
@@ -111,4 +171,62 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+// ── Ícono junto al reloj ─────────────────────────────────────────────────────────────
+
+void FlutterWindow::PonerBandeja() {
+  if (bandeja_puesta_) return;
+  bandeja_ = {};
+  bandeja_.cbSize = sizeof(bandeja_);
+  bandeja_.hWnd = GetHandle();
+  bandeja_.uID = 1;
+  bandeja_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  bandeja_.uCallbackMessage = kMsgBandeja;
+  bandeja_.hIcon = static_cast<HICON>(::LoadImageW(
+      ::GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+  wcscpy_s(bandeja_.szTip, L"Serie JB (Trabajo)");
+  bandeja_puesta_ = ::Shell_NotifyIconW(NIM_ADD, &bandeja_) != FALSE;
+}
+
+void FlutterWindow::SacarBandeja() {
+  if (!bandeja_puesta_) return;
+  ::Shell_NotifyIconW(NIM_DELETE, &bandeja_);
+  bandeja_puesta_ = false;
+  if (bandeja_.hIcon) {
+    ::DestroyIcon(bandeja_.hIcon);
+    bandeja_.hIcon = nullptr;
+  }
+}
+
+void FlutterWindow::MenuBandeja() {
+  HMENU menu = ::CreatePopupMenu();
+  if (!menu) return;
+  ::AppendMenuW(menu, MF_STRING, kAbrir, L"Abrir Serie JB");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kSalir, L"Salir (cerrar del todo)");
+  ::SetMenuDefaultItem(menu, kAbrir, FALSE);
+  POINT p;
+  ::GetCursorPos(&p);
+  // (para que el menú se cierre al hacer clic en otro lado)
+  ::SetForegroundWindow(GetHandle());
+  const UINT elegido = static_cast<UINT>(::TrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.x, p.y, 0,
+      GetHandle(), nullptr));
+  ::PostMessageW(GetHandle(), WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+  if (!bandeja_channel_) return;
+  if (elegido == kAbrir) bandeja_channel_->InvokeMethod("mostrar", nullptr);
+  if (elegido == kSalir) bandeja_channel_->InvokeMethod("salir", nullptr);
+}
+
+void FlutterWindow::AvisoBandeja(const std::wstring& titulo, const std::wstring& texto) {
+  if (!bandeja_puesta_) return;
+  NOTIFYICONDATAW n = bandeja_;
+  n.uFlags = NIF_INFO;
+  n.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  wcsncpy_s(n.szInfoTitle, titulo.c_str(), _TRUNCATE);
+  wcsncpy_s(n.szInfo, texto.c_str(), _TRUNCATE);
+  ::Shell_NotifyIconW(NIM_MODIFY, &n);
 }

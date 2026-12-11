@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ícono adaptable de Serie JB: fondo casi negro (el de todas las apps JB) + la «S» de tres
-     tramos (azul, gris claro y gris oscuro: las tres secciones en una), en
+<!-- Ícono adaptable de Serie JB: fondo casi negro (el de todas las apps JB) + las TRES TARJETAS
+     apiladas (dos grises atrás y la azul adelante con un rayo: las tres apps en una), en
      mipmap-*/ic_launcher_foreground.png; el mismo dibujo que assets/serie/logo.png, el ícono de
-     Windows y lib/serie/intro_serie.dart (PintorS). -->
+     Windows y lib/serie/intro_serie.dart (PintorLogo). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>

@@ -186,35 +186,40 @@ class InicioState extends State<Inicio> {
   /// Botones ATRÁS / ADELANTE del mouse y Alt + ← / → (navegacion.dart). Atrás cierra primero lo
   /// que esté encima (ventana, menú ☰), después sale del presupuesto a la lista y, en la lista,
   /// limpia la búsqueda o el filtro. Adelante vuelve a abrir el presupuesto del que se salió.
-  void _navegar(bool adelante) {
-    if (!mounted) return;
+  /// Atrás / Adelante (mouse). Devuelve si hizo algo (en Serie JB, si no hizo nada, el marco
+  /// vuelve a la pantalla general o va a la sección siguiente).
+  bool _navegar(bool adelante) {
+    if (!mounted) return false;
     if (_hayVentana) {
       if (!adelante) Navigator.of(context).maybePop();
-      return;
+      return !adelante;
     }
     final s = _scaffold.currentState;
     if (s?.isDrawerOpen ?? false) {
       if (!adelante) s!.closeDrawer();
-      return;
+      return !adelante;
     }
     final a = ed.actual;
     if (adelante) {
-      if (a != null || _adelanteId == null) return;
+      if (a != null || _adelanteId == null) return false;
       for (final x in ed.lista) {
         if (x.id == _adelanteId) {
           abrir(x);
-          return;
+          return true;
         }
       }
       _adelanteId = null; // (se eliminó mientras tanto)
-      return;
+      return false;
     }
     if (a != null) {
       volver();
+      return true;
     } else if (filtro.buscar.text.isNotEmpty || filtro.estado != 'todos') {
       filtro.reiniciar();
       FocusManager.instance.primaryFocus?.unfocus();
+      return true;
     }
+    return false;
   }
 
   /// La barra de secciones de la PC (y las pruebas) saltan a una sección del formulario.

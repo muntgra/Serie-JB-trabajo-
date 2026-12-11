@@ -22,7 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Quién atiende Atrás / Adelante (lo registra la pantalla principal). true = adelante.
-void Function(bool adelante)? alNavegar;
+bool Function(bool adelante)? alNavegar;
 
 /// Serie JB: si Presupuestos es la sección a la vista (lo pone lib/serie/marco.dart).
 bool Function()? navegacionActiva;
@@ -31,13 +31,18 @@ DateTime? _ultima;
 bool? _ultimaDir;
 
 /// Atrás / Adelante, venga por donde venga (botón del mouse, comando de Windows o teclado).
-void navegar(bool adelante) {
+/// Devuelve si Presupuestos hizo algo con eso.
+bool navegar(bool adelante) {
   final ahora = DateTime.now();
-  if (_ultima != null && _ultimaDir == adelante && ahora.difference(_ultima!).inMilliseconds < 350) return;
+  if (_ultima != null && _ultimaDir == adelante && ahora.difference(_ultima!).inMilliseconds < 350) return true;
   _ultima = ahora;
   _ultimaDir = adelante;
-  alNavegar?.call(adelante);
+  return alNavegar?.call(adelante) ?? false;
 }
+
+/// Serie JB: los botones del mouse los atiende el marco para TODA la app (lib/serie/marco.dart),
+/// que le pasa a Presupuestos los suyos con [navegar]. Entonces BotonesMouse no escucha nada.
+bool navegacionEnSerie = false;
 
 const _canal = MethodChannel('seriejb/nav');
 bool _canalListo = false;
@@ -53,6 +58,7 @@ class _BotonesMouseState extends State<BotonesMouse> {
   @override
   void initState() {
     super.initState();
+    if (navegacionEnSerie) return;
     if (!_canalListo) {
       _canalListo = true;
       try {
@@ -72,5 +78,5 @@ class _BotonesMouseState extends State<BotonesMouse> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(behavior: HitTestBehavior.translucent, onPointerDown: _abajo, child: widget.child);
+  Widget build(BuildContext context) => navegacionEnSerie ? widget.child : Listener(behavior: HitTestBehavior.translucent, onPointerDown: _abajo, child: widget.child);
 }

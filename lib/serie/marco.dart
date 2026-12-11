@@ -33,6 +33,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -56,6 +57,7 @@ import '../trabajo/ui/inicio.dart' as it;
 import 'cambiar.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
+import 'respaldo_serie.dart';
 import 'rutas.dart';
 import 'secciones.dart';
 import 'timbre.dart';
@@ -95,6 +97,24 @@ class PrefsSerie {
   }
 
   set tema(String t) => _escribir(_prefs, {..._leer(_prefs), 'tema': t});
+
+  /// Si ya se avisó (una sola vez) que la X deja Serie JB junto al reloj.
+  bool get avisoBandeja => _leer(_prefs)['avisoBandeja'] == true;
+  set avisoBandeja(bool v) => _escribir(_prefs, {..._leer(_prefs), 'avisoBandeja': v});
+
+  /// Carpeta donde se guardó el último respaldo (PC: ruta; celular: la carpeta elegida, como
+  /// dirección de Android). Ver lib/serie/respaldo_serie.dart.
+  String? get carpetaRespaldo => _leer(_prefs)['carpetaRespaldo'] as String?;
+  set carpetaRespaldo(String? v) => _escribir(_prefs, {..._leer(_prefs), 'carpetaRespaldo': v});
+
+  /// Celular: el último respaldo guardado ({uri, nombre, mes}), para poder reemplazar el del mes.
+  Map<String, dynamic>? get ultimoRespaldoAndroid {
+    final v = _leer(_prefs)['ultimoRespaldo'];
+    return v is Map ? Map<String, dynamic>.from(v) : null;
+  }
+
+  set ultimoRespaldoAndroid(Map<String, dynamic>? v) => _escribir(_prefs, {..._leer(_prefs), 'ultimoRespaldo': v});
+
   Map<String, dynamic>? leerVentana() {
     final v = _leer(_ventana);
     return v.isEmpty ? null : v;
@@ -123,6 +143,7 @@ class SerieApp extends StatefulWidget {
     this.sincroGastos,
     this.sincroPresupuestos,
     this.introGeneral = true,
+    this.escondida = false,
   });
   final Registro registro;
   final Gastos gastos;
@@ -135,6 +156,8 @@ class SerieApp extends StatefulWidget {
   final rp.Sincronizador? sincroPresupuestos;
   /// La intro animada de Serie JB al abrir la pantalla general (las pruebas la apagan).
   final bool introGeneral;
+  /// Arrancó con Windows, sin ventana («--escondida»): sin intro; la ventana se arma al mostrarla.
+  final bool escondida;
 
   @override
   State<SerieApp> createState() => SerieAppState();
@@ -158,7 +181,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   StreamSubscription<Uri>? _links;
   bool _cerrando = false;
   /// La intro de Serie JB (solo al abrir la app general, no un acceso directo de una sección).
-  late bool _intro = widget.introGeneral && widget.inicial == Seccion.inicio;
+  late bool _intro = widget.introGeneral && !widget.escondida && widget.inicial == Seccion.inicio;
+  /// false mientras la ventana nunca se mostró (arranque escondido): al mostrarla por primera vez
+  /// sale maximizada si así quedó la última vez (el runner solo maximiza al mostrarla él).
+  late bool _yaMostrada = !widget.escondida;
 
   @override
   void initState() {
@@ -166,11 +192,22 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _armadas.add(nav.actual);
     nav.addListener(_cambioSeccion);
     np.navegacionActiva = () => nav.actual == Seccion.presupuestos;
+    // los botones Atrás / Adelante del mouse los atiende el marco para toda la app
+    np.navegacionEnSerie = true;
+    _canalNav.setMethodCallHandler((c) async {
+      if (c.method == 'nav') botonMouse(c.arguments == 'adelante');
+      return null;
+    });
+    HardwareKeyboard.instance.addHandler(_teclasNav);
+    _anterior = nav.actual;
+    // el respaldo único (lo usan la pantalla general y el menú de cada sección)
+    respaldoSerie = RespaldoSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, prefs: widget.prefs, contextoDe: _contextoDe);
     _tHora = Timer.periodic(const Duration(minutes: 1), (_) => _cambioHora());
     WidgetsBinding.instance.addObserver(this);
     canalSerie.setMethodCallHandler(_delNativo);
     if (Platform.isWindows) {
       windowManager.addListener(this);
+      _canalBandeja.setMethodCallHandler(_deLaBandeja);
       _abrirTimbre();
     }
     _escucharLinks();
@@ -186,6 +223,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (Platform.isWindows) windowManager.removeListener(this);
     WidgetsBinding.instance.removeObserver(this);
     canalSerie.setMethodCallHandler(null);
+    _canalNav.setMethodCallHandler(null);
+    respaldoSerie = null;
+    if (Platform.isWindows) _canalBandeja.setMethodCallHandler(null);
+    HardwareKeyboard.instance.removeHandler(_teclasNav);
     for (final f in _scopes.values) {
       f.dispose();
     }
@@ -196,6 +237,16 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   void _cambioSeccion() {
     if (!mounted) return;
+    // historial para Atrás / Adelante del mouse (lo que no vino del propio historial)
+    if (nav.actual != _anterior) {
+      if (!_porHistorial) {
+        _historial.add(_anterior);
+        if (_historial.length > 30) _historial.removeAt(0);
+        _adelanteHist.clear();
+      }
+      _porHistorial = false;
+      _anterior = nav.actual;
+    }
     setState(() {
       _armadas.add(nav.actual);
       // (si mientras corre la intro se pide una sección —su acceso directo—, la intro se corta)
@@ -208,6 +259,16 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       if (!scope.hasFocus) scope.requestFocus();
       _bordesDelSistema();
     });
+  }
+
+  /// Lleva a la sección [s] (armándola si hace falta) y devuelve el contexto de su navegador.
+  Future<BuildContext?> _contextoDe(Seccion s) async {
+    if (!mounted) return null;
+    nav.irA(s);
+    for (var i = 0; i < 3 && _navs[s]!.currentContext == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    return _navs[s]!.currentContext;
   }
 
   /// Pedidos de la parte nativa: la ventana ya abierta recibe el acceso directo de una sección.
@@ -234,6 +295,12 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   Future<void> _mostrar() async {
     try {
+      if (!_yaMostrada) {
+        _yaMostrada = true;
+        final v = widget.prefs.leerVentana();
+        await windowManager.show();
+        if (v == null || v['maximizada'] != false) await windowManager.maximize();
+      }
       await windowManager.show();
       if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.focus();
@@ -252,6 +319,69 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         nav.irA(s);
       }, onError: (_) {});
     } catch (_) {}
+  }
+
+  // ── Botones Atrás / Adelante del mouse (y Alt + ← / →), en TODA la app ───────────
+  //  Llegan como botón del mouse (Listener del armado), como comando de Windows (WM_APPCOMMAND,
+  //  canal «seriejb/nav») o por teclado. Una misma pulsación puede llegar por dos caminos: se
+  //  descarta la repetida. Qué hace ATRÁS, en orden (lo primero que aplique):
+  //    1. en Presupuestos, lo suyo de siempre (cerrar ventana o menú, volver a la lista, limpiar
+  //       la búsqueda: ui/navegacion.dart);
+  //    2. si en la sección hay una ventana abierta encima (o un panel que se cierra con «atrás»,
+  //       como los de Trabajo), la cierra;
+  //    3. si no, vuelve a donde estabas antes (otra sección o la pantalla general; si no hay un
+  //       «antes», a la pantalla general).
+  //  ADELANTE: en Presupuestos reabre el presupuesto del que saliste; si no, vuelve a la sección
+  //  de la que te fuiste con Atrás.
+
+  final _historial = <Seccion>[];
+  final _adelanteHist = <Seccion>[];
+  late Seccion _anterior;
+  bool _porHistorial = false;
+  DateTime? _ultimoBoton;
+  bool? _ultimoDir;
+  static const _canalNav = MethodChannel('seriejb/nav');
+
+  bool _teclasNav(KeyEvent e) {
+    if (e is! KeyDownEvent || !HardwareKeyboard.instance.isAltPressed || _intro) return false;
+    if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      botonMouse(false);
+      return true;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.arrowRight) {
+      botonMouse(true);
+      return true;
+    }
+    return false;
+  }
+
+  void _punteroAbajo(PointerDownEvent e) {
+    if (e.kind != PointerDeviceKind.mouse) return;
+    if (e.buttons & kBackMouseButton != 0) botonMouse(false);
+    if (e.buttons & kForwardMouseButton != 0) botonMouse(true);
+  }
+
+  /// Atrás (false) o Adelante (true).
+  Future<void> botonMouse(bool adelante) async {
+    if (!mounted || _intro) return;
+    final ahora = DateTime.now();
+    if (_ultimoBoton != null && _ultimoDir == adelante && ahora.difference(_ultimoBoton!).inMilliseconds < 350) return;
+    _ultimoBoton = ahora;
+    _ultimoDir = adelante;
+    final s = nav.actual;
+    if (s == Seccion.presupuestos && np.navegar(adelante)) return;
+    if (!adelante && s != Seccion.inicio) {
+      final n = _navs[s]!.currentState;
+      if (n != null && await n.maybePop()) return;
+    }
+    final de = adelante ? _adelanteHist : _historial;
+    final a = adelante ? _historial : _adelanteHist;
+    // (sin historial, Atrás en una sección lleva a la pantalla general)
+    if (de.isEmpty && (adelante || s == Seccion.inicio)) return;
+    final destino = de.isEmpty ? Seccion.inicio : de.removeLast();
+    a.add(s);
+    _porHistorial = true;
+    nav.irA(destino);
   }
 
   // ── Atrás (celular) ───────────────────────────────────────────────────────────
@@ -347,8 +477,43 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     }
   }
 
+  // ── Segundo plano (PC) ────────────────────────────────────────────────────────
+  //  Serie JB queda abierta junto al reloj (como Drive, Mega u OBS), así las sincronizaciones por
+  //  Wi-Fi siguen atendiendo al celular y abrir un acceso directo es instantáneo:
+  //    · arranca con Windows sin ventana («--escondida»: lo pone el instalador en «Inicio»);
+  //    · la X ESCONDE la ventana (antes guarda todo); la primera vez avisa con un globito;
+  //    · el ícono junto al reloj: clic → la muestra; clic derecho → «Abrir» / «Salir».
+  //  El ícono y su menú los hace el runner (windows/runner/flutter_window.cpp, canal
+  //  «seriejb/bandeja»). Cerrar del todo: «Salir» del menú, o «--salir» (lo usa el instalador).
+  static const _canalBandeja = MethodChannel('seriejb/bandeja');
+
+  Future<Object?> _deLaBandeja(MethodCall c) async {
+    if (c.method == 'mostrar') await _mostrar();
+    if (c.method == 'salir') await _salir();
+    return null;
+  }
+
+  /// La X: esconde la ventana (Serie JB sigue junto al reloj).
+  Future<void> esconder() async {
+    if (_cerrando) return;
+    await _guardarTodo();
+    await _guardarVentana();
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+    if (!widget.prefs.avisoBandeja) {
+      widget.prefs.avisoBandeja = true;
+      try {
+        await _canalBandeja.invokeMethod('aviso', {
+          'titulo': 'Serie JB sigue abierta',
+          'texto': 'Quedó acá, junto al reloj. Clic en el ícono para volver; clic derecho → «Salir» para cerrarla del todo.',
+        });
+      } catch (_) {}
+    }
+  }
+
   @override
-  void onWindowClose() => _salir();
+  void onWindowClose() => esconder();
 
   Future<void> _guardarVentana() async {
     try {
@@ -360,7 +525,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     } catch (_) {}
   }
 
-  /// Cierre (la X, o «--salir» del instalador antes de actualizar). Como en las apps sueltas: si
+  /// Cierre del todo («Salir» del ícono junto al reloj, o «--salir» del instalador antes de
+  /// actualizar; la X solo esconde: ver esconder). Como en las apps sueltas: si
   /// en Trabajo hay una jornada a medio cargar, o en Gastos una ventana abierta con algo sin
   /// guardar, primero pregunta (lo demás ya está guardado).
   Future<void> _salir({bool sinPreguntar = false}) async {
@@ -449,7 +615,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       // letra del sistema muy grande: se respeta hasta un 20 % más (más que eso desarma las pantallas)
       builder: (c, general) => MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
-        child: Stack(children: [
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _punteroAbajo,
+          child: Stack(children: [
           Positioned.fill(
             child: Material(
               type: MaterialType.transparency,
@@ -477,6 +646,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           // la intro de Serie JB, encima de todo mientras dura (se adelanta tocando)
           if (_intro) Positioned.fill(child: IntroSerie(oscuro: _oscuroGeneral, alTerminar: () => setState(() => _intro = false))),
         ]),
+        ),
       ),
     );
   }

@@ -7,7 +7,8 @@ environment:
   sdk: ^3.8.0
 
 # Lo que usan las tres secciones (las mismas versiones que en sus apps sueltas). Sin tray_manager,
-# launch_at_startup ni workmanager: Serie JB no queda en segundo plano (ver lib/main.dart).
+# launch_at_startup ni workmanager: el segundo plano de la PC (ícono junto al reloj y arranque
+# con Windows) lo hacen el runner nativo y el instalador (ver windows/runner/flutter_window.cpp).
 dependencies:
   flutter:
     sdk: flutter

@@ -7,8 +7,11 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
+
+#include <shellapi.h>
 
 // Marca del WM_COPYDATA con el que main.cpp le pasa la sección pedida a la ventana abierta.
 constexpr ULONG_PTR kSerieCopyDataAbrir = 0x53524A42;  // «SRJB»
@@ -42,6 +45,20 @@ class FlutterWindow : public Win32Window {
 
   // Acceso directo de una sección con la app ya abierta (WM_COPYDATA): ver lib/serie/marco.dart.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> abrir_channel_;
+
+  // ÍCONO JUNTO AL RELOJ (segundo plano, como Drive, Mega u OBS): lo hace el runner mismo con
+  // Shell_NotifyIcon, sin plugins (el plugin tray_manager atendía TODOS los WM_COMMAND de la
+  // ventana; acá el menú se resuelve con TPM_RETURNCMD y no pasa ningún WM_COMMAND).
+  // Canal «seriejb/bandeja»: el runner le avisa a Dart «mostrar» (clic o «Abrir») y «salir»;
+  // Dart le pide «aviso» (un globito la primera vez que la X la deja acá).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> bandeja_channel_;
+  NOTIFYICONDATAW bandeja_{};
+  bool bandeja_puesta_ = false;
+  UINT msg_barra_creada_ = 0;
+  void PonerBandeja();
+  void SacarBandeja();
+  void MenuBandeja();
+  void AvisoBandeja(const std::wstring& titulo, const std::wstring& texto);
 
 };
 

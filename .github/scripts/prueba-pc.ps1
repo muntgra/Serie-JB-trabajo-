@@ -9,11 +9,13 @@
 #  3. Pasa por las tres secciones con la barra de la izquierda (clics) y saca capturas.
 #  4. Los accesos directos de cada sección con la app ya abierta: NO abren una segunda copia, la
 #     misma ventana pasa a esa sección (capturas).
-#  5. Botones laterales del mouse en Presupuestos (Atrás / Adelante).
-#  6. Sin segundo plano: no arranca con Windows y la X la CIERRA; lo de Serie JB queda en
-#     %APPDATA%\Serie JB (Trabajo) y las carpetas de las apps sueltas no se tocan.
-#  7. Abrir directo una sección con la app cerrada (acceso directo de Gastos) y cerrar con
-#     «--salir» (lo que hace el instalador antes de actualizar).
+#  5. Botones laterales del mouse (Atrás / Adelante): vuelven a la sección anterior y rehacen.
+#  6. SEGUNDO PLANO: queda anotado el arranque con Windows («--escondida»); la X ESCONDE la
+#     ventana (el programa sigue, junto al reloj) y guarda; abrirla de nuevo muestra la misma;
+#     «--salir» la cierra del todo. Lo de Serie JB queda en %APPDATA%\Serie JB (Trabajo) y las
+#     carpetas de las apps sueltas no se tocan.
+#  7. Arranque con Windows («--escondida»): sin ventana; un acceso directo la muestra en su
+#     sección; «--salir» la cierra (lo que hace el instalador antes de actualizar).
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force capturas | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -22,6 +24,7 @@ using System; using System.Runtime.InteropServices;
 public static class W {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
@@ -82,8 +85,14 @@ if (Test-Path $datos) { throw "Antes de abrirla ya había datos de Serie JB (tie
 $viejas = @("$env:APPDATA\Registro de Trabajo", "$env:APPDATA\Registro de Gastos", "$env:APPDATA\Presupuestos JB")
 $viejasAntes = @{}; foreach ($v in $viejas) { $viejasAntes[$v] = Test-Path $v }
 $p = Start-Process $exe -PassThru
-# (la intro de Serie JB dura 4 s: una captura a la mitad)
-Start-Sleep -Milliseconds 3200
+# (la intro de Serie JB dura 4,2 s: una captura a la mitad, contando desde que aparece la ventana;
+# la primera vez Windows tarda en abrirla)
+for ($i = 0; $i -lt 60; $i++) {
+  $hv = [W]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Serie JB (Trabajo)')
+  if ($hv -ne [IntPtr]::Zero -and [W]::IsWindowVisible($hv)) { break }
+  Start-Sleep -Milliseconds 250
+}
+Start-Sleep -Milliseconds 2300
 [W]::SetCursorPos(10, 890) | Out-Null
 $b0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $bmp0 = New-Object System.Drawing.Bitmap $b0.Width, $b0.Height
@@ -113,12 +122,17 @@ foreach ($s in @('trabajo', 'gastos', 'presupuestos')) {
   Shot "02-$s"
   if ($p.HasExited) { throw "La app se cerró al pasar a $s" }
 }
-# 5. Botones laterales del mouse en Presupuestos (no tienen que romper nada)
+# 5. Botones laterales del mouse: Atrás vuelve a Gastos, Adelante a Presupuestos
 [W]::SetCursorPos(900, 450) | Out-Null
-[W]::X(1); Start-Sleep -Milliseconds 800
-[W]::X(2); Start-Sleep -Milliseconds 800
+[W]::X(1); Start-Sleep -Milliseconds 1500
+[W]::SetCursorPos(900, 600) | Out-Null
+Shot "02b-mouse-atras"
+[W]::SetCursorPos(900, 450) | Out-Null
+[W]::X(2); Start-Sleep -Milliseconds 1500
+[W]::SetCursorPos(900, 600) | Out-Null
+Shot "02c-mouse-adelante"
 if ($p.HasExited) { throw "Los botones del mouse cerraron la app" }
-"Botones Atrás / Adelante del mouse: sin problemas"
+"Botones Atrás / Adelante del mouse: ver capturas 02b (Gastos) y 02c (Presupuestos)"
 
 # 4. Los accesos directos de las secciones con la app abierta: la misma ventana
 foreach ($s in @('gastos', 'trabajo', 'inicio')) {
@@ -134,24 +148,47 @@ foreach ($s in @('gastos', 'trabajo', 'inicio')) {
 $copias = @(Get-Process SerieJB -ErrorAction SilentlyContinue)
 if ($copias.Count -ne 1) { throw "Hay $($copias.Count) copias de Serie JB abiertas" }
 
-# 6. Sin segundo plano: no arranca con Windows; la X la cierra y quedan los datos
+# 6. Segundo plano: arranque con Windows anotado; la X esconde (sigue funcionando) y guarda
 $run = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
-if ($run -and ($run.PSObject.Properties.Name -like '*Serie*')) { throw "Quedó anotado el arranque con Windows" }
-"No arranca con Windows"
+if (!$run -or !($run.'Serie JB' -like '*SerieJB.exe*--escondida*')) { throw "No quedó anotado el arranque con Windows («Serie JB» … --escondida)" }
+"Arranca con Windows: $($run.'Serie JB')"
 $p.CloseMainWindow() | Out-Null
-$p.WaitForExit(15000) | Out-Null
-if (!$p.HasExited) { Stop-Process $p -Force; throw "La X no cerró la app (no tiene que quedar en segundo plano)" }
-if (Get-Process SerieJB -ErrorAction SilentlyContinue) { throw "Quedó Serie JB funcionando después de la X" }
-"La X la cerró del todo"
+Start-Sleep -Seconds 4
+if ($p.HasExited) { throw "La X cerró la app (tiene que quedar junto al reloj)" }
+if ([W]::IsWindowVisible($h)) { throw "La X no escondió la ventana" }
+"La X la escondió (sigue abierta junto al reloj)"
+Shot "05-escondida-bandeja"
 if (!(Test-Path "$datos\Serie JB\ventana.json")) { throw "No quedó guardado el tamaño de la ventana" }
 foreach ($v in $viejasAntes.Keys) { if (!$viejasAntes[$v] -and (Test-Path $v)) { throw "Serie JB creó la carpeta de una app suelta: $v (no la tiene que tocar nunca)" } }
 "Datos de Serie JB en $datos (no tocó las carpetas de las apps sueltas):"
 Get-ChildItem $datos -Recurse | ForEach-Object { "  · $($_.FullName.Substring($datos.Length))" }
+# abrirla de nuevo (el acceso directo general): vuelve LA MISMA ventana
+$p2 = Start-Process $exe -PassThru
+Start-Sleep -Seconds 4
+if (!$p2.HasExited) { Stop-Process $p2 -Force; throw "Escondida, abrirla de nuevo abrió una segunda copia" }
+if (![W]::IsWindowVisible($h)) { throw "Escondida, abrirla de nuevo no la mostró" }
+[W]::SetCursorPos(900, 600) | Out-Null
+Shot "05b-vuelve"
+"Abrirla de nuevo muestra la misma ventana"
+$s = Start-Process $exe -ArgumentList '--salir' -PassThru
+$s.WaitForExit(15000) | Out-Null
+$p.WaitForExit(15000) | Out-Null
+if (!$p.HasExited) { Stop-Process $p -Force; throw "«--salir» no cerró la app" }
+if (Get-Process SerieJB -ErrorAction SilentlyContinue) { throw "Quedó Serie JB funcionando después de «--salir»" }
+"«--salir» la cierra del todo"
 
-# 7. Abrir directo en Gastos (app cerrada) y cerrar con «--salir»
-$p = Start-Process $exe -ArgumentList '--seccion=gastos' -PassThru
+# 7. Arranque con Windows: escondida; el acceso de Gastos la muestra ahí; «--salir» la cierra
+$p = Start-Process $exe -ArgumentList '--escondida' -PassThru
 Start-Sleep -Seconds 10
-if ($p.HasExited) { throw "Abierta directo en Gastos, se cerró sola" }
+if ($p.HasExited) { throw "Arrancada con Windows («--escondida»), se cerró sola" }
+$h = [W]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Serie JB (Trabajo)')
+if ($h -eq [IntPtr]::Zero) { throw "Arrancada escondida no hay ventana (ni ícono junto al reloj)" }
+if ([W]::IsWindowVisible($h)) { throw "Arrancada con Windows se mostró (tiene que quedar escondida)" }
+"Arranque con Windows: sin ventana, junto al reloj"
+$p2 = Start-Process $exe -ArgumentList '--seccion=gastos' -PassThru
+Start-Sleep -Seconds 5
+if (!$p2.HasExited) { Stop-Process $p2 -Force; throw "El acceso de Gastos abrió una segunda copia" }
+if (![W]::IsWindowVisible($h)) { throw "El acceso de Gastos no mostró la ventana escondida" }
 [W]::SetCursorPos(900, 600) | Out-Null
 Shot "04-directo-gastos"
 $s = Start-Process $exe -ArgumentList '--salir' -PassThru
