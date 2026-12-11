@@ -479,7 +479,7 @@ class _Barra extends StatelessWidget {
     final fondo = oscuro ? const Color(0xFF0C0C0E) : const Color(0xFFFFFFFF);
     final borde = oscuro ? const Color(0x14FFFFFF) : const Color(0x14000000);
     return Container(
-      width: 76,
+      width: 86,
       decoration: BoxDecoration(color: fondo, border: Border(right: BorderSide(color: borde))),
       child: Column(children: [
         const SizedBox(height: 14),
@@ -527,7 +527,7 @@ class _BotonBarraState extends State<_BotonBarra> {
               child: Stack(children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  width: 60,
+                  width: 70,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(14)),
                   child: Column(children: [

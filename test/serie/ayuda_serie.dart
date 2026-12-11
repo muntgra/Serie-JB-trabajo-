@@ -69,7 +69,9 @@ Registro registroInventado([String modo = 'dark']) => Registro()
 Gastos gastosInventados([String modo = 'dark']) {
   final d = jsonDecode(File('test/gastos/datos/demo.json').readAsStringSync()) as Map<String, dynamic>;
   d['themeMode'] = modo;
-  return Gastos()..cargar(d);
+  return Gastos()
+    ..cargar(d)
+    ..modoTema = modo;
 }
 
 Editor presupuestosInventados([String modo = 'dark']) => baseDeEjemplo(modo);

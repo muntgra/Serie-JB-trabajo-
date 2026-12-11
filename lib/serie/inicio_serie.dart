@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/util.dart' as ug show money;
 import '../presupuestos/datos/editor.dart';
+import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
 import 'cambiar.dart';
 import 'secciones.dart';
@@ -107,8 +108,8 @@ class InicioSerie extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: angosto ? 16 : 40, vertical: angosto ? 20 : 40),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    constraints: BoxConstraints(maxWidth: 1100, minHeight: angosto ? 0 : (cons.maxHeight - 80).clamp(0, double.infinity)),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       // ── Encabezado ──
                       Row(children: [
                         IconoSeccion(Seccion.inicio, size: angosto ? 52 : 64),
@@ -144,7 +145,7 @@ class InicioSerie extends StatelessWidget {
                       const SizedBox(height: 16),
                       Text(
                         esCelular
-                            ? 'Cada sección tiene su ícono propio en el celular. Para pasar de una a otra, usá la fila «Serie JB» arriba de su menú ☰.'
+                            ? 'Cada sección tiene su ícono propio en el celular. Para pasar de una a otra, usá la fila «Serie JB» que está arriba de todo en el menú de cada sección (las tres rayitas).'
                             : 'Cada sección tiene su acceso directo (escritorio y menú Inicio). Para pasar de una a otra, usá la barra de la izquierda.',
                         style: _ts(12, c: p.tenue, h: 1.45),
                       ),
@@ -197,10 +198,10 @@ class _TarjetaState extends State<_Tarjeta> {
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                AnimatedScale(scale: _h ? 1.06 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: 52)),
+                AnimatedScale(scale: _h ? 1.06 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: 56)),
                 const SizedBox(width: 14),
                 Expanded(child: Text(s.nombre, style: _ts(17, w: FontWeight.w800, c: p.fuerte, h: 1.2))),
-                Icon(Icons.chevron_right_rounded, color: _h ? p.azul : p.tenue),
+                Icono(IcG.right, size: 20, color: _h ? p.azul : p.tenue),
               ]),
               const SizedBox(height: 14),
               Text(widget.descripcion, style: _ts(13, c: p.suave, h: 1.4)),
@@ -208,6 +209,12 @@ class _TarjetaState extends State<_Tarjeta> {
               Container(height: 1, color: p.borde),
               const SizedBox(height: 12),
               widget.datoRico ?? Text(widget.dato ?? '', style: _ts(13, w: FontWeight.w600, c: p.tenue)),
+              const SizedBox(height: 14),
+              Row(children: [
+                Text('Abrir', style: _ts(13, w: FontWeight.w700, c: _h ? p.azul : p.suave)),
+                const SizedBox(width: 6),
+                Icono(IcG.right, size: 16, color: _h ? p.azul : p.suave),
+              ]),
             ]),
           ),
         ),
@@ -223,7 +230,7 @@ class _Apariencia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
-    Widget opcion(String m, String texto, IconData icono) {
+    Widget opcion(String m, String texto, List<String> icono) {
       final on = modo == m;
       return Expanded(
         child: Semantics(
@@ -237,7 +244,7 @@ class _Apariencia extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(color: on ? p.tarjeta : Colors.transparent, borderRadius: BorderRadius.circular(12), border: on ? Border.all(color: p.borde) : null),
               child: Column(children: [
-                Icon(icono, size: 20, color: on ? p.fuerte : p.tenue),
+                Icono(icono, size: 20, color: on ? p.fuerte : p.tenue),
                 const SizedBox(height: 4),
                 Text(texto, style: _ts(12, w: on ? FontWeight.w700 : FontWeight.w500, c: on ? p.fuerte : p.tenue)),
               ]),
@@ -256,9 +263,9 @@ class _Apariencia extends StatelessWidget {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(color: p.oscuro ? const Color(0x0DFFFFFF) : const Color(0x0A000000), borderRadius: BorderRadius.circular(16)),
           child: Row(children: [
-            opcion('auto', 'Automático', Icons.brightness_auto_outlined),
-            opcion('light', 'Claro', Icons.light_mode_outlined),
-            opcion('dark', 'Oscuro', Icons.dark_mode_outlined),
+            opcion('auto', 'Automático', Ic.monitor),
+            opcion('light', 'Claro', Ic.sol),
+            opcion('dark', 'Oscuro', Ic.luna),
           ]),
         ),
       ),

@@ -196,12 +196,23 @@ void main() {
       serie!.irA(Seccion.gastos);
       await asentar(t);
       final inicioTrabajo = t.state<ti.InicioState>(find.byType(ti.Inicio, skipOffstage: false));
+      // («Nueva Jornada» ya está escrito en el botón de arriba; si Ctrl+N abriera el formulario
+      // aparecería otra vez, como título del formulario)
+      final antes = find.text('Nueva Jornada', skipOffstage: false).evaluate().length;
       await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await t.sendKeyEvent(LogicalKeyboardKey.keyN);
       await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await asentar(t);
       expect(inicioTrabajo.formularioSucio, isFalse);
-      expect(find.text('Nueva Jornada', skipOffstage: false), findsNothing);
+      expect(find.text('Nueva Jornada', skipOffstage: false).evaluate().length, antes);
+      // y en Trabajo (a la vista) sí abre el formulario
+      serie!.irA(Seccion.trabajo);
+      await asentar(t);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyN);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await asentar(t);
+      expect(find.text('Nueva Jornada').evaluate().length, greaterThan(antes));
     });
   });
 }
