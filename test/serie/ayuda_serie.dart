@@ -86,5 +86,6 @@ Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro?
     editor: editor ?? presupuestosInventados(modo),
     prefs: prefs,
     inicial: inicial,
+    introGeneral: false,
   );
 }

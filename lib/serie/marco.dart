@@ -55,6 +55,7 @@ import '../trabajo/ui/estilo.dart' as et show elegir;
 import '../trabajo/ui/inicio.dart' as it;
 import 'cambiar.dart';
 import 'inicio_serie.dart';
+import 'intro_serie.dart';
 import 'rutas.dart';
 import 'secciones.dart';
 import 'timbre.dart';
@@ -121,6 +122,7 @@ class SerieApp extends StatefulWidget {
     this.sincroTrabajo,
     this.sincroGastos,
     this.sincroPresupuestos,
+    this.introGeneral = true,
   });
   final Registro registro;
   final Gastos gastos;
@@ -131,6 +133,8 @@ class SerieApp extends StatefulWidget {
   final rt.Sincronizador? sincroTrabajo;
   final rg.Sincronizador? sincroGastos;
   final rp.Sincronizador? sincroPresupuestos;
+  /// La intro animada de Serie JB al abrir la pantalla general (las pruebas la apagan).
+  final bool introGeneral;
 
   @override
   State<SerieApp> createState() => SerieAppState();
@@ -153,6 +157,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   ServerSocket? _timbre;
   StreamSubscription<Uri>? _links;
   bool _cerrando = false;
+  /// La intro de Serie JB (solo al abrir la app general, no un acceso directo de una sección).
+  late bool _intro = widget.introGeneral && widget.inicial == Seccion.inicio;
 
   @override
   void initState() {
@@ -439,28 +445,34 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       // letra del sistema muy grande: se respeta hasta un 20 % más (más que eso desarma las pantallas)
       builder: (c, general) => MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Row(children: [
-            if (!esCelular) _Barra(actual: nav.actual, oscuro: _oscuroAlaVista, alElegir: nav.irA),
-            Expanded(
-              // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
-              // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso sus
-              // atajos de teclado saben que no les toca; ver _atajos en cada inicio.dart).
-              child: Stack(fit: StackFit.expand, children: [
-                for (final s in Seccion.values)
-                  Visibility(
-                    visible: s == nav.actual,
-                    maintainState: true,
-                    child: FocusScope(
-                      node: _scopes[s]!,
-                      child: s == Seccion.inicio ? general! : _seccion(s),
-                    ),
-                  ),
+        child: Stack(children: [
+          Positioned.fill(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Row(children: [
+                if (!esCelular) _Barra(actual: nav.actual, oscuro: _oscuroAlaVista, alElegir: nav.irA),
+                Expanded(
+                  // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
+                  // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso
+                  // sus atajos de teclado saben que no les toca; ver _atajos en cada inicio.dart).
+                  child: Stack(fit: StackFit.expand, children: [
+                    for (final s in Seccion.values)
+                      Visibility(
+                        visible: s == nav.actual,
+                        maintainState: true,
+                        child: FocusScope(
+                          node: _scopes[s]!,
+                          child: s == Seccion.inicio ? general! : _seccion(s),
+                        ),
+                      ),
+                  ]),
+                ),
               ]),
             ),
-          ]),
-        ),
+          ),
+          // la intro de Serie JB, encima de todo mientras dura (se adelanta tocando)
+          if (_intro) Positioned.fill(child: IntroSerie(oscuro: _oscuroGeneral, alTerminar: () => setState(() => _intro = false))),
+        ]),
       ),
     );
   }

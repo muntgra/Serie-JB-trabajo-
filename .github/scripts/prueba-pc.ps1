@@ -82,7 +82,15 @@ if (Test-Path $datos) { throw "Antes de abrirla ya había datos de Serie JB (tie
 $viejas = @("$env:APPDATA\Registro de Trabajo", "$env:APPDATA\Registro de Gastos", "$env:APPDATA\Presupuestos JB")
 $viejasAntes = @{}; foreach ($v in $viejas) { $viejasAntes[$v] = Test-Path $v }
 $p = Start-Process $exe -PassThru
-Start-Sleep -Seconds 10
+# (la intro de Serie JB dura 4 s: una captura a la mitad)
+Start-Sleep -Milliseconds 3200
+[W]::SetCursorPos(10, 890) | Out-Null
+$b0 = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp0 = New-Object System.Drawing.Bitmap $b0.Width, $b0.Height
+$g0 = [System.Drawing.Graphics]::FromImage($bmp0); $g0.CopyFromScreen($b0.Location, [System.Drawing.Point]::Empty, $b0.Size)
+$bmp0.Save("capturas\00-intro.png"); $g0.Dispose(); $bmp0.Dispose()
+"Captura: 00-intro"
+Start-Sleep -Seconds 7
 if ($p.HasExited) { throw "La app se cerró sola al abrir (código $($p.ExitCode))" }
 $h = [W]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Serie JB (Trabajo)')
 if ($h -eq [IntPtr]::Zero) { throw "No hay una ventana «Serie JB (Trabajo)»" }
