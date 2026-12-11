@@ -10,8 +10,8 @@
 #  4. Los accesos directos de cada sección con la app ya abierta: NO abren una segunda copia, la
 #     misma ventana pasa a esa sección (capturas).
 #  5. Botones laterales del mouse en Presupuestos (Atrás / Adelante).
-#  6. Sin segundo plano: no arranca con Windows y la X la CIERRA; las carpetas de datos de las
-#     tres secciones quedan escritas en %APPDATA%\Serie JB (Trabajo).
+#  6. Sin segundo plano: no arranca con Windows y la X la CIERRA; lo de Serie JB queda en
+#     %APPDATA%\Serie JB (Trabajo) y las carpetas de las apps sueltas no se tocan.
 #  7. Abrir directo una sección con la app cerrada (acceso directo de Gastos) y cerrar con
 #     «--salir» (lo que hace el instalador antes de actualizar).
 $ErrorActionPreference = 'Stop'
@@ -80,6 +80,7 @@ foreach ($c in @($menu, $escritorio)) {
 $datos = "$env:APPDATA\Serie JB (Trabajo)"
 if (Test-Path $datos) { throw "Antes de abrirla ya había datos de Serie JB (tiene que arrancar vacía)" }
 $viejas = @("$env:APPDATA\Registro de Trabajo", "$env:APPDATA\Registro de Gastos", "$env:APPDATA\Presupuestos JB")
+$viejasAntes = @{}; foreach ($v in $viejas) { $viejasAntes[$v] = Test-Path $v }
 $p = Start-Process $exe -PassThru
 Start-Sleep -Seconds 10
 if ($p.HasExited) { throw "La app se cerró sola al abrir (código $($p.ExitCode))" }
@@ -88,8 +89,8 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay una ventana «Serie JB (Trabajo)»" }
 [W]::SetForegroundWindow($h) | Out-Null
 $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "Ventana: $($r.Left),$($r.Top) - $($r.Right),$($r.Bottom)"
-# (la barra de la izquierda: 76 px de ancho; logo arriba y después Trabajo, Gastos, Presupuestos)
-$xb = $r.Left + 8 + 38
+# (la barra de la izquierda: 86 px de ancho; logo arriba y después Trabajo, Gastos, Presupuestos)
+$xb = $r.Left + 8 + 43
 $y0 = [Math]::Max($r.Top, 0) + 31
 [W]::SetCursorPos(900, 600) | Out-Null
 Shot "01-general"
@@ -134,12 +135,10 @@ $p.WaitForExit(15000) | Out-Null
 if (!$p.HasExited) { Stop-Process $p -Force; throw "La X no cerró la app (no tiene que quedar en segundo plano)" }
 if (Get-Process SerieJB -ErrorAction SilentlyContinue) { throw "Quedó Serie JB funcionando después de la X" }
 "La X la cerró del todo"
-foreach ($c in @('Registro de Trabajo', 'Registro de Gastos', 'Presupuestos')) {
-  if (!(Test-Path "$datos\$c\datos")) { throw "No está la carpeta de datos de «$c» adentro de la de Serie JB" }
-}
 if (!(Test-Path "$datos\Serie JB\ventana.json")) { throw "No quedó guardado el tamaño de la ventana" }
-"Datos: cada sección en su carpeta, adentro de $datos"
-Get-ChildItem $datos -Recurse -File | ForEach-Object { "  · $($_.FullName.Substring($datos.Length))" }
+foreach ($v in $viejasAntes.Keys) { if (!$viejasAntes[$v] -and (Test-Path $v)) { throw "Serie JB creó la carpeta de una app suelta: $v (no la tiene que tocar nunca)" } }
+"Datos de Serie JB en $datos (no tocó las carpetas de las apps sueltas):"
+Get-ChildItem $datos -Recurse | ForEach-Object { "  · $($_.FullName.Substring($datos.Length))" }
 
 # 7. Abrir directo en Gastos (app cerrada) y cerrar con «--salir»
 $p = Start-Process $exe -ArgumentList '--seccion=gastos' -PassThru
