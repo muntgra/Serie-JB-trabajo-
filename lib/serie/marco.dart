@@ -196,7 +196,11 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   void _cambioSeccion() {
     if (!mounted) return;
-    setState(() => _armadas.add(nav.actual));
+    setState(() {
+      _armadas.add(nav.actual);
+      // (si mientras corre la intro se pide una sección —su acceso directo—, la intro se corta)
+      if (nav.actual != Seccion.inicio) _intro = false;
+    });
     // el foco del teclado va a lo que quedó a la vista (atajos como Ctrl+N de esa sección)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

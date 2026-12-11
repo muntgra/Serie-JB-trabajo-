@@ -329,7 +329,7 @@ class _PintorEscena extends CustomPainter {
     // 4. pulso al cerrarse la S
     final pulso = _seg(t, 0.74, 0.9);
     if (pulso > 0 && pulso < 1) {
-      final r = lado * (0.55 + 0.6 * Curves.easeOutCubic.transform(pulso));
+      final r = lado * (0.55 + 0.4 * Curves.easeOutCubic.transform(pulso));
       canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromCenter(center: centro, width: r * 2, height: r * 2), Radius.circular(r * 0.47)),
         Paint()

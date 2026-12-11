@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serie_jb/gastos/ui/inicio.dart' as gi;
 import 'package:serie_jb/presupuestos/ui/inicio.dart' as pi;
+import 'package:serie_jb/serie/intro_serie.dart';
 import 'package:serie_jb/serie/marco.dart';
 import 'package:serie_jb/serie/rutas.dart';
 import 'package:serie_jb/serie/secciones.dart';
@@ -184,6 +185,24 @@ void main() {
       await asentar(t);
       expect(serie!.actual, Seccion.presupuestos);
       expect(cerro, ['pop']);
+    });
+
+    testWidgets('la intro de Serie JB sale al abrir la general y se corta si se pide una sección', (t) async {
+      forzarCelular = false;
+      await tam(t, const Size(1600, 950));
+      await t.pumpWidget(SerieApp(
+        registro: registroInventado(),
+        gastos: gastosInventados(),
+        editor: presupuestosInventados(),
+        prefs: PrefsSerie(Directory.systemTemp.createTempSync('serie_prefs_').path),
+        inicial: Seccion.inicio,
+      ));
+      await t.pump(const Duration(milliseconds: 200));
+      expect(find.byType(IntroSerie), findsOneWidget);
+      serie!.abrirDirecto(Seccion.gastos);
+      await asentar(t);
+      expect(find.byType(IntroSerie), findsNothing);
+      expect(find.byType(gi.Inicio), findsOneWidget);
     });
 
     testWidgets('los atajos de teclado son de la sección a la vista', (t) async {
