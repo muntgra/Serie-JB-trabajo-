@@ -39,8 +39,8 @@ jobs:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          ls test/capturas/*.png test/*/capturas/*.png >/dev/null 2>&1 || { echo "Sin capturas"; exit 0; }
-          d="$RUNNER_TEMP/capp"; mkdir -p "$d"; cp test/capturas/*.png test/*/capturas/*.png "$d" 2>/dev/null || true; cp test/capturas/*.pdf "$d" 2>/dev/null || true; cp pubspec.lock "$d" 2>/dev/null || true; cd "$d"
+          [ -n "$(find test -path '*/capturas/*' -name '*.png' -print -quit)" ] || { echo "Sin capturas"; exit 0; }
+          d="$RUNNER_TEMP/capp"; mkdir -p "$d"; find test -path '*/capturas/*' -name '*.png' -exec cp {} "$d" \; ; cp test/capturas/*.pdf "$d" 2>/dev/null || true; cp pubspec.lock "$d" 2>/dev/null || true; cd "$d"
           git init -q; git checkout -q -b capturas-pruebas; git add .
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Capturas de las pruebas"
           git push -f -q "https://x-access-token:$TOKEN@github.com/$REPO.git" capturas-pruebas
