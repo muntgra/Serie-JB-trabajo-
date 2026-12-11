@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Billetera (el logo de la app, Logo en lib/ui/iconos.dart), centrada en la zona segura del ícono. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
+        <path android:pathData="M5.5,6.5H18.5A3,3 0,0 1,21.5 9.5V17.5A3,3 0,0 1,18.5 20.5H5.5A3,3 0,0 1,2.5 17.5V9.5A3,3 0,0 1,5.5 6.5Z" android:fillColor="#40FFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineJoin="round" />
+        <path android:pathData="M6,6.5L16.4,3.6A1.5,1.5 0,0 1,18.3 5.05V6.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M21.5,11.5H16.5A2,2 0,0 0,16.5 15.5H21.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M16,13.5A0.9,0.9 0,1 0,17.8 13.5A0.9,0.9 0,1 0,16 13.5Z" android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

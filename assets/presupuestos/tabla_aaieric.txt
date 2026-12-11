@@ -1,0 +1,126 @@
+TABLA AAIERIC — COSTOS SUGERIDOS DE MANO DE OBRA · INSTALACIONES ELÉCTRICAS
+Fuente: AAIERIC (Asociación Argentina de Instaladores Electricistas Residenciales, Industriales y Comerciales), aaieric.org.ar
+Edición: NOVIEMBRE 2025 (variación con la anterior: +4,47 %). Precios de mercado según encuesta a instaladores profesionales.
+Tarifas para CABA y GBA. Valores en pesos argentinos (AR$). SOLO MANO DE OBRA: nunca incluyen materiales.
+Valores de referencia para instalaciones de 220/380 V residenciales y pequeños comercios hasta 10 kW.
+
+DEFINICIONES DE LA TABLA
+• BOCA: caja rectangular, cuadrada u octogonal de medidas estándar, con una extensión máxima de cañería de 5 m entre sí. Si la cañería es más larga, se cotiza 1 boca cada 5 m.
+• BOCA COMPLETA: canalización + amurado de cañería + cableado reglamentario + conexión de módulos de circuitos y portalámparas de obra en cada centro luminoso. NO incluye la instalación de artefactos.
+• Solo se puntean las cañerías para asegurarlas a la pared. El cerrado de canaletas y el revoque final son del gremio correspondiente (albañil).
+• Para trabajos completos de instalación hechos por el mismo profesional se SUMA: canalización en losa + mampostería + cableado + conexión + colocación de artefactos.
+• TODOS los materiales usados deben estar certificados por la norma IRAM/IEC correspondiente.
+
+GENERALES (obra completa, refacción, ampliación)
+• Visita: inspección ocular, evaluación, diagnóstico, asesoramiento y presupuesto ........ 43.043
+• Urgencia: lunes a sábado desde las 20 h / domingo y feriado (mínimo) ................... 103.191
+• Unidad básica de cotización para todo trabajo eléctrico: 1 boca completa ................ 85.935
+• Service – instalación (mínimo) ......................................................... 85.935
+• Hora de trabajo (mínimo) ................................................................ 43.043
+• Hora de trabajo (promedio) .............................................................. 43.043
+• Emergencia/urgencia lunes a sábado de 8 a 20 h, atención inmediata (por unidad) ......... 85.935
+
+CANALIZACIÓN DE CAÑERÍA EN LOSA ($ por boca)
+• En losa con caño metálico ............................................................... 43.505
+• En loseta con caño metálico ............................................................. 45.680
+
+AMURADO DE CAÑERÍA EN MAMPOSTERÍA
+• Por boca, ladrillo común ................................................................. 49.441
+• Por boca, ladrillo hueco ................................................................. 48.266
+• Por metro, ladrillo común ................................................................ 11.816
+• Por metro, ladrillo hueco ................................................................ 11.585
+
+CAÑERÍA A LA VISTA ($ por boca)
+• Metal, PVC, cablecanal (14x30) ........................................................... 39.517
+
+PASE DE VIGA Y/O COLUMNA ($ por boca)
+• A razón de 1 boca por viga y/o columna ................................................... 45.886
+
+CABLE SUBTERRÁNEO (se cotiza 1 boca cada 1 m)
+• Por boca (cada metro): en tierra 43.003 · en piso 45.886
+• Adicional por cada caja de paso: en tierra 47.225 · en piso 50.428
+
+CABLEADO ($ por boca)
+• Cableado en obra nueva, opción 1 (canalización hecha por el mismo profesional) ............ 21.144
+• Cableado en obra nueva, opción 2 (canalización hecha por otro profesional) .............. 29.442
+• Recableado con artefactos (*) ............................................................ 44.150
+• Recableado sin artefactos (*) ............................................................ 29.442
+  (*) No incluye cables pegados a la cañería ni otros vicios ocultos de la instalación: se cotizan en el momento.
+
+CONEXIÓN DE PUNTOS Y TOMAS ($ por boca)
+• Punto, toma simple, portalámpara ......................................................... 15.347
+• Toma doble ............................................................................... 19.437
+• Punto combinación ........................................................................ 16.518
+
+TABLEROS (incluyen canalización, amurado y conexión) ($ por unidad)
+TP = tablero principal · ID = interruptor diferencial · TM/ITM = interruptor termomagnético · PAT = puesta a tierra
+• TP monofásico con 1 ID y 1 TM + PAT ...................................................... 253.859
+• Solo PAT ................................................................................ 128.855
+• TP trifásico con 1 ID y 1 TM + PAT ....................................................... 343.773
+• ID, ITM u otro módulo bipolar adicional ................................................... 62.415
+• ID tetrapolar ........................................................................... 107.453
+• ITM tetrapolar .......................................................................... 107.453
+• ITM tripolar ............................................................................. 90.651
+• Tablero seccional hasta 8 polos .......................................................... 180.424
+• Tablero seccional de 8 a 36 polos ........................................................ 721.784
+• Tablero seccional de 36 a 54 polos ..................................................... 1.082.627
+• Tableros especiales: a criterio del instalador según variables.
+
+ARTEFACTOS DE ILUMINACIÓN Y OTROS ($ por unidad)
+• Artefacto aplique simple .................................................................. 23.550
+• Spot LED (por unidad) ..................................................................... 23.550
+• Artefacto colgante liviano 3 luces 1 efecto ................................................ 47.102
+• Artefacto colgante liviano 5 luces 1 efecto ................................................ 62.397
+• Artefacto colgante: adicional por efecto ................................................... 15.347
+• Artefacto colgante pesado (mínimo) ......................................................... 82.406
+• Equipo de tubo LED simple de 7 W a 36 W .................................................... 47.102
+• Equipo de tubo LED doble de 7 W a 36 W ..................................................... 57.982
+• Equipo de tubo LED 45 W .................................................................... 58.901
+• Equipo de tubo LED doble 45 W .............................................................. 73.091
+• Ventilador de techo ........................................................................ 85.935
+• Ventilador de techo con luminaria 1 efecto ................................................. 107.453
+
+ACOMETIDA (amurado + conexión) en pilar/muro existente + PAT de servicio ($ por unidad)
+• Gabinete 1 medidor monofásico ............................................................. 180.424
+• Gabinete 2 medidores monofásicos .......................................................... 257.846
+• Gabinete 3 medidores monofásicos (incluye caja de toma 63 A EDENOR/EDESUR) .................. 601.531
+• Gabinete 4 medidores monofásicos (incluye caja de toma 63 A EDENOR/EDESUR) .................. 687.455
+• PAT de servicio (jabalina + caja de inspección) ............................................ 128.855
+• Pilar completo (gabinete, TP, caño y PAT) .................................................. 708.895
+• Caño de acometida (amurado y conexión) ..................................................... 180.424
+• Caja de toma (fusilera NH 00) .............................................................. 257.846
+• Agregado de un gabinete de medidor + TP .................................................... 257.846
+
+BANDEJAS PORTACABLES ($ por metro lineal / por accesorio; altura menor a 3 m · mayor a 3 m)
+• Bandeja hasta 150 mm: metro lineal 10.433 · 13.931 | curva plana o unión T 6.970 · 13.049 | otros accesorios 16.479 · 20.023
+• Bandeja 200/300 mm: metro lineal 15.639 · 20.887 | curva plana o unión T 10.433 · 13.392 | otros accesorios 20.169 · 26.903
+• Bandeja 450/600 mm: metro lineal 21.382 · 31.245 | curva plana o unión T 13.589 · 18.686 | otros accesorios 27.924 · 37.263
+
+AUTOMATISMOS ($ por unidad)
+• Contactores ............................................................................... 107.453
+• Sensores (hay que sumarle el costo del cableado) ............................................ 94.530
+
+CORRECCIÓN DEL FACTOR DE POTENCIA MONOFÁSICO
+• Por cada kVA ............................................................................... 111.649
+
+GRUPOS ELECTRÓGENOS MONOFÁSICOS
+• La instalación eléctrica se cotiza con los valores de esta tabla y se le suma: grupos hasta 3,5 kVA ... 214.876
+
+DOCUMENTACIÓN
+• Proyecto eléctrico (por m², incluye lista de materiales): mínimo 30 m²; mínimo por m² 12.602; mínimo del proyecto 437.623
+• Plano eléctrico (m² + bocas + tableros + acometida): mínimo 30 m²; mínimo por m² 11.634; por boca 10.067; tableros 25.708; acometida 25.708; mínimo 30 bocas 522.165
+• Lista de materiales (a consideración del instalador): mínimo para 30 m² 51.503
+
+JORNALES (mano de obra contratada por 8 h de labor)
+• Oficial especializado ...................................................................... 75.251
+• Oficial electricista ....................................................................... 64.124
+• Medio oficial electricista ................................................................. 59.150
+• Ayudante ................................................................................... 54.274
+
+CERTIFICADOS (referencia CTPBA) — Certificados DCI / CAIE ($ por unidad)
+• T1 residencial / comercial monofásico ...................................................... 330.000
+• T1 residencial trifásico ................................................................... 495.000
+• T1 comercial trifásico ..................................................................... 495.000
+• T2 según potencia instalada ................................................................. 25.845
+• T3 según potencia instalada ................................................................. 25.845
+• Protocolo de puesta a tierra (SRT 900/15), por unidad: residencial / comercial 528.000 · industrial 528.000

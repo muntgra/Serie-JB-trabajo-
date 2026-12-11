@@ -1,0 +1,57 @@
+name: serie_jb
+description: "Serie JB (Trabajo) — Registro de Trabajo, Registro de Gastos y Presupuestos de Javier Boccanera en una sola app para Windows y Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+
+# Lo que usan las tres secciones (las mismas versiones que en sus apps sueltas). Sin tray_manager,
+# launch_at_startup ni workmanager: Serie JB no queda en segundo plano (ver lib/main.dart).
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_quill: ^11.0.0
+  html: any
+  flutter_svg: any
+  pdf: any
+  printing: any
+  file_selector: any
+  url_launcher: any
+  path_provider: any
+  crypto: any
+  window_manager: ^0.5.1
+  app_links: ^6.4.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.0.0
+
+dev_dependencies:
+  flutter_lints: any
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    # íconos de Serie JB y de cada sección (pantalla general, barra, menú del celular)
+    - assets/serie/
+    # textos de la IA de cada sección
+    - assets/trabajo/prompt_ia.txt
+    - assets/gastos/prompt_ia.txt
+    - assets/presupuestos/prompt_ia.txt
+    - assets/presupuestos/tabla_aaieric.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fuentes/Inter-400.ttf
+          weight: 400
+        - asset: assets/fuentes/Inter-500.ttf
+          weight: 500
+        - asset: assets/fuentes/Inter-600.ttf
+          weight: 600
+        - asset: assets/fuentes/Inter-700.ttf
+          weight: 700
+        - asset: assets/fuentes/Inter-800.ttf
+          weight: 800

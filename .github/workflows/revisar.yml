@@ -1,0 +1,67 @@
+# REVISIÓN RÁPIDA (solo para desarrollo)
+# Al subir cambios a una rama «revisar/…» se revisa el código sin fabricar el instalador:
+# análisis, pruebas (las de Serie JB y las de cada sección, traídas de sus apps con datos
+# inventados) y capturas de las pantallas, que quedan en la rama «capturas-pruebas» para mirarlas.
+name: Revisar código
+
+on:
+  push:
+    branches: ['revisar/**']
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # sube las capturas a la rama "capturas-pruebas"
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libx11-dev libxi-dev pkg-config > /dev/null
+      # (con tope de tiempo: si una prueba se trabara, falla con su nombre en vez de colgar la revisión)
+      - run: flutter test --timeout 180s -r expanded test/serie test/trabajo test/gastos test/presupuestos
+        timeout-minutes: 20
+      - run: flutter test --timeout 180s -r expanded --update-goldens test/serie/capturas_test.dart test/presupuestos/intro_test.dart
+        timeout-minutes: 20
+        if: always()
+      - name: Guardar capturas de las pruebas
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          ls test/capturas/*.png test/*/capturas/*.png >/dev/null 2>&1 || { echo "Sin capturas"; exit 0; }
+          d="$RUNNER_TEMP/capp"; mkdir -p "$d"; cp test/capturas/*.png test/*/capturas/*.png "$d" 2>/dev/null || true; cp test/capturas/*.pdf "$d" 2>/dev/null || true; cp pubspec.lock "$d" 2>/dev/null || true; cd "$d"
+          git init -q; git checkout -q -b capturas-pruebas; git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Capturas de las pruebas"
+          git push -f -q "https://x-access-token:$TOKEN@github.com/$REPO.git" capturas-pruebas
+
+  # El APK de Android: que compile (y queda para bajar como «artifact» de esta revisión).
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm,android-arm64
+      - run: cp build/app/outputs/flutter-apk/app-release.apk Serie-JB-Celular.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Serie-JB-Celular.apk

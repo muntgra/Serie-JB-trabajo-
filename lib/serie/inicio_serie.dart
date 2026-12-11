@@ -1,0 +1,267 @@
+// =====================================================================================
+//  PANTALLA GENERAL DE SERIE JB
+// =====================================================================================
+//  Lo que se ve al abrir «Serie JB (Trabajo)» (no un acceso directo de una sección):
+//    · el encabezado con el logo y el mes;
+//    · una tarjeta por sección (Registro de Trabajo, Registro de Gastos, Presupuestos) con un
+//      resumen del mes que se lee de sus datos (solo se LEE: acá no se cambia nada);
+//    · la apariencia de esta pantalla (cada sección tiene la suya en su menú ☰, como siempre).
+//  Tocar una tarjeta lleva a esa sección; en la PC también está la barra de la izquierda.
+// =====================================================================================
+
+import 'package:flutter/material.dart';
+
+import '../gastos/datos/gastos.dart';
+import '../gastos/datos/util.dart' as ug show money;
+import '../presupuestos/datos/editor.dart';
+import '../trabajo/datos/registro.dart';
+import 'cambiar.dart';
+import 'secciones.dart';
+
+const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/// Colores de la pantalla general (los mismos grises «zinc» de las apps JB).
+class PalSerie {
+  const PalSerie(this.oscuro);
+  final bool oscuro;
+  static PalSerie de(BuildContext c) => PalSerie(Theme.of(c).brightness == Brightness.dark);
+  Color get fondo => oscuro ? const Color(0xFF09090B) : const Color(0xFFF5F5F7);
+  Color get tarjeta => oscuro ? const Color(0xFF131315) : const Color(0xFFFFFFFF);
+  Color get tarjetaHover => oscuro ? const Color(0xFF1A1A1D) : const Color(0xFFFAFAFA);
+  Color get borde => oscuro ? const Color(0x1AFFFFFF) : const Color(0x14000000);
+  Color get fuerte => oscuro ? const Color(0xFFFAFAFA) : const Color(0xFF18181B);
+  Color get suave => oscuro ? const Color(0xFFD4D4D8) : const Color(0xFF3F3F46);
+  Color get tenue => oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
+  Color get azul => oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+  Color get verde => oscuro ? const Color(0xFF34D399) : const Color(0xFF047857);
+  Color get rojo => oscuro ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+}
+
+TextStyle _ts(double size, {FontWeight w = FontWeight.w400, Color? c, double? h, double? ls}) => TextStyle(fontFamily: 'Inter', fontSize: size, fontWeight: w, color: c, height: h, letterSpacing: ls);
+
+class InicioSerie extends StatelessWidget {
+  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.modoTema, required this.alCambiarTema});
+  final Registro registro;
+  final Gastos gastos;
+  final Editor editor;
+  /// 'auto', 'light' o 'dark' (solo de esta pantalla).
+  final String modoTema;
+  final ValueChanged<String> alCambiarTema;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    return Scaffold(
+      backgroundColor: p.fondo,
+      body: ListenableBuilder(
+        listenable: Listenable.merge([registro, gastos, editor]),
+        builder: (c, _) => LayoutBuilder(builder: (c, cons) {
+          final ancho = cons.maxWidth;
+          final angosto = ancho < 720;
+          final hoy = DateTime.now();
+          final mes = '${hoy.year}-${hoy.month.toString().padLeft(2, '0')}';
+          final nombreMes = _meses[hoy.month - 1];
+
+          // ── Resúmenes del mes (solo lectura) ──
+          final jornadas = registro.todas.where((j) => (j['date'] ?? '').toString().startsWith(mes)).length;
+          final movs = gastos.entries.where((e) => (e['d'] as String).startsWith(mes));
+          final tot = Gastos.totals(movs);
+          final esperando = editor.lista.where((x) => x.estado == 'enviado').length;
+          final borradores = editor.lista.where((x) => x.estado == 'borrador').length;
+
+          final tarjetas = [
+            _Tarjeta(
+              seccion: Seccion.trabajo,
+              descripcion: 'Jornadas, entornos, cobros y reportes en PDF.',
+              dato: jornadas == 0 ? 'Sin jornadas en $nombreMes' : '$jornadas ${jornadas == 1 ? 'jornada' : 'jornadas'} en $nombreMes',
+            ),
+            _Tarjeta(
+              seccion: Seccion.gastos,
+              descripcion: 'Gastos e ingresos del día a día, por categoría.',
+              dato: movs.isEmpty ? 'Sin movimientos en $nombreMes' : null,
+              datoRico: movs.isEmpty
+                  ? null
+                  : Text.rich(TextSpan(children: [
+                      TextSpan(text: 'Ingresos ', style: _ts(13, c: p.tenue)),
+                      TextSpan(text: ug.money(tot.i), style: _ts(13, w: FontWeight.w700, c: p.verde)),
+                      TextSpan(text: '   Gastos ', style: _ts(13, c: p.tenue)),
+                      TextSpan(text: ug.money(tot.g), style: _ts(13, w: FontWeight.w700, c: p.rojo)),
+                    ])),
+            ),
+            _Tarjeta(
+              seccion: Seccion.presupuestos,
+              descripcion: 'Presupuestos para el cliente, con PDF y su estado.',
+              dato: editor.lista.isEmpty
+                  ? 'Todavía no hay presupuestos'
+                  : [
+                      if (esperando > 0) '$esperando esperando respuesta',
+                      if (borradores > 0) '$borradores por mandar',
+                      if (esperando == 0 && borradores == 0) '${editor.lista.length} ${editor.lista.length == 1 ? 'presupuesto' : 'presupuestos'}',
+                    ].join(' · '),
+            ),
+          ];
+
+          return SafeArea(
+            child: Scrollbar(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(horizontal: angosto ? 16 : 40, vertical: angosto ? 20 : 40),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1100),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      // ── Encabezado ──
+                      Row(children: [
+                        IconoSeccion(Seccion.inicio, size: angosto ? 52 : 64),
+                        SizedBox(width: angosto ? 14 : 18),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Serie JB', style: _ts(angosto ? 24 : 30, w: FontWeight.w800, c: p.fuerte, ls: -0.5)),
+                            const SizedBox(height: 2),
+                            Text('Trabajo · Gastos · Presupuestos', style: _ts(angosto ? 12 : 13, w: FontWeight.w700, c: p.azul, ls: 0.3)),
+                          ]),
+                        ),
+                      ]),
+                      SizedBox(height: angosto ? 24 : 36),
+                      Text('${nombreMes[0].toUpperCase()}${nombreMes.substring(1)} ${hoy.year}', style: _ts(13, w: FontWeight.w700, c: p.tenue, ls: 0.4)),
+                      const SizedBox(height: 12),
+                      // ── Tarjetas de las secciones ──
+                      if (angosto)
+                        Column(children: [
+                          for (final t in tarjetas) Padding(padding: const EdgeInsets.only(bottom: 12), child: t),
+                        ])
+                      else
+                        IntrinsicHeight(
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            for (var i = 0; i < tarjetas.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 16),
+                              Expanded(child: tarjetas[i]),
+                            ],
+                          ]),
+                        ),
+                      SizedBox(height: angosto ? 28 : 40),
+                      // ── Apariencia de esta pantalla ──
+                      _Apariencia(modo: modoTema, alCambiar: alCambiarTema),
+                      const SizedBox(height: 16),
+                      Text(
+                        esCelular
+                            ? 'Cada sección tiene su ícono propio en el celular. Para pasar de una a otra, usá la fila «Serie JB» arriba de su menú ☰.'
+                            : 'Cada sección tiene su acceso directo (escritorio y menú Inicio). Para pasar de una a otra, usá la barra de la izquierda.',
+                        style: _ts(12, c: p.tenue, h: 1.45),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _Tarjeta extends StatefulWidget {
+  const _Tarjeta({required this.seccion, required this.descripcion, this.dato, this.datoRico});
+  final Seccion seccion;
+  final String descripcion;
+  final String? dato;
+  final Widget? datoRico;
+  @override
+  State<_Tarjeta> createState() => _TarjetaState();
+}
+
+class _TarjetaState extends State<_Tarjeta> {
+  bool _h = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    final s = widget.seccion;
+    return Semantics(
+      button: true,
+      label: 'Abrir ${s.nombre}',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _h = true),
+        onExit: (_) => setState(() => _h = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => serie?.irA(s),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: _h ? p.tarjetaHover : p.tarjeta,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _h ? p.azul.withValues(alpha: 0.45) : p.borde),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: p.oscuro ? 0.25 : 0.05), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                AnimatedScale(scale: _h ? 1.06 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: 52)),
+                const SizedBox(width: 14),
+                Expanded(child: Text(s.nombre, style: _ts(17, w: FontWeight.w800, c: p.fuerte, h: 1.2))),
+                Icon(Icons.chevron_right_rounded, color: _h ? p.azul : p.tenue),
+              ]),
+              const SizedBox(height: 14),
+              Text(widget.descripcion, style: _ts(13, c: p.suave, h: 1.4)),
+              const SizedBox(height: 12),
+              Container(height: 1, color: p.borde),
+              const SizedBox(height: 12),
+              widget.datoRico ?? Text(widget.dato ?? '', style: _ts(13, w: FontWeight.w600, c: p.tenue)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Apariencia extends StatelessWidget {
+  const _Apariencia({required this.modo, required this.alCambiar});
+  final String modo;
+  final ValueChanged<String> alCambiar;
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    Widget opcion(String m, String texto, IconData icono) {
+      final on = modo == m;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => alCambiar(m),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(color: on ? p.tarjeta : Colors.transparent, borderRadius: BorderRadius.circular(12), border: on ? Border.all(color: p.borde) : null),
+              child: Column(children: [
+                Icon(icono, size: 20, color: on ? p.fuerte : p.tenue),
+                const SizedBox(height: 4),
+                Text(texto, style: _ts(12, w: on ? FontWeight.w700 : FontWeight.w500, c: on ? p.fuerte : p.tenue)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Apariencia de esta pantalla', style: _ts(13, w: FontWeight.w700, c: p.tenue, ls: 0.4)),
+      const SizedBox(height: 8),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: p.oscuro ? const Color(0x0DFFFFFF) : const Color(0x0A000000), borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [
+            opcion('auto', 'Automático', Icons.brightness_auto_outlined),
+            opcion('light', 'Claro', Icons.light_mode_outlined),
+            opcion('dark', 'Oscuro', Icons.dark_mode_outlined),
+          ]),
+        ),
+      ),
+    ]);
+  }
+}

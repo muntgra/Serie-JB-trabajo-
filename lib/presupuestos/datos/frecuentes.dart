@@ -1,0 +1,159 @@
+// =====================================================================================
+//  CONTACTOS Y LUGARES FRECUENTES — la base que completa sola el formulario
+// =====================================================================================
+//  Como en el Registro de Trabajo JB, pero que además se ARMA SOLA: cada presupuesto que se carga,
+//  importa o se cierra después de editarlo le enseña a la base su cliente y su dirección
+//  (Editor.aprender). También se cargan y corrigen a mano (☰ → Contactos / Lugares frecuentes).
+//
+//  · LUGAR = un edificio o una casa: CALLE y ALTURA separadas (como en el Registro de Trabajo),
+//    el link de Google Maps y notas («portero 4B», «el tablero está en el sótano»).
+//  · CONTACTO = una persona: nombre, teléfono, email, CUIT/DNI, con quién se trata y notas, y SUS
+//    DIRECCIONES (calle + altura + piso/depto): un cliente puede tener varias (su casa, su
+//    local) y en un mismo edificio puede haber varios clientes (Ecuador 1460: 12A y 15G).
+//  · RELACIÓN: por la dirección (calle + altura, sin importar tildes ni mayúsculas). Un lugar
+//    muestra los contactos que viven ahí; en el formulario, al elegir un lugar, sus contactos
+//    aparecen primero.
+//  En el presupuesto la dirección sigue siendo UN texto («Ecuador 1460 15G»): partirDireccion lo
+//  separa en calle, altura y depto, y textoDireccion lo vuelve a armar.
+// =====================================================================================
+
+import 'presupuesto.dart' show horaValida, idNuevo, idValido, maxTexto;
+
+const maxFrecuentes = 20000, maxDirecciones = 30;
+
+String _str(Object? v, [int tope = 2000]) {
+  final s = v is String ? v : (v == null || v is Map || v is List ? '' : '$v');
+  return s.length > tope ? s.substring(0, tope) : s;
+}
+
+int _hora(Object? v) => horaValida(v) ?? 0;
+
+/// Texto para comparar sin mayúsculas, tildes ni espacios de más.
+String normalFrec(String s) {
+  const de = 'áàäâéèëêíìïîóòöôúùüûñ', a = 'aaaaeeeeiiiioooouuuun';
+  final b = StringBuffer();
+  for (final ch in s.toLowerCase().trim().split('')) {
+    final i = de.indexOf(ch);
+    b.write(i >= 0 ? a[i] : ch);
+  }
+  return b.toString().replaceAll(RegExp(r'[.,]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// Solo los dígitos de un teléfono, sin el 54 9 del principio (para reconocer el mismo número
+/// escrito de distintas formas: «+54 9 11 4049-5618» = «11 4049-5618»).
+String digitosTelefono(String t) {
+  var d = t.replaceAll(RegExp(r'\D'), '');
+  if (d.startsWith('549')) d = d.substring(3);
+  if (d.startsWith('54') && d.length > 10) d = d.substring(2);
+  if (d.startsWith('0')) d = d.substring(1);
+  return d;
+}
+
+/// «Ecuador 1460 15G» → (Ecuador, 1460, 15G). La altura es el primer número que no forma parte
+/// del nombre de la calle («25 de Mayo 300» → calle «25 de Mayo», altura 300). Sin número: todo
+/// es calle.
+({String calle, String altura, String depto}) partirDireccion(String s) {
+  final t = s.trim().replaceAll(RegExp(r'\s+'), ' ');
+  for (final m in RegExp(r'(?<=\s)(\d{1,6})(?=\s|$)').allMatches(t)) {
+    final despues = t.substring(m.end).trimLeft().toLowerCase();
+    if (despues.startsWith('de ')) continue; // («9 de Julio», «25 de Mayo»: es parte de la calle)
+    final calle = t.substring(0, m.start).trim();
+    if (calle.isEmpty) continue;
+    return (calle: calle, altura: m.group(1)!, depto: t.substring(m.end).trim());
+  }
+  return (calle: t, altura: '', depto: '');
+}
+
+/// «Ecuador» + «1460» + «15G» → «Ecuador 1460 15G».
+String textoDireccion(String calle, String altura, [String depto = '']) => [calle.trim(), altura.trim(), depto.trim()].where((x) => x.isNotEmpty).join(' ');
+
+/// La clave de un lugar (calle + altura, sin tildes ni mayúsculas).
+String claveLugar(String calle, String altura) => '${normalFrec(calle)}|${altura.trim()}';
+
+/// Un id que sale IGUAL en la PC y en el celular para lo mismo (FNV-1a de [texto]). Lo que se
+/// aprende solo de los presupuestos usa estos ids: si los dos aparatos aprenden el mismo cliente
+/// por su cuenta, al sincronizar es UNO solo (no se duplica).
+String idEstable(String prefijo, String texto) {
+  var h = 0x4bf29ce484222325; // (FNV con la base recortada a 63 bits: los int de Dart son con signo)
+  for (final b in texto.codeUnits) {
+    h ^= b;
+    h = (h * 0x100000001b3) & 0x7fffffffffffffff;
+  }
+  return '$prefijo-${h.toRadixString(36)}';
+}
+
+class Lugar {
+  Lugar({String? id, this.calle = '', this.altura = '', this.link = '', this.notas = '', int? modificado})
+      : id = id ?? idNuevo(),
+        modificado = modificado ?? DateTime.now().millisecondsSinceEpoch;
+  String id, calle, altura, link, notas;
+  int modificado;
+
+  String get clave => claveLugar(calle, altura);
+  String get texto => textoDireccion(calle, altura);
+
+  Map<String, dynamic> toJson() => {'id': id, 'calle': calle, 'altura': altura, 'link': link, 'notas': notas, 'modificado': modificado};
+
+  /// Lee un lugar (del archivo, un respaldo o la sincronización). null si no sirve.
+  static Lugar? leer(Object? d, {String? id}) {
+    if (d is! Map) return null;
+    final i = id ?? d['id'];
+    final calle = _str(d['calle'], 200).trim();
+    if (calle.isEmpty) return null;
+    return Lugar(id: i is String && idValido.hasMatch(i) ? i : null, calle: calle, altura: _str(d['altura'], 20).trim(), link: _str(d['link'], 2000).trim(), notas: _str(d['notas'], maxTexto), modificado: _hora(d['modificado']));
+  }
+}
+
+/// Una dirección de un contacto.
+class Direccion {
+  Direccion({this.calle = '', this.altura = '', this.depto = ''});
+  String calle, altura, depto;
+  String get clave => claveLugar(calle, altura);
+  String get texto => textoDireccion(calle, altura, depto);
+  Map<String, dynamic> toJson() => {'calle': calle, 'altura': altura, 'depto': depto};
+}
+
+class Contacto {
+  Contacto({String? id, this.nombre = '', this.telefono = '', this.email = '', this.cuit = '', this.contacto = '', this.notas = '', List<Direccion>? direcciones, int? modificado})
+      : id = id ?? idNuevo(),
+        direcciones = direcciones ?? [],
+        modificado = modificado ?? DateTime.now().millisecondsSinceEpoch;
+  String id, nombre, telefono, email, cuit, contacto, notas;
+  final List<Direccion> direcciones;
+  int modificado;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nombre': nombre,
+        'telefono': telefono,
+        'email': email,
+        'cuit': cuit,
+        'contacto': contacto,
+        'notas': notas,
+        'direcciones': [for (final d in direcciones) d.toJson()],
+        'modificado': modificado,
+      };
+
+  static Contacto? leer(Object? d, {String? id}) {
+    if (d is! Map) return null;
+    final i = id ?? d['id'];
+    final nombre = _str(d['nombre'], 200).trim();
+    if (nombre.isEmpty) return null;
+    final ds = d['direcciones'];
+    return Contacto(
+      id: i is String && idValido.hasMatch(i) ? i : null,
+      nombre: nombre,
+      telefono: _str(d['telefono'], 100).trim(),
+      email: _str(d['email'], 200).trim(),
+      cuit: _str(d['cuit'], 100).trim(),
+      contacto: _str(d['contacto'], 500).trim(),
+      notas: _str(d['notas'], maxTexto),
+      direcciones: [
+        if (ds is List)
+          for (final x in ds.whereType<Map>().take(maxDirecciones))
+            if (_str(x['calle'], 200).trim().isNotEmpty) Direccion(calle: _str(x['calle'], 200).trim(), altura: _str(x['altura'], 20).trim(), depto: _str(x['depto'], 100).trim()),
+      ],
+      modificado: _hora(d['modificado']),
+    );
+  }
+}

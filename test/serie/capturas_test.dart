@@ -1,0 +1,95 @@
+// CAPTURAS DE PANTALLA DE SERIE JB (para revisar a ojo): la pantalla general y las tres secciones
+// adentro del marco, en la PC (con la barra de la izquierda) y en el celular (con la fila «Serie
+// JB» arriba del menú ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
+// --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:serie_jb/serie/cambiar.dart';
+import 'package:serie_jb/serie/secciones.dart';
+
+import 'ayuda_serie.dart';
+
+void main() {
+  setUpAll(cargarFuentes);
+  tearDown(() => forzarCelular = null);
+
+  final errores = <String>[];
+  Future<void> foto(WidgetTester t, String nombre) async {
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 120));
+    }
+    await t.pump(const Duration(milliseconds: 600));
+    final e = t.takeException();
+    if (e != null) errores.add('$nombre: ${e.toString().split('\n').first}');
+    await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
+  }
+
+  Future<void> tam(WidgetTester t, Size s, [double dpr = 1]) async {
+    t.view.physicalSize = s * dpr;
+    t.view.devicePixelRatio = dpr;
+    addTearDown(t.view.reset);
+  }
+
+  Future<void> asentar(WidgetTester t) async {
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  tearDownAll(() => expect(errores, isEmpty, reason: errores.join('\n')));
+
+  for (final modo in ['dark', 'light']) {
+    final m = modo == 'dark' ? 'oscuro' : 'claro';
+
+    testWidgets('capturas PC $modo', (t) async {
+      if (!autoUpdateGoldenFiles) return; // (solo en la revisión, con --update-goldens)
+      forzarCelular = false;
+      await tam(t, const Size(1600, 950));
+      await t.pumpWidget(serieInventada(inicial: Seccion.inicio, modo: modo));
+      await asentar(t);
+      await foto(t, 'S01-$m-pc-general');
+      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos].indexed) {
+        serie!.irA(s);
+        await asentar(t);
+        await foto(t, 'S0${i + 2}-$m-pc-${s.clave}');
+      }
+      // ventana más chica (laptop)
+      await tam(t, const Size(1280, 720));
+      serie!.irA(Seccion.inicio);
+      await asentar(t);
+      await foto(t, 'S05-$m-pc-general-1280');
+      serie!.irA(Seccion.gastos);
+      await asentar(t);
+      await foto(t, 'S06-$m-pc-gastos-1280');
+    });
+
+    testWidgets('capturas celular $modo', (t) async {
+      if (!autoUpdateGoldenFiles) return;
+      forzarCelular = true;
+      await tam(t, const Size(412, 915), 2);
+      await t.pumpWidget(serieInventada(inicial: Seccion.inicio, modo: modo));
+      await asentar(t);
+      await foto(t, 'C01-$m-celular-general');
+      await t.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
+      await asentar(t);
+      await foto(t, 'C02-$m-celular-general-abajo');
+      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos].indexed) {
+        serie!.irA(s);
+        await asentar(t);
+        await foto(t, 'C0${3 + 2 * i}-$m-celular-${s.clave}');
+        // el menú ☰ de la sección (arriba a la izquierda), con la fila «Serie JB»
+        await t.tapAt(s == Seccion.presupuestos ? const Offset(26, 28) : const Offset(30, 46));
+        await asentar(t);
+        await foto(t, 'C0${4 + 2 * i}-$m-celular-${s.clave}-menu');
+        if (find.byType(CambiarSeccion).evaluate().isEmpty) errores.add('${s.clave} $modo: no se abrió el menú con la fila «Serie JB»');
+        // saltar desde la fila del menú a la pantalla general (cierra el menú)
+        if (find.byType(CambiarSeccion).evaluate().isNotEmpty) {
+          await t.tap(find.descendant(of: find.byType(CambiarSeccion), matching: find.text('Inicio')));
+          await asentar(t);
+          if (serie!.actual != Seccion.inicio) errores.add('${s.clave} $modo: la fila del menú no llevó a la pantalla general');
+        }
+      }
+    });
+  }
+}

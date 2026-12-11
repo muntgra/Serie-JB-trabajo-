@@ -1,0 +1,547 @@
+// =====================================================================================
+//  EL MARCO DE SERIE JB: una ventana, una pantalla general y las tres secciones
+// =====================================================================================
+//  CÓMO ESTÁ ARMADO
+//    MaterialApp (tema de la pantalla general)
+//      └ builder → _Marco
+//            ├ barra de la izquierda (SOLO PC): logo (pantalla general) + las tres secciones
+//            └ IndexedStack: [pantalla general, Trabajo, Gastos, Presupuestos]
+//    Cada sección tiene SU tema y SU Navigator (lib/<sección>/app.dart), y queda AL LADO del
+//    Navigator de la pantalla general (no adentro). Por eso las ventanitas y diálogos de una
+//    sección se abren dentro de ella, igual que en su app suelta, y sus reglas («solo con la
+//    pantalla principal al frente», «hay algo abierto») siguen andando sin tocarlas.
+//    Una sección se arma la primera vez que se muestra y después queda viva (escondida) para no
+//    perder lo que estaba a medias al pasar a otra.
+//
+//  LO QUE HACE EL MARCO PARA LAS TRES JUNTAS (antes lo hacía cada app en su main.dart)
+//    · Ventana (PC): título, tamaño y lugar recordados; la X guarda TODO y cierra (sin segundo
+//      plano, como Presupuestos JB desde la 1.0.12). Si en Trabajo hay una jornada a medio cargar
+//      o en Gastos una ventana abierta, pregunta antes (como hacían esas apps).
+//    · Una sola copia abierta: el acceso directo de una sección con la app ya abierta trae ESTA
+//      ventana y la pasa a esa sección (windows/runner + canal «seriejb/abrir»; Android: el alias
+//      de su ícono, MainActivity.kt).
+//    · Celular: al pasar al fondo guarda las tres; «atrás» lo atiende la sección a la vista y, si
+//      ya está en su pantalla principal, vuelve a la pantalla general (o cierra, si la app se abrió
+//      directo en esa sección y no se pasó por la general).
+//    · La barra de título de Windows y los íconos de arriba del celular siguen al tema de lo que
+//      está a la vista.
+//    · El QR de la sincronización (link seriejbtrabajo:// …) lleva a su sección.
+// =====================================================================================
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:app_links/app_links.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
+import 'package:window_manager/window_manager.dart';
+
+import '../gastos/app.dart';
+import '../gastos/datos/gastos.dart';
+import '../gastos/datos/red.dart' as rg;
+import '../gastos/ui/estilo.dart' as eg show elegir;
+import '../presupuestos/app.dart';
+import '../presupuestos/datos/editor.dart';
+import '../presupuestos/datos/red.dart' as rp;
+import '../presupuestos/ui/navegacion.dart' as np;
+import '../trabajo/app.dart';
+import '../trabajo/datos/red.dart' as rt;
+import '../trabajo/datos/registro.dart';
+import '../trabajo/ui/desplazamiento.dart';
+import '../trabajo/ui/estilo.dart' as et show elegir;
+import '../trabajo/ui/inicio.dart' as it;
+import 'cambiar.dart';
+import 'inicio_serie.dart';
+import 'rutas.dart';
+import 'secciones.dart';
+import 'timbre.dart';
+
+/// Canal con la parte nativa: «abrir» (una sección pedida desde afuera con la app abierta) e
+/// «inicial» (Android: con qué ícono se abrió la app).
+const canalSerie = MethodChannel('seriejb/abrir');
+
+/// Lo de la pantalla general que se guarda (tema elegido y la ventana de la PC).
+class PrefsSerie {
+  PrefsSerie(this.carpeta);
+  final String carpeta;
+  File get _prefs => File('$carpeta${Platform.pathSeparator}preferencias.json');
+  File get _ventana => File('$carpeta${Platform.pathSeparator}ventana.json');
+
+  Map<String, dynamic> _leer(File f) {
+    try {
+      final d = jsonDecode(f.readAsStringSync().replaceFirst('﻿', ''));
+      return d is Map ? Map<String, dynamic>.from(d) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _escribir(File f, Map<String, dynamic> v) {
+    try {
+      Directory(carpeta).createSync(recursive: true);
+      final tmp = File('${f.path}.tmp');
+      tmp.writeAsStringSync(jsonEncode(v), flush: true);
+      tmp.renameSync(f.path);
+    } catch (_) {}
+  }
+
+  String get tema {
+    final t = _leer(_prefs)['tema'];
+    return t == 'light' || t == 'dark' ? t as String : 'auto';
+  }
+
+  set tema(String t) => _escribir(_prefs, {..._leer(_prefs), 'tema': t});
+  Map<String, dynamic>? leerVentana() {
+    final v = _leer(_ventana);
+    return v.isEmpty ? null : v;
+  }
+
+  void escribirVentana(Map<String, dynamic> v) => _escribir(_ventana, v);
+}
+
+/// Automático = según la hora (claro de 7 a 19, oscuro de noche), como en las apps JB.
+bool temaOscuroSerie(String modo, [DateTime? ahora]) {
+  if (modo == 'dark') return true;
+  if (modo == 'light') return false;
+  final h = (ahora ?? DateTime.now()).hour;
+  return h < 7 || h >= 19;
+}
+
+class SerieApp extends StatefulWidget {
+  const SerieApp({
+    super.key,
+    required this.registro,
+    required this.gastos,
+    required this.editor,
+    required this.prefs,
+    required this.inicial,
+    this.sincroTrabajo,
+    this.sincroGastos,
+    this.sincroPresupuestos,
+  });
+  final Registro registro;
+  final Gastos gastos;
+  final Editor editor;
+  final PrefsSerie prefs;
+  /// Dónde arranca (pantalla general o la sección de un acceso directo).
+  final Seccion inicial;
+  final rt.Sincronizador? sincroTrabajo;
+  final rg.Sincronizador? sincroGastos;
+  final rp.Sincronizador? sincroPresupuestos;
+
+  @override
+  State<SerieApp> createState() => SerieAppState();
+}
+
+class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingObserver {
+  late final SerieNav nav = serie = SerieNav(widget.inicial);
+  final _navGeneral = GlobalKey<NavigatorState>();
+  final _navs = {for (final s in Seccion.values) s: GlobalKey<NavigatorState>()};
+  final _scopes = {for (final s in Seccion.values) s: FocusScopeNode(debugLabel: 'serie-${s.clave}')};
+  final _inicioTrabajo = GlobalKey<it.InicioState>();
+  /// Secciones ya armadas (se arman la primera vez que se muestran).
+  final _armadas = <Seccion>{};
+  /// Si el tema de cada sección quedó oscuro (para la barra de la izquierda y la de Windows).
+  final _oscuro = <Seccion, bool>{};
+  late String _modoTema = widget.prefs.tema;
+  late bool _oscuroGeneral = temaOscuroSerie(_modoTema);
+  late final ThemeData _claro = _temaGeneral(Brightness.light), _oscuroT = _temaGeneral(Brightness.dark);
+  Timer? _tHora;
+  ServerSocket? _timbre;
+  StreamSubscription<Uri>? _links;
+  bool _cerrando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _armadas.add(nav.actual);
+    nav.addListener(_cambioSeccion);
+    np.navegacionActiva = () => nav.actual == Seccion.presupuestos;
+    _tHora = Timer.periodic(const Duration(minutes: 1), (_) => _cambioHora());
+    WidgetsBinding.instance.addObserver(this);
+    canalSerie.setMethodCallHandler(_delNativo);
+    if (Platform.isWindows) {
+      windowManager.addListener(this);
+      _abrirTimbre();
+    }
+    _escucharLinks();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bordesDelSistema());
+  }
+
+  @override
+  void dispose() {
+    nav.removeListener(_cambioSeccion);
+    _tHora?.cancel();
+    _timbre?.close();
+    _links?.cancel();
+    if (Platform.isWindows) windowManager.removeListener(this);
+    WidgetsBinding.instance.removeObserver(this);
+    canalSerie.setMethodCallHandler(null);
+    for (final f in _scopes.values) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  // ── Pasar de una sección a otra ───────────────────────────────────────────────
+
+  void _cambioSeccion() {
+    if (!mounted) return;
+    setState(() => _armadas.add(nav.actual));
+    // el foco del teclado va a lo que quedó a la vista (atajos como Ctrl+N de esa sección)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scope = _scopes[nav.actual]!;
+      if (!scope.hasFocus) scope.requestFocus();
+      _bordesDelSistema();
+    });
+  }
+
+  /// Pedidos de la parte nativa: la ventana ya abierta recibe el acceso directo de una sección.
+  Future<Object?> _delNativo(MethodCall c) async {
+    if (c.method == 'abrir') {
+      final s = Seccion.deTexto(c.arguments?.toString()) ?? Seccion.inicio;
+      nav.abrirDirecto(s);
+      if (Platform.isWindows) await _mostrar();
+    }
+    return null;
+  }
+
+  Future<void> _abrirTimbre() async {
+    _timbre = await atenderTimbre((pedido) async {
+      if (pedido == 'salir') {
+        _salir(sinPreguntar: true);
+      } else {
+        final s = pedido.startsWith('seccion:') ? Seccion.deTexto(pedido.substring(8)) : null;
+        if (s != null) nav.abrirDirecto(s);
+        await _mostrar();
+      }
+    });
+  }
+
+  Future<void> _mostrar() async {
+    try {
+      await windowManager.show();
+      if (await windowManager.isMinimized()) await windowManager.restore();
+      await windowManager.focus();
+    } catch (_) {}
+  }
+
+  /// El QR de la PC abre el celular con un link de una sección: se va a esa sección. Si todavía no
+  /// estaba armada, el link queda guardado para que lo tome al armarse (ver tomarLinkPendiente).
+  void _escucharLinks() {
+    if (!Platform.isAndroid) return;
+    try {
+      _links = AppLinks().uriLinkStream.listen((u) {
+        final s = seccionDeLink(u);
+        if (s == null) return;
+        if (!_armadas.contains(s)) linkPendiente = u;
+        nav.irA(s);
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  // ── Atrás (celular) ───────────────────────────────────────────────────────────
+
+  Future<void> _atras() async {
+    final s = nav.actual;
+    if (s == Seccion.inicio) {
+      await SystemNavigator.pop();
+      return;
+    }
+    final atendio = await (_navs[s]!.currentState?.maybePop() ?? Future.value(false));
+    if (atendio) return;
+    if (nav.directo) {
+      await SystemNavigator.pop();
+    } else {
+      nav.irA(Seccion.inicio);
+    }
+  }
+
+  // ── Tema de lo que está a la vista ───────────────────────────────────────────
+
+  bool get _oscuroAlaVista => nav.actual == Seccion.inicio ? _oscuroGeneral : (_oscuro[nav.actual] ?? _oscuroGeneral);
+
+  void _cambioHora() {
+    final o = temaOscuroSerie(_modoTema);
+    if (o != _oscuroGeneral && mounted) setState(() => _oscuroGeneral = o);
+    _bordesDelSistema();
+  }
+
+  void _cambiarTema(String modo) {
+    widget.prefs.tema = modo;
+    setState(() {
+      _modoTema = modo;
+      _oscuroGeneral = temaOscuroSerie(modo);
+    });
+    _bordesDelSistema();
+  }
+
+  void _temaDeSeccion(Seccion s, bool oscuro) {
+    if (_oscuro[s] == oscuro) return;
+    if (mounted) setState(() => _oscuro[s] = oscuro);
+    if (s == nav.actual) _bordesDelSistema();
+  }
+
+  /// Lo que dibuja el sistema sigue al tema de lo que está a la vista: en la PC la barra de título;
+  /// en el celular los íconos de la barra de arriba (hora, batería) y de los botones de abajo.
+  void _bordesDelSistema() {
+    final oscuro = _oscuroAlaVista;
+    try {
+      if (Platform.isWindows) {
+        windowManager.setBrightness(oscuro ? Brightness.dark : Brightness.light);
+      } else if (Platform.isAndroid) {
+        SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: oscuro ? Brightness.light : Brightness.dark,
+          statusBarBrightness: oscuro ? Brightness.dark : Brightness.light,
+          systemNavigationBarIconBrightness: oscuro ? Brightness.light : Brightness.dark,
+        ));
+      }
+    } catch (_) {}
+  }
+
+  // ── Guardar y cerrar ──────────────────────────────────────────────────────────
+
+  Future<void> _guardarTodo() async {
+    await Future.wait([
+      widget.registro.guardarAhora().then((_) {}, onError: (_) {}),
+      widget.gastos.guardarAhora().then((_) {}, onError: (_) {}),
+      widget.editor.guardarAhora().then((_) {}, onError: (_) {}),
+    ]);
+  }
+
+  /// En el celular la app no «se cierra»: Android la manda al fondo y puede terminarla en cualquier
+  /// momento. Apenas pasa al fondo se guardan las tres secciones (igual que al cerrar en la PC).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final sincros = <void Function(bool)>[
+      if (widget.sincroTrabajo != null) widget.sincroTrabajo!.primerPlano,
+      if (widget.sincroGastos != null) widget.sincroGastos!.primerPlano,
+      if (widget.sincroPresupuestos != null) widget.sincroPresupuestos!.primerPlano,
+    ];
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden || state == AppLifecycleState.detached) {
+      _guardarTodo();
+      for (final f in sincros) {
+        f(false);
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      _cambioHora();
+      // el celular sincroniza al volver a la app (si está activada)
+      for (final f in sincros) {
+        f(true);
+      }
+    }
+  }
+
+  @override
+  void onWindowClose() => _salir();
+
+  Future<void> _guardarVentana() async {
+    try {
+      if (await windowManager.isVisible()) {
+        final max = await windowManager.isMaximized();
+        final b = await windowManager.getBounds();
+        widget.prefs.escribirVentana({'x': b.left, 'y': b.top, 'width': b.width, 'height': b.height, 'maximizada': max});
+      }
+    } catch (_) {}
+  }
+
+  /// Cierre (la X, o «--salir» del instalador antes de actualizar). Como en las apps sueltas: si
+  /// en Trabajo hay una jornada a medio cargar, o en Gastos una ventana abierta con algo sin
+  /// guardar, primero pregunta (lo demás ya está guardado).
+  Future<void> _salir({bool sinPreguntar = false}) async {
+    if (_cerrando) return;
+    if (!sinPreguntar) {
+      if (_armadas.contains(Seccion.trabajo) && (_inicioTrabajo.currentState?.formularioSucio ?? false)) {
+        nav.irA(Seccion.trabajo);
+        await _mostrar();
+        final ctx = _navs[Seccion.trabajo]!.currentContext;
+        if (ctx == null || !ctx.mounted) return;
+        final v = await et.elegir<int>(ctx, 'Hay algo a medio cargar', 'Tenés una jornada abierta que todavía no guardaste. Si cerrás ahora, eso se pierde (todo lo demás ya está guardado).', [('Volver al registro', 0, true), ('Cerrar igual', 1, false)]);
+        if (v != 1) return;
+      }
+      if (_armadas.contains(Seccion.gastos) && (_navs[Seccion.gastos]!.currentState?.canPop() ?? false)) {
+        nav.irA(Seccion.gastos);
+        await _mostrar();
+        final ctx = _navs[Seccion.gastos]!.currentContext;
+        if (ctx == null || !ctx.mounted) return;
+        final v = await eg.elegir<int>(ctx, 'Hay algo a medio cargar', 'Tenés una ventana abierta con algo que todavía no guardaste. Si cerrás ahora, eso se pierde (todo lo demás ya está guardado).', [('Volver', 0, true), ('Cerrar igual', 1, false)]);
+        if (v != 1) return;
+      }
+    }
+    _cerrando = true;
+    await _guardarTodo();
+    if (Platform.isWindows) {
+      await _guardarVentana();
+      await windowManager.setPreventClose(false);
+      await windowManager.destroy();
+    }
+  }
+
+  // ── Armado ────────────────────────────────────────────────────────────────────
+
+  ThemeData _temaGeneral(Brightness b) {
+    final oscuro = b == Brightness.dark;
+    final base = ThemeData(brightness: b, useMaterial3: true, fontFamily: 'Inter');
+    return base.copyWith(
+      scaffoldBackgroundColor: oscuro ? const Color(0xFF09090B) : const Color(0xFFF5F5F7),
+      colorScheme: base.colorScheme.copyWith(primary: oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB), onPrimary: Colors.white, surface: oscuro ? const Color(0xFF18181B) : Colors.white),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(color: oscuro ? const Color(0xFF3F3F46) : const Color(0xFF27272A), borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white),
+      ),
+    );
+  }
+
+  Widget _seccion(Seccion s) {
+    if (!_armadas.contains(s)) return const SizedBox.shrink();
+    final intro = s == widget.inicial;
+    return switch (s) {
+      Seccion.inicio => const SizedBox.shrink(),
+      Seccion.trabajo => SeccionTrabajo(registro: widget.registro, sincro: widget.sincroTrabajo, nav: _navs[s]!, inicio: _inicioTrabajo, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
+      Seccion.gastos => SeccionGastos(gastos: widget.gastos, sincro: widget.sincroGastos, nav: _navs[s]!, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
+      Seccion.presupuestos => SeccionPresupuestos(editor: widget.editor, sincro: widget.sincroPresupuestos, nav: _navs[s]!, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      navigatorKey: _navGeneral,
+      title: nombreSerie,
+      debugShowCheckedModeBanner: false,
+      theme: _claro,
+      darkTheme: _oscuroT,
+      themeMode: _oscuroGeneral ? ThemeMode.dark : ThemeMode.light,
+      themeAnimationDuration: const Duration(milliseconds: 200),
+      locale: const Locale('es', 'AR'),
+      supportedLocales: const [Locale('es', 'AR'), Locale('es'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      scrollBehavior: const ComportamientoDesplazamiento(),
+      // «Atrás» del celular: llega siempre acá (el Navigator de la pantalla general) y se le pasa a
+      // lo que está a la vista.
+      home: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (hecho, _) {
+          if (!hecho) _atras();
+        },
+        child: InicioSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, modoTema: _modoTema, alCambiarTema: _cambiarTema),
+      ),
+      // letra del sistema muy grande: se respeta hasta un 20 % más (más que eso desarma las pantallas)
+      builder: (c, general) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(children: [
+            if (!esCelular) _Barra(actual: nav.actual, oscuro: _oscuroAlaVista, alElegir: nav.irA),
+            Expanded(
+              // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
+              // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso sus
+              // atajos de teclado saben que no les toca; ver _atajos en cada inicio.dart).
+              child: Stack(fit: StackFit.expand, children: [
+                for (final s in Seccion.values)
+                  Visibility(
+                    visible: s == nav.actual,
+                    maintainState: true,
+                    child: FocusScope(
+                      node: _scopes[s]!,
+                      child: s == Seccion.inicio ? general! : _seccion(s),
+                    ),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// La barra de la izquierda (PC): el logo lleva a la pantalla general; debajo, las tres
+/// secciones con el ícono de su app de siempre. Sigue el tema de lo que está a la vista.
+class _Barra extends StatelessWidget {
+  const _Barra({required this.actual, required this.oscuro, required this.alElegir});
+  final Seccion actual;
+  final bool oscuro;
+  final ValueChanged<Seccion> alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final fondo = oscuro ? const Color(0xFF0C0C0E) : const Color(0xFFFFFFFF);
+    final borde = oscuro ? const Color(0x14FFFFFF) : const Color(0x14000000);
+    return Container(
+      width: 76,
+      decoration: BoxDecoration(color: fondo, border: Border(right: BorderSide(color: borde))),
+      child: Column(children: [
+        const SizedBox(height: 14),
+        _BotonBarra(seccion: Seccion.inicio, on: actual == Seccion.inicio, oscuro: oscuro, alElegir: alElegir),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10), child: Container(height: 1, color: borde)),
+        for (final s in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos]) _BotonBarra(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir),
+      ]),
+    );
+  }
+}
+
+class _BotonBarra extends StatefulWidget {
+  const _BotonBarra({required this.seccion, required this.on, required this.oscuro, required this.alElegir});
+  final Seccion seccion;
+  final bool on, oscuro;
+  final ValueChanged<Seccion> alElegir;
+  @override
+  State<_BotonBarra> createState() => _BotonBarraState();
+}
+
+class _BotonBarraState extends State<_BotonBarra> {
+  bool _h = false;
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.seccion;
+    final on = widget.on;
+    final azul = widget.oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    final texto = on ? azul : (widget.oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A));
+    final fondo = on ? (widget.oscuro ? const Color(0x263B82F6) : const Color(0xFFEFF6FF)) : (_h ? (widget.oscuro ? const Color(0x0FFFFFFF) : const Color(0x0A000000)) : Colors.transparent);
+    // (sin cartel al pasar el mouse: el nombre ya está escrito abajo del ícono, y la barra queda
+    // afuera de los Navigator, donde no hay dónde dibujar carteles)
+    return Semantics(
+        button: true,
+        selected: on,
+        label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _h = true),
+          onExit: (_) => setState(() => _h = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.alElegir(s),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Stack(children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 60,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(14)),
+                  child: Column(children: [
+                    AnimatedScale(scale: _h && !on ? 1.08 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: s == Seccion.inicio ? 40 : 36)),
+                    const SizedBox(height: 5),
+                    Text(s.corto, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto)),
+                  ]),
+                ),
+                // marca de «estás acá»
+                if (on) Positioned(left: 0, top: 14, bottom: 14, child: Container(width: 3, decoration: BoxDecoration(color: azul, borderRadius: BorderRadius.circular(3)))),
+              ]),
+            ),
+          ),
+        ),
+    );
+  }
+}

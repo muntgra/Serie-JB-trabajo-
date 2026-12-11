@@ -1,0 +1,506 @@
+// =====================================================================================
+//  VENTANAS DE CONTACTOS Y LUGARES FRECUENTES (☰ → Contactos frecuentes / Lugares frecuentes)
+// =====================================================================================
+//  La base se arma SOLA con cada presupuesto (Editor.aprender); acá se mira, se busca, se corrige,
+//  se agrega a mano y se elimina. Como en el Registro de Trabajo JB:
+//    · CONTACTOS: nombre, teléfono, email, CUIT/DNI, con quién tratás, notas y sus DIRECCIONES
+//      (calle, altura y piso/depto, cada cosa en su lugar; un cliente puede tener varias).
+//      Cada uno muestra cuántos presupuestos tiene y «Ver sus presupuestos» (la lista filtrada).
+//    · LUGARES: calle y altura (aparte, en su recuadro), link de Google Maps y notas. Cada uno
+//      muestra los contactos que están ahí y cuántos presupuestos se hicieron ahí.
+//  Eliminar pide confirmación y no se vuelve a aprender solo (queda anotado en la base).
+//  Los datos y la lógica están en lib/datos/frecuentes.dart y lib/datos/editor.dart.
+// =====================================================================================
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../datos/editor.dart';
+import '../datos/frecuentes.dart';
+import '../datos/presupuesto.dart' show linkSeguro;
+import 'estilo.dart';
+import 'iconos.dart';
+
+const _violeta = Color(0xFFA855F7);
+
+Future<void> abrirContactos(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos}) async {
+  final buscar = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Contactos(editor: ed));
+  if (buscar != null) alVerPresupuestos?.call(buscar);
+}
+
+Future<void> abrirLugares(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos}) async {
+  final buscar = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Lugares(editor: ed));
+  if (buscar != null) alVerPresupuestos?.call(buscar);
+}
+
+bool _coincide(String q, List<String> partes) {
+  final ps = normalFrec(q).split(' ').where((w) => w.isNotEmpty).toList();
+  if (ps.isEmpty) return true;
+  final t = normalFrec(partes.join(' '));
+  return ps.every(t.contains);
+}
+
+Future<void> _abrirLink(String l) async {
+  try {
+    await launchUrl(Uri.parse(linkSeguro(l)), mode: LaunchMode.externalApplication);
+  } catch (_) {}
+}
+
+/// Etiqueta + campo.
+Widget _conEtiqueta(String e, Widget campo) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Etiqueta(e, size: 11), campo]);
+
+/// La altura en su recuadro («Nº 1460»), como en el Registro de Trabajo.
+class _Altura extends StatelessWidget {
+  const _Altura(this.altura);
+  final String altura;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: p.oscuro ? Z.b(0.06) : Z.z100, borderRadius: BorderRadius.circular(7), border: Border.all(color: p.borde)),
+      child: Text(altura.isEmpty ? 'S/N' : 'Nº $altura', style: ts(12, w: w7, c: p.medio)),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(this.texto, {this.icono, this.color});
+  final String texto;
+  final List<String>? icono;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    final c = color ?? p.suave;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: p.oscuro ? 0.12 : 0.08), borderRadius: BorderRadius.circular(7), border: Border.all(color: c.withValues(alpha: 0.3))),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icono != null) ...[Icono(icono!, size: 13, color: c), const SizedBox(width: 4)],
+        Flexible(child: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, w: w7, c: c))),
+      ]),
+    );
+  }
+}
+
+// =====================================================================================
+//  CONTACTOS
+// =====================================================================================
+
+class _Contactos extends StatefulWidget {
+  const _Contactos({required this.editor});
+  final Editor editor;
+  @override
+  State<_Contactos> createState() => _ContactosState();
+}
+
+class _ContactosState extends State<_Contactos> {
+  Editor get ed => widget.editor;
+  final _buscar = TextEditingController();
+  final _nombre = TextEditingController(), _tel = TextEditingController(), _email = TextEditingController(), _cuit = TextEditingController(), _contacto = TextEditingController(), _notas = TextEditingController();
+  final _dirs = <(TextEditingController, TextEditingController, TextEditingController)>[];
+  /// null = el formulario está cerrado; '' = contacto nuevo; si no, el id del que se edita.
+  String? _editando;
+
+  @override
+  void initState() {
+    super.initState();
+    ed.addListener(_cambio);
+  }
+
+  @override
+  void dispose() {
+    ed.removeListener(_cambio);
+    for (final c in [_buscar, _nombre, _tel, _email, _cuit, _contacto, _notas]) {
+      c.dispose();
+    }
+    _soltarDirs();
+    super.dispose();
+  }
+
+  void _cambio() {
+    if (mounted) setState(() {});
+  }
+
+  void _soltarDirs() {
+    for (final d in _dirs) {
+      d.$1.dispose();
+      d.$2.dispose();
+      d.$3.dispose();
+    }
+    _dirs.clear();
+  }
+
+  void _abrirFormulario([Contacto? c]) {
+    _editando = c?.id ?? '';
+    _nombre.text = c?.nombre ?? '';
+    _tel.text = c?.telefono ?? '';
+    _email.text = c?.email ?? '';
+    _cuit.text = c?.cuit ?? '';
+    _contacto.text = c?.contacto ?? '';
+    _notas.text = c?.notas ?? '';
+    _soltarDirs();
+    for (final d in c?.direcciones ?? const <Direccion>[]) {
+      _dirs.add((TextEditingController(text: d.calle), TextEditingController(text: d.altura), TextEditingController(text: d.depto)));
+    }
+    if (_dirs.isEmpty) _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()));
+    setState(() {});
+  }
+
+  void _cerrarFormulario() => setState(() => _editando = null);
+
+  Future<void> _guardar() async {
+    final nombre = _nombre.text.trim();
+    if (nombre.isEmpty) {
+      await dialogo(context, 'Falta el nombre', 'El contacto necesita un nombre.');
+      return;
+    }
+    final dirs = [
+      for (final d in _dirs)
+        if (d.$1.text.trim().isNotEmpty) Direccion(calle: d.$1.text.trim(), altura: d.$2.text.trim(), depto: d.$3.text.trim()),
+    ];
+    final viejo = ed.contactos.where((x) => x.id == _editando).firstOrNull;
+    final c = Contacto(
+      id: viejo?.id,
+      nombre: nombre,
+      telefono: _tel.text.trim(),
+      email: _email.text.trim(),
+      cuit: _cuit.text.trim(),
+      contacto: _contacto.text.trim(),
+      notas: _notas.text.trim(),
+      direcciones: dirs,
+    );
+    // (las direcciones nuevas también quedan como lugares frecuentes)
+    for (final d in dirs) {
+      if (d.altura.isNotEmpty && ed.lugarDe(d.calle, d.altura) == null) ed.guardarLugar(Lugar(calle: d.calle, altura: d.altura));
+    }
+    ed.guardarContacto(c);
+    _cerrarFormulario();
+    if (mounted) aviso(context, viejo == null ? 'Contacto agregado' : 'Contacto actualizado');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    final q = _buscar.text;
+    final todos = [...ed.contactos]..sort((a, b) => normalFrec(a.nombre).compareTo(normalFrec(b.nombre)));
+    final visibles = [
+      for (final c in todos)
+        if (_coincide(q, [c.nombre, c.telefono, c.email, c.contacto, c.notas, for (final d in c.direcciones) d.texto])) c,
+    ];
+    final cel = MediaQuery.sizeOf(context).width < 640;
+    return MarcoVentana(
+      titulo: 'Contactos frecuentes',
+      icono: Ic.grupo,
+      colorIcono: _violeta,
+      ancho: 640,
+      cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Se arman solos con tus presupuestos: cada cliente nuevo queda acá con su teléfono y su dirección. En el presupuesto, al escribir el nombre o la dirección, te los ofrece. También los podés agregar o corregir a mano.', style: ts(13, c: p.suave, h: 1.45)),
+        const SizedBox(height: 14),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _editando == null
+              ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo contacto', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
+              : _formulario(p, cel),
+        ),
+        const SizedBox(height: 18),
+        Row(children: [
+          Text('GUARDADOS', style: ts(12, w: w7, c: p.suave, ls: 0.6)),
+          const SizedBox(width: 8),
+          Text(visibles.length == todos.length ? '${todos.length}' : '${visibles.length} de ${todos.length}', style: ts(12, w: w7, c: p.tenue)),
+        ]),
+        const SizedBox(height: 8),
+        Campo(
+          controller: _buscar,
+          hint: 'Buscar por nombre, teléfono, dirección o nota…',
+          onChanged: (_) => setState(() {}),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+          prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
+        ),
+        const SizedBox(height: 12),
+        if (todos.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay contactos. Aparecen solos al cargar presupuestos.', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
+        else if (visibles.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
+        else
+          for (final c in visibles) Padding(padding: const EdgeInsets.only(bottom: 10), child: _tarjeta(p, c)),
+      ]),
+    );
+  }
+
+  Widget _formulario(Pal p, bool cel) {
+    Widget par(Widget a, Widget b) => cel ? Column(children: [a, const SizedBox(height: 10), b]) : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(_editando == '' ? 'Nuevo contacto' : 'Editar contacto', style: ts(14, w: w7, c: p.medio)),
+        const SizedBox(height: 12),
+        par(_conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Marta Gómez', autofocus: _editando == '')), _conEtiqueta('Teléfono / WhatsApp', Campo(controller: _tel, teclado: TextInputType.phone))),
+        const SizedBox(height: 10),
+        par(_conEtiqueta('Email', Campo(controller: _email, teclado: TextInputType.emailAddress)), _conEtiqueta('CUIT / DNI', Campo(controller: _cuit))),
+        const SizedBox(height: 10),
+        _conEtiqueta('Con quién tratás (opcional)', Campo(controller: _contacto, hint: 'Ej: Marta y su hijo Pablo')),
+        const SizedBox(height: 14),
+        const Etiqueta('Direcciones', size: 11),
+        Text('Calle, altura y piso/depto, cada uno en su lugar. Si tiene varias (su casa, su local), una por renglón.', style: ts(11.5, c: p.tenue, h: 1.35)),
+        const SizedBox(height: 8),
+        for (final (i, d) in _dirs.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Expanded(flex: 5, child: Campo(controller: d.$1, hint: 'Calle')),
+              const SizedBox(width: 6),
+              SizedBox(width: cel ? 64 : 86, child: Campo(controller: d.$2, hint: 'Altura', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
+              const SizedBox(width: 6),
+              SizedBox(width: cel ? 64 : 92, child: Campo(controller: d.$3, hint: 'Depto', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
+              BotonIcono(IcG.x, size: 16, padding: 6, radius: 8, tooltip: 'Quitar esta dirección', onTap: () => setState(() {
+                    final x = _dirs.removeAt(i);
+                    x.$1.dispose();
+                    x.$2.dispose();
+                    x.$3.dispose();
+                    if (_dirs.isEmpty) _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()));
+                  })),
+            ]),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Pulsable(
+            onTap: () => setState(() => _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()))),
+            builder: (c, h) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('+ Agregar otra dirección', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _conEtiqueta('Notas (opcional)', Campo(controller: _notas, hint: 'Ej: llamar antes de ir; el tablero está en el pasillo', lineas: 2, maxLineas: 8, teclado: TextInputType.multiline)),
+        const SizedBox(height: 14),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          BotonCaja('Cancelar', tipo: 'secundario', onTap: _cerrarFormulario),
+          const SizedBox(width: 8),
+          BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _tarjeta(Pal p, Contacto c) {
+    final n = ed.presupuestosDe(c).length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.nombre, style: ts(15.5, w: w7, c: p.fuerte)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
+              if (c.telefono.isNotEmpty) _Chip(c.telefono, icono: Ic.telefono, color: p.verde),
+              if (c.contacto.isNotEmpty) _Chip(c.contacto, icono: Ic.persona, color: _violeta),
+            ]),
+            for (final d in c.direcciones)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Row(children: [
+                  Icono(Ic.pin, size: 14, color: p.tenue),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
+                  const SizedBox(width: 6),
+                  _Altura(d.altura),
+                  if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
+                ]),
+              ),
+            if (c.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
+            if (n > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Pulsable(
+                  onTap: () => Navigator.of(context).pop(c.nombre),
+                  builder: (bc, h) => Text('Ver sus presupuestos', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null)),
+                ),
+              ),
+          ]),
+        ),
+        BotonIcono(Ic.editar, size: 16, padding: 7, radius: 8, color: p.azul, tooltip: 'Editar', onTap: () => _abrirFormulario(c)),
+        BotonIcono(Ic.tacho, size: 16, padding: 7, radius: 8, color: p.rojo400, hoverColor: p.rojo, tooltip: 'Eliminar', onTap: () async {
+          if (await confirmar(context, 'Eliminar contacto', '«${c.nombre}» sale de los contactos frecuentes y no se vuelve a agregar solo. Sus presupuestos NO se tocan.')) ed.eliminarContacto(c);
+        }),
+      ]),
+    );
+  }
+}
+
+// =====================================================================================
+//  LUGARES
+// =====================================================================================
+
+class _Lugares extends StatefulWidget {
+  const _Lugares({required this.editor});
+  final Editor editor;
+  @override
+  State<_Lugares> createState() => _LugaresState();
+}
+
+class _LugaresState extends State<_Lugares> {
+  Editor get ed => widget.editor;
+  final _buscar = TextEditingController();
+  final _calle = TextEditingController(), _altura = TextEditingController(), _link = TextEditingController(), _notas = TextEditingController();
+  String? _editando;
+
+  @override
+  void initState() {
+    super.initState();
+    ed.addListener(_cambio);
+  }
+
+  @override
+  void dispose() {
+    ed.removeListener(_cambio);
+    for (final c in [_buscar, _calle, _altura, _link, _notas]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _cambio() {
+    if (mounted) setState(() {});
+  }
+
+  void _abrirFormulario([Lugar? l]) {
+    _editando = l?.id ?? '';
+    _calle.text = l?.calle ?? '';
+    _altura.text = l?.altura ?? '';
+    _link.text = l?.link ?? '';
+    _notas.text = l?.notas ?? '';
+    setState(() {});
+  }
+
+  Future<void> _guardar() async {
+    final calle = _calle.text.trim(), altura = _altura.text.trim();
+    if (calle.isEmpty || altura.isEmpty) {
+      await dialogo(context, 'Faltan datos', 'El lugar necesita la calle y la altura (cada una en su campo).');
+      return;
+    }
+    final viejo = ed.lugares.where((x) => x.id == _editando).firstOrNull;
+    final otro = ed.lugarDe(calle, altura);
+    if (otro != null && otro.id != viejo?.id) {
+      await dialogo(context, 'Ya está', '«${otro.texto}» ya está en tus lugares frecuentes.');
+      return;
+    }
+    ed.guardarLugar(Lugar(id: viejo?.id, calle: calle, altura: altura, link: _link.text.trim(), notas: _notas.text.trim()), claveVieja: viejo?.clave);
+    setState(() => _editando = null);
+    if (mounted) aviso(context, viejo == null ? 'Lugar agregado' : 'Lugar actualizado');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    final q = _buscar.text;
+    final todos = [...ed.lugares]..sort((a, b) => normalFrec(a.texto).compareTo(normalFrec(b.texto)));
+    final visibles = [
+      for (final l in todos)
+        if (_coincide(q, [l.texto, l.notas, for (final c in ed.contactosEn(l)) c.nombre])) l,
+    ];
+    final cel = MediaQuery.sizeOf(context).width < 640;
+    return MarcoVentana(
+      titulo: 'Lugares frecuentes',
+      icono: Ic.pin,
+      colorIcono: const Color(0xFF3B82F6),
+      ancho: 640,
+      cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Las direcciones donde trabajaste, con su link de Google Maps. Se arman solas con tus presupuestos; en el presupuesto, al escribir la dirección, te las ofrece (y después, los clientes de ese lugar).', style: ts(13, c: p.suave, h: 1.45)),
+        const SizedBox(height: 14),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _editando == null
+              ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo lugar', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
+              : Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(_editando == '' ? 'Nuevo lugar' : 'Editar lugar', style: ts(14, w: w7, c: p.medio)),
+                    const SizedBox(height: 12),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: _conEtiqueta('Calle', Campo(controller: _calle, hint: 'Ej: Ecuador', autofocus: _editando == ''))),
+                      const SizedBox(width: 10),
+                      SizedBox(width: cel ? 90 : 120, child: _conEtiqueta('Altura', Campo(controller: _altura, hint: '1460', alineacion: TextAlign.center))),
+                    ]),
+                    const SizedBox(height: 10),
+                    _conEtiqueta('Link de Google Maps (opcional)', Campo(controller: _link, hint: 'Pegá el enlace acá', teclado: TextInputType.url)),
+                    const SizedBox(height: 10),
+                    _conEtiqueta('Notas (opcional)', Campo(controller: _notas, hint: 'Ej: portero eléctrico, el tablero está en el sótano', lineas: 2, maxLineas: 8, teclado: TextInputType.multiline)),
+                    const SizedBox(height: 14),
+                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      BotonCaja('Cancelar', tipo: 'secundario', onTap: () => setState(() => _editando = null)),
+                      const SizedBox(width: 8),
+                      BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
+                    ]),
+                  ]),
+                ),
+        ),
+        const SizedBox(height: 18),
+        Row(children: [
+          Text('GUARDADOS', style: ts(12, w: w7, c: p.suave, ls: 0.6)),
+          const SizedBox(width: 8),
+          Text(visibles.length == todos.length ? '${todos.length}' : '${visibles.length} de ${todos.length}', style: ts(12, w: w7, c: p.tenue)),
+        ]),
+        const SizedBox(height: 8),
+        Campo(
+          controller: _buscar,
+          hint: 'Buscar por calle, altura, cliente o nota…',
+          onChanged: (_) => setState(() {}),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+          prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
+        ),
+        const SizedBox(height: 12),
+        if (todos.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay lugares. Aparecen solos al cargar presupuestos.', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
+        else if (visibles.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
+        else
+          for (final l in visibles) Padding(padding: const EdgeInsets.only(bottom: 10), child: _tarjeta(p, l)),
+      ]),
+    );
+  }
+
+  Widget _tarjeta(Pal p, Lugar l) {
+    final quienes = ed.contactosEn(l);
+    final n = ed.presupuestosEn(l).length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
+              const SizedBox(width: 8),
+              _Altura(l.altura),
+            ]),
+            const SizedBox(height: 7),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
+              for (final c in quienes) _Chip(c.nombre, icono: Ic.persona, color: _violeta),
+            ]),
+            if (l.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(spacing: 16, children: [
+                if (l.link.isNotEmpty) Pulsable(onTap: () => _abrirLink(l.link), builder: (bc, h) => Text('Abrir mapa', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
+                if (n > 0) Pulsable(onTap: () => Navigator.of(context).pop(l.texto), builder: (bc, h) => Text('Ver sus presupuestos', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
+              ]),
+            ),
+          ]),
+        ),
+        BotonIcono(Ic.editar, size: 16, padding: 7, radius: 8, color: p.azul, tooltip: 'Editar', onTap: () => _abrirFormulario(l)),
+        BotonIcono(Ic.tacho, size: 16, padding: 7, radius: 8, color: p.rojo400, hoverColor: p.rojo, tooltip: 'Eliminar', onTap: () async {
+          if (await confirmar(context, 'Eliminar lugar', '«${l.texto}» sale de los lugares frecuentes y no se vuelve a agregar solo. Los presupuestos y los contactos NO se tocan.')) ed.eliminarLugar(l);
+        }),
+      ]),
+    );
+  }
+}

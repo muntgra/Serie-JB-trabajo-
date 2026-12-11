@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nombres que muestra el celular (íconos y atajos). La app es UNA sola: «Serie JB (Trabajo)»;
+     las secciones son alias con su propio ícono (AndroidManifest.xml). -->
+<resources>
+    <string name="app_name">Serie JB (Trabajo)</string>
+    <string name="corto_trabajo">Trabajo JB</string>
+    <string name="largo_trabajo">Registro de Trabajo</string>
+    <string name="corto_gastos">Gastos JB</string>
+    <string name="largo_gastos">Registro de Gastos</string>
+    <string name="corto_presupuestos">Presupuestos JB</string>
+    <string name="largo_presupuestos">Presupuestos</string>
+</resources>

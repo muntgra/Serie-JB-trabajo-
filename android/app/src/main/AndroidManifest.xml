@@ -1,0 +1,118 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Permiso de «red»: SOLO para la sincronización con la PC por el Wi-Fi de casa (apagada de
+         fábrica). No habla con internet ni con ningún servidor: solo con la PC emparejada dentro
+         de la misma red. Es un permiso «normal» (no aparece ningún cartel). La sincronización con
+         la app cerrada (WorkManager) agrega sola los permisos que necesita para despertarse.
+         No lee la memoria del teléfono: el PDF y el respaldo se guardan con el «Guardar como» de
+         Android (MainActivity.kt) y los .json se importan con el selector de archivos. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Cámara: SOLO para escanear el QR de la PC al conectar la sincronización (Android pide
+         permiso la primera vez). Si el celular no tiene cámara, la app se instala igual. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- El QR de la PC de cada sección (link seriejbtrabajo://conectar?..., seriejbgastos://
+                 o seriejbpresupuestos://) abre la app en esa sección para conectarse. Lo leen
+                 lib/serie/marco.dart y el inicio.dart de la sección con app_links (por eso el deep
+                 linking de Flutter va apagado). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="seriejbtrabajo" android:host="conectar" />
+                <data android:scheme="seriejbgastos" android:host="conectar" />
+                <data android:scheme="seriejbpresupuestos" android:host="conectar" />
+            </intent-filter>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <!-- atajos al mantener apretado el ícono (res/xml/shortcuts.xml) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- UN ÍCONO POR SECCIÓN: son «alias» de la MISMA pantalla (una sola app instalada; al
+             desinstalarla se van todos). MainActivity.kt sabe con cuál se abrió y lo pasa a Dart
+             (canal «seriejb/abrir»), que muestra esa sección. Con la app ya abierta, tocar otro
+             ícono trae la misma ventana y la pasa a esa sección (launchMode singleTask). -->
+        <activity-alias
+            android:name=".Trabajo"
+            android:targetActivity=".MainActivity"
+            android:label="@string/corto_trabajo"
+            android:icon="@mipmap/ic_trabajo"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Gastos"
+            android:targetActivity=".MainActivity"
+            android:label="@string/corto_gastos"
+            android:icon="@mipmap/ic_gastos"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Presupuestos"
+            android:targetActivity=".MainActivity"
+            android:label="@string/corto_presupuestos"
+            android:icon="@mipmap/ic_presupuestos"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+
+    <!-- Para abrir los links (Google Maps, productos, mail, teléfono, WhatsApp) en la app que
+         corresponda (url_launcher). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>

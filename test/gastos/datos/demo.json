@@ -1,0 +1,446 @@
+{
+ "type": "boccanera_gastos_v1",
+ "app": "Registro de Gastos",
+ "savedAt": 1790000000000,
+ "themeMode": "dark",
+ "customYears": [],
+ "cats": [
+  {
+   "id": "c0",
+   "name": "COMIDA",
+   "color": "#f97316"
+  },
+  {
+   "id": "c1",
+   "name": "TRANSPORTE",
+   "color": "#0ea5e9"
+  },
+  {
+   "id": "c2",
+   "name": "SERVICIOS",
+   "color": "#8b5cf6"
+  },
+  {
+   "id": "c3",
+   "name": "SALIDAS",
+   "color": "#ec4899"
+  },
+  {
+   "id": "c4",
+   "name": "CASA",
+   "color": "#84cc16"
+  },
+  {
+   "id": "c5",
+   "name": "SALUD",
+   "color": "#14b8a6"
+  },
+  {
+   "id": "c6",
+   "name": "REGALOS",
+   "color": "#ef4444"
+  },
+  {
+   "id": "c7",
+   "name": "VARIOS",
+   "color": "#94a3b8"
+  }
+ ],
+ "srcs": [
+  {
+   "id": "s0",
+   "name": "SUELDO",
+   "color": "#10b981"
+  },
+  {
+   "id": "s1",
+   "name": "TRABAJOS",
+   "color": "#3b82f6"
+  },
+  {
+   "id": "s2",
+   "name": "OTROS",
+   "color": "#eab308"
+  }
+ ],
+ "entries": [
+  {
+   "id": "demo001",
+   "k": "g",
+   "d": "2026-11-05",
+   "a": 8400,
+   "t": "Taxi a la noche",
+   "c": "c1",
+   "hr": "21:00"
+  },
+  {
+   "id": "demo002",
+   "k": "g",
+   "d": "2026-11-19",
+   "a": 6300,
+   "t": "Taxi a la noche",
+   "c": "c1"
+  },
+  {
+   "id": "demo003",
+   "k": "g",
+   "d": "2026-11-03",
+   "a": 30100,
+   "t": "Supermercado del barrio",
+   "c": "c0",
+   "hr": "09:45"
+  },
+  {
+   "id": "demo004",
+   "k": "g",
+   "d": "2026-11-27",
+   "a": 33800,
+   "t": "Supermercado del barrio",
+   "c": "c0"
+  },
+  {
+   "id": "demo005",
+   "k": "g",
+   "d": "2026-11-21",
+   "a": 31300,
+   "t": "Cena afuera",
+   "c": "c3",
+   "hr": "17:45"
+  },
+  {
+   "id": "demo006",
+   "k": "g",
+   "d": "2026-11-08",
+   "a": 19300,
+   "t": "Supermercado del barrio",
+   "c": "c0"
+  },
+  {
+   "id": "demo007",
+   "k": "g",
+   "d": "2026-11-14",
+   "a": 800,
+   "t": "Colectivo",
+   "c": "c1",
+   "hr": "12:15"
+  },
+  {
+   "id": "demo008",
+   "k": "g",
+   "d": "2026-11-19",
+   "a": 6900,
+   "t": "Verdulería",
+   "c": "c0",
+   "hr": "09:00"
+  },
+  {
+   "id": "demo009",
+   "k": "g",
+   "d": "2026-11-02",
+   "a": 12100,
+   "t": "Cine con amigos",
+   "c": "c3"
+  },
+  {
+   "id": "demo010",
+   "k": "g",
+   "d": "2026-11-14",
+   "a": 12000,
+   "t": "Celular",
+   "c": "c2"
+  },
+  {
+   "id": "demo011",
+   "k": "g",
+   "d": "2026-11-15",
+   "a": 3400,
+   "t": "Varios",
+   "c": "c7",
+   "hr": "10:15"
+  },
+  {
+   "id": "demo012",
+   "k": "g",
+   "d": "2026-11-19",
+   "a": 5500,
+   "t": "Verdulería",
+   "c": "c0"
+  },
+  {
+   "id": "demo013",
+   "k": "g",
+   "d": "2026-11-24",
+   "a": 8700,
+   "t": "Taxi a la noche",
+   "c": "c1"
+  },
+  {
+   "id": "demo014",
+   "k": "g",
+   "d": "2026-11-04",
+   "a": 6600,
+   "t": "Verdulería",
+   "c": "c0",
+   "hr": "13:15"
+  },
+  {
+   "id": "demo015",
+   "k": "g",
+   "d": "2026-11-16",
+   "a": 3700,
+   "t": "Varios",
+   "c": "c7"
+  },
+  {
+   "id": "demo016",
+   "k": "g",
+   "d": "2026-11-25",
+   "a": 6800,
+   "t": "Verdulería",
+   "c": "c0"
+  },
+  {
+   "id": "demo017",
+   "k": "g",
+   "d": "2026-11-11",
+   "a": 20100,
+   "t": "Regalo de cumpleaños",
+   "c": "c6"
+  },
+  {
+   "id": "demo018",
+   "k": "g",
+   "d": "2026-11-19",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2",
+   "hr": "09:30"
+  },
+  {
+   "id": "demo019",
+   "k": "g",
+   "d": "2026-11-23",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2",
+   "hr": "19:30"
+  },
+  {
+   "id": "demo020",
+   "k": "g",
+   "d": "2026-11-19",
+   "a": 37900,
+   "t": "Cena afuera",
+   "c": "c3"
+  },
+  {
+   "id": "demo021",
+   "k": "g",
+   "d": "2026-11-23",
+   "a": 900,
+   "t": "Colectivo",
+   "c": "c1"
+  },
+  {
+   "id": "demo022",
+   "k": "g",
+   "d": "2026-11-15",
+   "a": 28000,
+   "t": "Supermercado del barrio",
+   "c": "c0"
+  },
+  {
+   "id": "demo023",
+   "k": "g",
+   "d": "2026-11-02",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2",
+   "hr": "19:15"
+  },
+  {
+   "id": "demo024",
+   "k": "g",
+   "d": "2026-11-13",
+   "a": 26900,
+   "t": "Luz",
+   "c": "c2"
+  },
+  {
+   "id": "demo025",
+   "k": "g",
+   "d": "2026-11-15",
+   "a": 8000,
+   "t": "Almuerzo en el trabajo",
+   "c": "c0",
+   "hr": "10:45"
+  },
+  {
+   "id": "demo026",
+   "k": "g",
+   "d": "2026-11-18",
+   "a": 19200,
+   "t": "Regalo de cumpleaños",
+   "c": "c6"
+  },
+  {
+   "id": "demo027",
+   "k": "i",
+   "d": "2026-11-01",
+   "a": 950000,
+   "t": "Sueldo del mes",
+   "c": "s0"
+  },
+  {
+   "id": "demo028",
+   "k": "i",
+   "d": "2026-11-04",
+   "a": 180000,
+   "t": "Trabajo de instalación",
+   "c": "s1"
+  },
+  {
+   "id": "demo029",
+   "k": "i",
+   "d": "2026-11-03",
+   "a": 25000,
+   "t": "Venta de una silla usada",
+   "c": "s2"
+  },
+  {
+   "id": "demo030",
+   "k": "g",
+   "d": "2026-12-04",
+   "a": 11700,
+   "t": "Taxi a la noche",
+   "c": "c1",
+   "hr": "10:15"
+  },
+  {
+   "id": "demo031",
+   "k": "g",
+   "d": "2026-12-02",
+   "a": 5100,
+   "t": "SUBE (carga)",
+   "c": "c1"
+  },
+  {
+   "id": "demo032",
+   "k": "g",
+   "d": "2026-12-03",
+   "a": 7400,
+   "t": "Almuerzo en el trabajo",
+   "c": "c0",
+   "hr": "16:30"
+  },
+  {
+   "id": "demo033",
+   "k": "g",
+   "d": "2026-12-05",
+   "a": 10600,
+   "t": "Cine con amigos",
+   "c": "c3",
+   "hr": "21:00"
+  },
+  {
+   "id": "demo034",
+   "k": "g",
+   "d": "2026-12-05",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2"
+  },
+  {
+   "id": "demo035",
+   "k": "g",
+   "d": "2026-12-04",
+   "a": 7200,
+   "t": "Verdulería",
+   "c": "c0",
+   "hr": "09:15"
+  },
+  {
+   "id": "demo036",
+   "k": "g",
+   "d": "2026-12-02",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2"
+  },
+  {
+   "id": "demo037",
+   "k": "g",
+   "d": "2026-12-01",
+   "a": 6800,
+   "t": "Verdulería",
+   "c": "c0"
+  },
+  {
+   "id": "demo038",
+   "k": "g",
+   "d": "2026-12-05",
+   "a": 6200,
+   "t": "Taxi a la noche",
+   "c": "c1"
+  },
+  {
+   "id": "demo039",
+   "k": "g",
+   "d": "2026-12-04",
+   "a": 9700,
+   "t": "Cine con amigos",
+   "c": "c3",
+   "hr": "13:30"
+  },
+  {
+   "id": "demo040",
+   "k": "g",
+   "d": "2026-12-01",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2"
+  },
+  {
+   "id": "demo041",
+   "k": "g",
+   "d": "2026-12-04",
+   "a": 18000,
+   "t": "Internet",
+   "c": "c2",
+   "hr": "09:30"
+  },
+  {
+   "id": "demo042",
+   "k": "i",
+   "d": "2026-12-01",
+   "a": 950000,
+   "t": "Sueldo del mes",
+   "c": "s0"
+  },
+  {
+   "id": "demo043",
+   "k": "i",
+   "d": "2026-12-04",
+   "a": 180000,
+   "t": "Trabajo de instalación",
+   "c": "s1"
+  },
+  {
+   "id": "demo044",
+   "k": "i",
+   "d": "2026-12-03",
+   "a": 25000,
+   "t": "Venta de una silla usada",
+   "c": "s2"
+  },
+  {
+   "id": "demo045",
+   "k": "g",
+   "d": "2026-12-02",
+   "a": 32000,
+   "t": "Compra grande en el supermercado\n• carne y verduras\n• artículos de limpieza",
+   "c": "c0",
+   "h": "Compra grande en el <b>supermercado</b><ul><li>carne y verduras</li><li>artículos de limpieza</li></ul>"
+  }
+ ]
+}

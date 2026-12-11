@@ -1,0 +1,15 @@
+{
+ "type": "boccanera_presupuesto_v1",
+ "me": {"name": "Electricista de Ejemplo", "profession": "Electricista matriculado", "zone": "CABA", "id": "20-11111111-1", "phone": "11 0000-0000", "email": "ejemplo@correo.com", "contact": "Electricista de Ejemplo"},
+ "client": {"name": "Clienta Inventada", "address": "Calle Falsa 123 4B", "mapLink": "maps.google.com/?q=Calle+Falsa+123", "id": "", "phone": "11 2222-3333", "email": "", "contact": "Clienta Inventada y su hermano"},
+ "job": {"title": "Instalación de tira LED en la cocina", "date": "2026-12-05", "description": "Colocación de perfil de aluminio con difusor bajo las alacenas.\nTira LED 12 V luz cálida con fuente y llave de encendido nueva."},
+ "items": [
+  {"desc": "Mano de obra", "link": "", "qty": "", "price": "85.000"},
+  {"desc": "Tira LED 12 V 5 m luz cálida", "link": "articulo.mercadolibre.com.ar/MLA-000000-tira-led", "qty": "2", "price": "18.500"},
+  {"desc": "Perfil de aluminio con difusor 2 m", "link": "", "qty": "3", "price": "9.990,50"},
+  {"desc": "Viático", "link": "", "qty": "", "price": "8.000"}
+ ],
+ "extras": [{"text": "Se acepta cualquier método de pago.", "link": ""}, {"text": "Se garantiza por 2 años el perfecto funcionamiento de todo lo instalado.", "link": ""}, {"text": "Presupuesto válido por 15 días.", "link": ""}],
+ "themeMode": "dark",
+ "savedAt": 1764950400000
+}
