@@ -98,6 +98,8 @@ void main() {
       expect(r.jornadas.length, 4);
       expect(g.entries.length, gastosInventados().entries.length);
       expect(e.lista.length, presupuestosInventados().lista.length);
+      // (los guardados programados de los editores inventados)
+      await t.pump(const Duration(seconds: 2));
     });
 
     testWidgets('importar con datos: pregunta UNA vez; «Reemplazar todo» deja las tres como el respaldo', (t) async {
