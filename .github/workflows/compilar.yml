@@ -75,6 +75,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # (la imagen nueva de Windows no trae unzip y la instalación de Flutter lo necesita)
+      - name: unzip
+        shell: pwsh
+        run: if (!(Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress | Out-Null }
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
