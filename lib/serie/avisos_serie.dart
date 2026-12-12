@@ -12,8 +12,9 @@
 //         «Papá (Luis)» → «LUIS (PAPA)», «Trabajos Propios» → «MIS TRABAJOS»): se reconocen
 //         solas por el nombre y se pueden cambiar (ver [AvisosSerie.fuenteDe]);
 //       · primero, un ingreso de ESE MISMO monto entre 3 días antes y 10 después cubre la jornada;
-//       · después, los ingresos que quedan pagan las jornadas más viejas primero (un pago de
-//         $100.000 cubre dos jornadas de $50.000), solo jornadas de hasta 3 días después del pago.
+//       · después, cada ingreso que queda paga las jornadas del mes anterior (y hasta 3 días
+//         después), de la más cercana al pago para atrás: un pago de $100.000 cubre las dos
+//         jornadas de $50.000 de esa semana (una deuda vieja no se «come» el pago nuevo).
 //       Lo que queda sin cubrir es el aviso (si se cubrió una parte, dice cuánto falta).
 //     Botones: «Anotar en Gastos» (agrega el ingreso, con la fecha, la hora de fin, la fuente y
 //     el lugar), «Todavía no me pagaron» (queda en «Esperando cobro» hasta que aparezca el
@@ -190,14 +191,16 @@ class AvisosSerie extends ChangeNotifier {
         }
       }
       if (f == null) continue; // sin fuente no se reparten pagos juntos (podrían ser de otro)
-      // 2) lo que queda paga las jornadas más viejas primero
+      // 2) lo que queda paga las jornadas del mes anterior al pago, de la más cercana para atrás
       for (final m in suyos) {
         var resto = m['a'] as int;
-        for (final j in e.value) {
+        final pago = m['d'] as DateTime;
+        for (final j in e.value.reversed) {
           if (resto <= 0) break;
           final id = '${j['id']}';
           final quedan = falta[id] ?? 0;
-          if (quedan <= 0 || _dia(j['date'])!.isAfter((m['d'] as DateTime).add(const Duration(days: 3)))) continue;
+          final dj = _dia(j['date'])!;
+          if (quedan <= 0 || dj.isAfter(pago.add(const Duration(days: 3))) || dj.isBefore(pago.subtract(const Duration(days: 30)))) continue;
           final paga = quedan < resto ? quedan : resto;
           falta[id] = quedan - paga;
           resto -= paga;

@@ -33,7 +33,7 @@ Map<String, dynamic> _j(String id, String perfil, String fecha, int cobro, {Stri
       'paymentMethod': 'Transferencia',
     };
 
-Map<String, dynamic> _m(String k, String d, int a, String c) => {'id': 'm$d$a$c', 'k': k, 'd': d, 'a': a, 't': 'Inventado', 'c': c};
+Map<String, dynamic> _m(String k, String d, int a, String c) => {'id': 'mov${d.replaceAll('-', '')}$a$c', 'k': k, 'd': d, 'a': a, 't': 'Inventado', 'c': c};
 
 Gastos _gastos(List<Map<String, dynamic>> movs) => Gastos()
   ..cargar({
