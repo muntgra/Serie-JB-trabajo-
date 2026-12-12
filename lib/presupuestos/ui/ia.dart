@@ -19,6 +19,7 @@ import '../datos/ia.dart';
 import '../datos/presupuesto.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/compartir.dart';
 
 const _violeta = Color(0xFF8B5CF6);
 
@@ -103,10 +104,24 @@ class _PromptIAState extends State<_PromptIA> {
           ),
         ),
       ]),
-      pie: BotonCaja('Copiar prompt', tipo: 'violeta', icono: Ic.portapapeles, expandir: true, onTap: () async {
-        await Clipboard.setData(ClipboardData(text: txt));
-        if (context.mounted) aviso(context, 'Prompt copiado: pegalo en un chat nuevo de la IA');
-      }),
+      pie: Row(children: [
+        Expanded(
+          child: BotonCaja('Copiar prompt', tipo: 'violeta', icono: Ic.portapapeles, expandir: true, onTap: () async {
+            final entero = await copiarEntero(txt);
+            if (!context.mounted) return;
+            aviso(context, entero
+                ? 'Prompt copiado entero (${milesSerie(txt.length)} caracteres): pegalo en un chat nuevo de la IA${puedeCompartir ? '. Si al pegar sale cortado, pegalo manteniendo apretado el cuadro del chat → «Pegar», o usá «Mandar a la IA»' : ''}'
+                : 'El portapapeles lo cortó. Usá «Mandar a la IA»: va entero, directo a la app.');
+          }),
+        ),
+        if (puedeCompartir) ...[
+          const SizedBox(width: 8),
+          Expanded(child: BotonCaja('Mandar a la IA', tipo: 'secundario', onTap: () async {
+            final ok = await compartirTexto(txt, titulo: 'Mandar el prompt a…');
+            if (!ok && context.mounted) aviso(context, 'No se pudo abrir «Compartir». Usá «Copiar prompt».');
+          })),
+        ],
+      ]),
     );
   }
 }

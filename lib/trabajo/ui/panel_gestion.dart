@@ -181,7 +181,7 @@ class PanelGestion extends StatelessWidget {
                   hoverColorIcono: p.azul,
                   hoverFondoIcono: p.oscuro ? const Color(0x4D1E3A8A) : const Color(0xFFDBEAFE),
                   titulo: 'Exportar Respaldo (.json)',
-                  sub: 'Un solo archivo con todo Serie JB (las tres secciones).',
+                  sub: 'Una copia para guardar aparte u otra PC.',
                   onTap: () => exportarRespaldo(context, r),
                 ),
                 const SizedBox(height: 12),
@@ -191,7 +191,7 @@ class PanelGestion extends StatelessWidget {
                   hoverColorIcono: p.ambarTexto,
                   hoverFondoIcono: p.oscuro ? const Color(0x4D78350F) : const Color(0xFFFEF3C7),
                   titulo: 'Importar Respaldo',
-                  sub: 'Restaura todo Serie JB desde ese archivo.',
+                  sub: 'Restaura datos desde un archivo.',
                   onTap: () async {
                     await importarRespaldo(context, r);
                   },

@@ -25,7 +25,6 @@ import '../datos/registro.dart';
 import '../datos/reporte.dart';
 import '../datos/respaldo.dart';
 import '../datos/util.dart';
-import '../../serie/respaldo_serie.dart' show respaldoSerie;
 import 'estilo.dart';
 
 /// Carpeta Descargas de Windows (o la que se indique en REGISTRO_DESCARGAS, para las pruebas).
@@ -79,9 +78,6 @@ Future<bool> _escribirEnPc(BuildContext context, String ruta, List<int> bytes) a
 }
 
 Future<void> exportarRespaldo(BuildContext context, Registro r) async {
-  // Serie JB: un solo respaldo con todo (lib/serie/respaldo_serie.dart)
-  final serie = respaldoSerie;
-  if (serie != null) return serie.exportar(context, avisar: (t) => aviso(context, t));
   await r.guardarAhora();
   if (Platform.isAndroid) {
     try {
@@ -108,8 +104,6 @@ Future<void> exportarRespaldo(BuildContext context, Registro r) async {
 }
 
 Future<void> importarRespaldo(BuildContext context, Registro r) async {
-  final serie = respaldoSerie;
-  if (serie != null) return serie.importar(context);
   // En Android el selector filtra por «tipo de archivo»: se muestran solo los JSON (y los de texto,
   // porque algunas apps guardan el .json como texto). El selector de Android abre en «Recientes»,
   // con lo más nuevo arriba.

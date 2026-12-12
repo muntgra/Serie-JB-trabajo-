@@ -34,6 +34,8 @@ import io.flutter.plugin.common.MethodChannel
 //       para poder reemplazarlo. Devuelve {nombre, uri}.
 //     · «reemplazar»: escribe directo sobre el respaldo del mes guardado antes (sin preguntar
 //       dónde). Si ya no existe o Android no deja, da error y Dart vuelve a «guardar».
+//
+//  4. «MANDAR A LA IA» (canal "seriejb/compartir"): el «Compartir» de Android con el prompt entero.
 //  El resto de la app es Flutter.
 // =====================================================================================
 class MainActivity : FlutterActivity() {
@@ -77,6 +79,23 @@ class MainActivity : FlutterActivity() {
         }
         for (canal in listOf("registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como")) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canal).setMethodCallHandler { call, result -> guardarComo(call, result, false) }
+        }
+        // «Mandar a la IA»: el prompt va directo a la app elegida (sin portapapeles: lib/serie/compartir.dart)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/compartir").setMethodCallHandler { call, result ->
+            if (call.method != "texto") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            try {
+                val enviar = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, call.argument<String>("texto") ?: "")
+                }
+                startActivity(Intent.createChooser(enviar, call.argument<String>("titulo") ?: "Mandar a…"))
+                result.success(true)
+            } catch (e: Exception) {
+                result.success(false)
+            }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/respaldo").setMethodCallHandler { call, result ->
             when (call.method) {

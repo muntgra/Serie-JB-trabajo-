@@ -28,6 +28,7 @@ import 'editor_nota.dart';
 import 'estilo.dart';
 import 'iconos.dart';
 import 'nota_vista.dart';
+import '../../serie/compartir.dart';
 
 // =====================================================================================
 //  BUSCADOR GLOBAL
@@ -1282,14 +1283,26 @@ class _PromptIAState extends State<_PromptIA> {
         ),
       ]),
       // En la app alcanza con copiar (en el HTML también se podía bajar un .txt).
+      // Celular: además «Mandar a la IA» (el texto va entero, directo a la app: ver
+      // lib/serie/compartir.dart; pegado, a veces llegaba cortado).
       pie: Row(children: [
         Expanded(
           flex: 2,
           child: BotonCaja('Copiar prompt', tipo: 'violeta', onTap: () async {
-            await Clipboard.setData(ClipboardData(text: txt));
-            if (context.mounted) aviso(context, 'Prompt copiado: pegalo en un chat nuevo de la IA');
+            final entero = await copiarEntero(txt);
+            if (!context.mounted) return;
+            aviso(context, entero
+                ? 'Prompt copiado entero (${milesSerie(txt.length)} caracteres): pegalo en un chat nuevo de la IA${puedeCompartir ? '. Si al pegar sale cortado, pegalo manteniendo apretado el cuadro del chat → «Pegar», o usá «Mandar a la IA»' : ''}'
+                : 'El portapapeles lo cortó. Usá «Mandar a la IA»: va entero, directo a la app.');
           }),
         ),
+        if (puedeCompartir) ...[
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: BotonCaja('Mandar a la IA', tipo: 'secundario', onTap: () async {
+            final ok = await compartirTexto(txt, titulo: 'Mandar el prompt a…');
+            if (!ok && context.mounted) aviso(context, 'No se pudo abrir «Compartir». Usá «Copiar prompt».');
+          })),
+        ],
       ]),
     );
   }

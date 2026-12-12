@@ -1,9 +1,10 @@
 // =====================================================================================
 //  RESPALDO ÚNICO DE SERIE JB — UN solo .json con TODO (las tres secciones)
 // =====================================================================================
-//  En Serie JB no hay un respaldo por sección: «Exportar respaldo» (desde la pantalla general o
-//  desde el menú ☰ de cualquier sección, que llaman a esto: ver [respaldoSerie]) guarda UN archivo
-//  con absolutamente todo, e «Importar» lo vuelve a cargar entero.
+//  Dos niveles (lo pidió Javier así):
+//    · el menú ☰ de cada sección exporta e importa el .json DE ESA SECCIÓN, como en su app suelta;
+//    · la pantalla general (botón «Respaldo») guarda UN archivo con absolutamente todo, e
+//      «Importar» lo vuelve a cargar entero.
 //
 //  FORMATO («serie_jb_v1»): adentro van, tal cual, los respaldos de siempre de cada sección, así
 //  cada parte se lee con el lector probado de su sección y se puede seguir abriendo con las apps
@@ -52,9 +53,7 @@ import 'secciones.dart';
 
 const tipoRespaldoSerie = 'serie_jb_v1';
 
-/// Lo pone el marco de Serie JB al arrancar. Con esto, «Exportar respaldo» / «Importar» del menú de
-/// cada sección hacen el respaldo único de Serie JB (en las pruebas de una sección sola queda null
-/// y cada una hace el suyo de siempre).
+/// Lo pone el marco de Serie JB al arrancar (lo usa el botón «Respaldo» de la pantalla general).
 RespaldoSerie? respaldoSerie;
 
 /// «Serie JB - Respaldo 2026-12.json»

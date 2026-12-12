@@ -32,7 +32,6 @@ import 'package:printing/printing.dart';
 import '../datos/editor.dart';
 import '../datos/pdf.dart';
 import '../datos/presupuesto.dart';
-import '../../serie/respaldo_serie.dart' show respaldoSerie;
 import 'estilo.dart';
 
 /// Tope de un respaldo (con miles de presupuestos sigue siendo mucho menos).
@@ -233,9 +232,6 @@ Future<void> elegirCarpetaDestino(BuildContext context, Editor ed) async {
 /// historial) en un .json. Antes de guardarlo se comprueba que se vuelve a leer entero (lo mismo
 /// que haría «Importar»); en la PC, además, se relee el archivo ya escrito.
 Future<void> exportarRespaldo(BuildContext context, Editor ed) async {
-  // Serie JB: un solo respaldo con todo (lib/serie/respaldo_serie.dart)
-  final serie = respaldoSerie;
-  if (serie != null) return serie.exportar(context, avisar: (t) => aviso(context, t));
   await ed.guardarAhora();
   if (!context.mounted) return;
   final texto = ed.respaldoTexto();
@@ -305,9 +301,6 @@ void leerContenido(Lectura l, String texto) {
 
 /// Elegir uno o varios .json (presupuestos sueltos o un respaldo) y sumarlos.
 Future<void> importar(BuildContext context, Editor ed) async {
-  // Serie JB: acepta el respaldo único y también presupuestos sueltos y respaldos viejos
-  final serie = respaldoSerie;
-  if (serie != null) return serie.importar(context);
   final fs = await elegirArchivos(
     acceptedTypeGroups: Platform.isAndroid
         ? const [XTypeGroup(label: 'Presupuestos (.json)', mimeTypes: ['application/json', 'text/json', 'text/plain', 'application/octet-stream'], extensions: ['json'])]

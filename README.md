@@ -42,7 +42,7 @@ acceso directo por sección**.
 
   | Acceso | Abre |
   |---|---|
-  | **Serie JB (Trabajo)** | la pantalla general, con su intro animada |
+  | **Serie JB (Trabajo)** | la pantalla general (intro animada, resumen del mes y «Para revisar») |
   | **Registro de Trabajo (Serie JB)** | directo el Registro de Trabajo |
   | **Registro de Gastos (Serie JB)** | directo el Registro de Gastos |
   | **Presupuestos (Serie JB)** | directo Presupuestos |
@@ -80,13 +80,17 @@ acceso directo por sección**.
 - **Sin nubes ni cuentas.** La PC y el celular se sincronizan **solo por el Wi-Fi de tu casa**
   (se activa desde el menú de cada sección) y mientras las dos están abiertas (en la PC, también
   escondida junto al reloj).
-- **Un solo respaldo con todo.** «Exportar respaldo» (en la pantalla general o en el menú de
-  cualquier sección) guarda **un único `.json` con las tres secciones**, llamado
-  `Serie JB - Respaldo AAAA-MM.json`. La app **se acuerda de la carpeta**: en la PC se abre ahí con
-  el nombre del mes puesto → *Guardar* → *Reemplazar* y listo; en el celular ofrece **reemplazar el
-  del mes** directamente. Cada mes nuevo queda un archivo nuevo al lado. «Importar» carga todo de
-  una (preguntando *Sumar* o *Reemplazar todo*) y también acepta los respaldos viejos de las apps
-  sueltas.
+- **Respaldos en dos niveles.** El menú ☰ de cada sección exporta e importa el `.json` **de esa
+  sección**, como en su app suelta. El botón **«Respaldo»** de la pantalla general guarda **un único
+  `.json` con las tres**, llamado `Serie JB - Respaldo AAAA-MM.json`: la app **se acuerda de la
+  carpeta** (en la PC: *Guardar* → *Reemplazar* y listo; en el celular ofrece **reemplazar el del
+  mes**), y cada mes nuevo queda un archivo nuevo al lado. «Importar» carga todo de una
+  (*Sumar* o *Reemplazar todo*) y también acepta los respaldos de cada sección.
+- **Las secciones se miran entre sí.** Si anotás una jornada cobrada en Trabajo y ese ingreso no
+  está en Gastos, Serie JB te lo pregunta en el momento (*Anotar en Gastos* / *Todavía no me
+  pagaron*), entendiendo los pagos juntos de varias jornadas y los pagos a medias. Y si un
+  trabajo propio cobrado no tiene presupuesto, te ofrece hacerlo con el cliente y la dirección ya
+  puestos. Todo queda en **«Para revisar»** de la pantalla general (y con un número en la barra).
 
 ## Instalar
 

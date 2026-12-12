@@ -154,14 +154,18 @@ void main() {
       expect(pedidos.last, (nombreRespaldoSerie(), carpeta.path));
     });
 
-    testWidgets('la pantalla general tiene «Respaldo de todo»', (t) async {
+    testWidgets('el respaldo de todo está en la pantalla general (botón «Respaldo»); el de cada sección sigue siendo el suyo', (t) async {
       forzarCelular = false;
       await _tam(t, const Size(1600, 950));
       await t.pumpWidget(serieInventada(inicial: Seccion.inicio));
       await _asentar(t);
-      expect(find.text('Respaldo de todo'), findsOneWidget);
-      expect(find.text('Exportar respaldo'), findsOneWidget);
-      expect(respaldoSerie, isNotNull, reason: 'el menú de cada sección usa el mismo respaldo');
+      await t.tap(find.text('Respaldo'));
+      await _asentar(t);
+      expect(find.text('Exportar todo'), findsOneWidget);
+      expect(find.text('Importar respaldo'), findsOneWidget);
+      await t.tapAt(const Offset(5, 940));
+      await _asentar(t);
+      expect(respaldoSerie, isNotNull);
     });
 
     testWidgets('un respaldo VIEJO de una app suelta va a su sección', (t) async {

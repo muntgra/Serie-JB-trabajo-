@@ -54,6 +54,7 @@ import '../trabajo/datos/registro.dart';
 import '../trabajo/ui/desplazamiento.dart';
 import '../trabajo/ui/estilo.dart' as et show elegir;
 import '../trabajo/ui/inicio.dart' as it;
+import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
@@ -114,6 +115,15 @@ class PrefsSerie {
   }
 
   set ultimoRespaldoAndroid(Map<String, dynamic>? v) => _escribir(_prefs, {..._leer(_prefs), 'ultimoRespaldo': v});
+
+  /// Avisos entre secciones: descartados, esperando cobro y fuente de cada entorno
+  /// (lib/serie/avisos_serie.dart).
+  Map<String, dynamic> get avisos {
+    final v = _leer(_prefs)['avisos'];
+    return v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+  }
+
+  set avisos(Map<String, dynamic> v) => _escribir(_prefs, {..._leer(_prefs), 'avisos': v});
 
   Map<String, dynamic>? leerVentana() {
     final v = _leer(_ventana);
@@ -202,6 +212,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _anterior = nav.actual;
     // el respaldo único (lo usan la pantalla general y el menú de cada sección)
     respaldoSerie = RespaldoSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, prefs: widget.prefs, contextoDe: _contextoDe);
+    // aviso al guardar: lo que ya estaba no avisa
+    _firmas.addAll(_firmasDeJornadas());
+    widget.registro.addListener(_cambioJornadas);
     _tHora = Timer.periodic(const Duration(minutes: 1), (_) => _cambioHora());
     WidgetsBinding.instance.addObserver(this);
     canalSerie.setMethodCallHandler(_delNativo);
@@ -225,6 +238,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     canalSerie.setMethodCallHandler(null);
     _canalNav.setMethodCallHandler(null);
     respaldoSerie = null;
+    widget.registro.removeListener(_cambioJornadas);
+    _tToast?.cancel();
+    _avisos.dispose();
     if (Platform.isWindows) _canalBandeja.setMethodCallHandler(null);
     HardwareKeyboard.instance.removeHandler(_teclasNav);
     for (final f in _scopes.values) {
@@ -259,6 +275,106 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       if (!scope.hasFocus) scope.requestFocus();
       _bordesDelSistema();
     });
+  }
+
+  // ── Avisos entre secciones (lib/serie/avisos_serie.dart) ─────────────────────────
+  late final AvisosSerie _avisos = AvisosSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, prefs: widget.prefs);
+
+  /// Aviso al guardar: «id → firma» de cada jornada (cobro, fecha, estado), para darse cuenta de
+  /// cuál se agregó o cambió (a mano, con la IA o desde el celular).
+  final _firmas = <String, String>{};
+  Map<String, String> _firmasDeJornadas() => {
+        for (final j in widget.registro.jornadas.values) '${j['id']}': '${j['income']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}',
+      };
+
+  /// El cartel de abajo: un aviso para contestar en el momento, o la confirmación de lo hecho.
+  Aviso? _toastAviso;
+  bool _toastPresupuesto = false;
+  String? _toastHecho;
+  VoidCallback? _toastDeshacer;
+  Timer? _tToast;
+
+  void _cambioJornadas() {
+    final ahora = _firmasDeJornadas();
+    final cambiadas = [for (final e in ahora.entries) if (_firmas[e.key] != e.value) e.key];
+    _firmas
+      ..clear()
+      ..addAll(ahora);
+    if (cambiadas.isEmpty) return;
+    final hoy = DateTime.now();
+    final recientes = _avisos.lista(hoy: hoy).where((a) {
+      if (!cambiadas.contains(a.id)) return false;
+      final d = DateTime.tryParse(a.fecha);
+      return d != null && hoy.difference(d).inDays <= 7;
+    }).toList();
+    final g = recientes.where((a) => a.tipo == TipoAviso.gastos).firstOrNull;
+    if (g == null) return;
+    final sinPresupuesto = recientes.any((a) => a.tipo == TipoAviso.presupuesto && a.id == g.id);
+    // (después del cuadro en que se guardó: la ventana de la jornada ya se cerró)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _toastAviso = g;
+        _toastPresupuesto = sinPresupuesto;
+        _toastHecho = null;
+      });
+      _tToast?.cancel();
+      _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
+    });
+  }
+
+  void _cerrarToast() {
+    _tToast?.cancel();
+    if (mounted) {
+      setState(() {
+        _toastAviso = null;
+        _toastHecho = null;
+        _toastDeshacer = null;
+      });
+    }
+  }
+
+  void _toastListo(String texto, {VoidCallback? deshacer}) {
+    _tToast?.cancel();
+    setState(() {
+      _toastAviso = null;
+      _toastHecho = texto;
+      _toastDeshacer = deshacer;
+    });
+    _tToast = Timer(const Duration(seconds: 7), _cerrarToast);
+  }
+
+  /// Contexto para las ventanas que abre un aviso (la sección a la vista, o la pantalla general).
+  BuildContext? get _ctxVentanas => _navs[nav.actual]?.currentContext ?? _navGeneral.currentContext;
+
+  /// «Anotar en Gastos»: si el entorno no tiene fuente de ingreso conocida, pregunta cuál.
+  Future<void> _anotarEnGastos(Aviso a) async {
+    var fuente = _avisos.fuenteDe(a.perfil);
+    if (fuente == null) {
+      final c = _ctxVentanas;
+      if (c == null || widget.gastos.srcs.isEmpty) return;
+      fuente = await showDialog<String>(
+        context: c,
+        builder: (d) => SimpleDialog(
+          title: Text('¿De qué fuente es el cobro de «${a.perfil}»?'),
+          children: [
+            for (final s in widget.gastos.srcs) SimpleDialogOption(onPressed: () => Navigator.pop(d, '${s['id']}'), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('${s['name']}'))),
+          ],
+        ),
+      );
+      if (fuente == null || !mounted) return;
+    }
+    final id = _avisos.anotarEnGastos(a, fuente: fuente);
+    _toastListo('Anotado en Gastos: ${_plataSerie(a.falta)} · ${_avisos.nombreFuente(fuente)}', deshacer: () {
+      widget.gastos.borrarMovimiento(id);
+      _cerrarToast();
+    });
+  }
+
+  void _hacerPresupuesto(Aviso a) {
+    _avisos.hacerPresupuesto(a);
+    _cerrarToast();
+    nav.irA(Seccion.presupuestos);
   }
 
   /// Lleva a la sección [s] (armándola si hace falta) y devuelve el contexto de su navegador.
@@ -617,7 +733,16 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         onPopInvokedWithResult: (hecho, _) {
           if (!hecho) _atras();
         },
-        child: InicioSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, modoTema: _modoTema, alCambiarTema: _cambiarTema),
+        child: InicioSerie(
+          registro: widget.registro,
+          gastos: widget.gastos,
+          editor: widget.editor,
+          avisos: _avisos,
+          modoTema: _modoTema,
+          alCambiarTema: _cambiarTema,
+          alAnotar: (c, a) => _anotarEnGastos(a),
+          alPresupuesto: (c, a) async => _hacerPresupuesto(a),
+        ),
       ),
       // letra del sistema muy grande: se respeta hasta un 20 % más (más que eso desarma las pantallas)
       builder: (c, general) => MediaQuery.withClampedTextScaling(
@@ -630,7 +755,22 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
             child: Material(
               type: MaterialType.transparency,
               child: Row(children: [
-                if (!esCelular) _Barra(actual: nav.actual, oscuro: _oscuroAlaVista, alElegir: nav.irA),
+                if (!esCelular)
+                  ListenableBuilder(
+                    listenable: Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos]),
+                    builder: (_, __) {
+                      final l = _avisos.lista();
+                      return _Barra(
+                        actual: nav.actual,
+                        oscuro: _oscuroAlaVista,
+                        alElegir: nav.irA,
+                        marcas: {
+                          Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos).length,
+                          Seccion.presupuestos: l.where((a) => a.tipo == TipoAviso.presupuesto).length,
+                        },
+                      );
+                    },
+                  ),
                 Expanded(
                   // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
                   // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso
@@ -650,6 +790,36 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
               ]),
             ),
           ),
+          // el cartel de los avisos (abajo, encima de cualquier sección)
+          if (_toastAviso != null || _toastHecho != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(esCelular ? 12 : 100, 0, esCelular ? 12 : 24, esCelular ? 12 : 24),
+                  child: Align(
+                    alignment: esCelular ? Alignment.bottomCenter : Alignment.bottomRight,
+                    child: _CartelAviso(
+                      oscuro: _oscuroAlaVista,
+                      aviso: _toastAviso,
+                      fuente: _toastAviso == null ? null : _avisos.nombreFuente(_avisos.fuenteDe(_toastAviso!.perfil)),
+                      sinPresupuesto: _toastPresupuesto,
+                      hecho: _toastHecho,
+                      alAnotar: () => _anotarEnGastos(_toastAviso!),
+                      alEsperar: () {
+                        _avisos.esperarCobro(_toastAviso!);
+                        _toastListo('Queda en «Esperando cobro» (pantalla general).');
+                      },
+                      alPresupuesto: () => _hacerPresupuesto(_toastAviso!),
+                      alDeshacer: _toastDeshacer,
+                      alCerrar: _cerrarToast,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // la intro de Serie JB, encima de todo mientras dura (se adelanta tocando)
           if (_intro) Positioned.fill(child: IntroSerie(oscuro: _oscuroGeneral, alTerminar: () => setState(() => _intro = false))),
         ]),
@@ -662,10 +832,12 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 /// La barra de la izquierda (PC): el logo lleva a la pantalla general; debajo, las tres
 /// secciones con el ícono de su app de siempre. Sigue el tema de lo que está a la vista.
 class _Barra extends StatelessWidget {
-  const _Barra({required this.actual, required this.oscuro, required this.alElegir});
+  const _Barra({required this.actual, required this.oscuro, required this.alElegir, this.marcas = const {}});
   final Seccion actual;
   final bool oscuro;
   final ValueChanged<Seccion> alElegir;
+  /// Avisos pendientes de cada sección (un puntito ámbar con el número).
+  final Map<Seccion, int> marcas;
 
   @override
   Widget build(BuildContext context) {
@@ -678,17 +850,18 @@ class _Barra extends StatelessWidget {
         const SizedBox(height: 14),
         _BotonBarra(seccion: Seccion.inicio, on: actual == Seccion.inicio, oscuro: oscuro, alElegir: alElegir),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10), child: Container(height: 1, color: borde)),
-        for (final s in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos]) _BotonBarra(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir),
+        for (final s in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos]) _BotonBarra(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir, marca: marcas[s] ?? 0),
       ]),
     );
   }
 }
 
 class _BotonBarra extends StatefulWidget {
-  const _BotonBarra({required this.seccion, required this.on, required this.oscuro, required this.alElegir});
+  const _BotonBarra({required this.seccion, required this.on, required this.oscuro, required this.alElegir, this.marca = 0});
   final Seccion seccion;
   final bool on, oscuro;
   final ValueChanged<Seccion> alElegir;
+  final int marca;
   @override
   State<_BotonBarra> createState() => _BotonBarraState();
 }
@@ -729,12 +902,114 @@ class _BotonBarraState extends State<_BotonBarra> {
                     Text(s.corto, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto)),
                   ]),
                 ),
+                // avisos pendientes de esta sección (ver lib/serie/avisos_serie.dart)
+                if (widget.marca > 0)
+                  Positioned(
+                    right: 10,
+                    top: 4,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 18),
+                      height: 18,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9), border: Border.all(color: widget.oscuro ? const Color(0xFF0C0C0E) : Colors.white, width: 2)),
+                      child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
+                    ),
+                  ),
                 // marca de «estás acá»
                 if (on) Positioned(left: 0, top: 14, bottom: 14, child: Container(width: 3, decoration: BoxDecoration(color: azul, borderRadius: BorderRadius.circular(3)))),
               ]),
             ),
           ),
         ),
+    );
+  }
+}
+
+/// «$50.000»
+String _plataSerie(int n) {
+  final t = n.abs().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  return '${n < 0 ? '-' : ''}\$$t';
+}
+
+/// El cartel de abajo: «Anotaste un cobro en Trabajo… ¿lo anoto en Gastos?», o la confirmación.
+class _CartelAviso extends StatelessWidget {
+  const _CartelAviso({required this.oscuro, required this.aviso, required this.fuente, required this.sinPresupuesto, required this.hecho, required this.alAnotar, required this.alEsperar, required this.alPresupuesto, required this.alDeshacer, required this.alCerrar});
+  final bool oscuro;
+  final Aviso? aviso;
+  final String? fuente;
+  final bool sinPresupuesto;
+  final String? hecho;
+  final VoidCallback alAnotar, alEsperar, alPresupuesto, alCerrar;
+  final VoidCallback? alDeshacer;
+
+  @override
+  Widget build(BuildContext context) {
+    final fondo = oscuro ? const Color(0xFF1C1C1F) : const Color(0xFFFFFFFF);
+    final borde = oscuro ? const Color(0x24FFFFFF) : const Color(0x1A000000);
+    final fuerte = oscuro ? const Color(0xFFFAFAFA) : const Color(0xFF18181B);
+    final tenue = oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
+    final azul = oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    TextStyle ts(double t, {FontWeight w = FontWeight.w400, Color? c}) => TextStyle(fontFamily: 'Inter', fontSize: t, fontWeight: w, color: c, height: 1.35, decoration: TextDecoration.none);
+    Widget boton(String t, VoidCallback f, {bool principal = false}) => Material(
+          color: principal ? const Color(0xFF2563EB) : Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: principal ? BorderSide.none : BorderSide(color: borde)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: f,
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text(t, style: ts(12.5, w: FontWeight.w700, c: principal ? Colors.white : fuerte))),
+          ),
+        );
+    final a = aviso;
+    final cuerpo = a == null
+        ? Row(children: [
+            const Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF10B981)),
+            const SizedBox(width: 10),
+            Flexible(child: Text(hecho ?? '', style: ts(13.5, w: FontWeight.w600, c: fuerte))),
+            if (alDeshacer != null) ...[const SizedBox(width: 12), boton('Deshacer', alDeshacer!)],
+            const SizedBox(width: 4),
+            IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue)),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Image.asset(imagenDe(Seccion.gastos), width: 30, height: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Cobro sin anotar en Gastos', style: ts(14.5, w: FontWeight.w800, c: fuerte)),
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'En Trabajo anotaste '),
+                      TextSpan(text: _plataSerie(a.falta), style: TextStyle(fontWeight: FontWeight.w800, color: oscuro ? const Color(0xFF34D399) : const Color(0xFF047857))),
+                      TextSpan(text: ' (${fechaCorta(a.fecha)} · ${a.perfil}). En Gastos no está${(fuente ?? '').isNotEmpty ? '. ¿Lo anoto como ingreso de $fuente?' : '. ¿Lo anoto?'}'),
+                      if (sinPresupuesto) const TextSpan(text: '\nTampoco hay un presupuesto para este trabajo.'),
+                    ]),
+                    style: ts(13, c: tenue),
+                  ),
+                ]),
+              ),
+              IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
+            ]),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              boton('Anotar en Gastos', alAnotar, principal: true),
+              boton('Todavía no me pagaron', alEsperar),
+              if (sinPresupuesto) boton('Hacer el presupuesto', alPresupuesto),
+            ]),
+          ]);
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 460),
+        padding: EdgeInsets.fromLTRB(16, a == null ? 8 : 14, a == null ? 6 : 8, a == null ? 8 : 14),
+        decoration: BoxDecoration(
+          color: fondo,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: a == null ? borde : azul.withValues(alpha: 0.45)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: oscuro ? 0.5 : 0.16), blurRadius: 30, offset: const Offset(0, 10))],
+        ),
+        child: cuerpo,
+      ),
     );
   }
 }

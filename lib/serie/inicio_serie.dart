@@ -1,13 +1,21 @@
 // =====================================================================================
 //  PANTALLA GENERAL DE SERIE JB
 // =====================================================================================
-//  Lo que se ve al abrir «Serie JB (Trabajo)» (no un acceso directo de una sección):
-//    · el encabezado con el logo y el mes;
-//    · una tarjeta por sección (Registro de Trabajo, Registro de Gastos, Presupuestos) con un
-//      resumen del mes que se lee de sus datos (solo se LEE: acá no se cambia nada);
-//    · el RESPALDO ÚNICO: un solo .json con las tres secciones (lib/serie/respaldo_serie.dart);
-//    · la apariencia de esta pantalla (cada sección tiene la suya en su menú ☰, como siempre).
-//  Tocar una tarjeta lleva a esa sección; en la PC también está la barra de la izquierda.
+//  Lo que se ve al abrir «Serie JB (Trabajo)» (no un acceso directo de una sección). De arriba
+//  abajo:
+//    · ENCABEZADO: logo, «Serie JB» y la fecha de hoy; a la derecha, dos botones chicos:
+//      «Respaldo» (el .json ÚNICO con las tres secciones: lib/serie/respaldo_serie.dart; el de
+//      cada sección sigue en su menú ☰) y la apariencia de esta pantalla (Automático / Claro /
+//      Oscuro). Quedan a mano sin ocupar lugar.
+//    · SALUDO y el resumen del mes, en una línea.
+//    · LAS TRES SECCIONES: una tarjeta cada una, con su número del mes bien grande (jornadas,
+//      saldo, presupuestos esperando respuesta). Tocarla lleva a esa sección.
+//    · PARA REVISAR: los avisos entre secciones (cobros de Trabajo sin anotar en Gastos, trabajos
+//      propios cobrados sin presupuesto: lib/serie/avisos_serie.dart), con sus botones. Si no
+//      hay nada, una sola línea tranquila.
+//  Los datos de las secciones solo se LEEN acá; lo único que cambia algo son los botones de los
+//  avisos (y siempre lo hacen con las funciones de cada sección).
+//  PC (ancho) y celular (angosto) tienen su propia distribución, no una versión achicada.
 // =====================================================================================
 
 import 'package:flutter/material.dart';
@@ -17,39 +25,61 @@ import '../gastos/datos/util.dart' as ug show money;
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
+import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'respaldo_serie.dart';
 import 'secciones.dart';
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 /// Colores de la pantalla general (los mismos grises «zinc» de las apps JB).
 class PalSerie {
   const PalSerie(this.oscuro);
   final bool oscuro;
   static PalSerie de(BuildContext c) => PalSerie(Theme.of(c).brightness == Brightness.dark);
-  Color get fondo => oscuro ? const Color(0xFF09090B) : const Color(0xFFF5F5F7);
+  Color get fondo => oscuro ? const Color(0xFF09090B) : const Color(0xFFF4F4F5);
   Color get tarjeta => oscuro ? const Color(0xFF131315) : const Color(0xFFFFFFFF);
-  Color get tarjetaHover => oscuro ? const Color(0xFF1A1A1D) : const Color(0xFFFAFAFA);
+  Color get tarjetaHover => oscuro ? const Color(0xFF19191C) : const Color(0xFFFAFAFA);
   Color get borde => oscuro ? const Color(0x1AFFFFFF) : const Color(0x14000000);
+  Color get bordeFuerte => oscuro ? const Color(0x2EFFFFFF) : const Color(0x24000000);
   Color get fuerte => oscuro ? const Color(0xFFFAFAFA) : const Color(0xFF18181B);
   Color get suave => oscuro ? const Color(0xFFD4D4D8) : const Color(0xFF3F3F46);
   Color get tenue => oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
   Color get azul => oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+  Color get azulFondo => oscuro ? const Color(0x263B82F6) : const Color(0xFFEFF6FF);
   Color get verde => oscuro ? const Color(0xFF34D399) : const Color(0xFF047857);
   Color get rojo => oscuro ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+  Color get ambar => oscuro ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+  Color get ambarFondo => oscuro ? const Color(0x1FF59E0B) : const Color(0xFFFFFBEB);
 }
 
 TextStyle _ts(double size, {FontWeight w = FontWeight.w400, Color? c, double? h, double? ls}) => TextStyle(fontFamily: 'Inter', fontSize: size, fontWeight: w, color: c, height: h, letterSpacing: ls);
 
+String _plural(int n, String uno, String varios) => '$n ${n == 1 ? uno : varios}';
+
+/// «jue 11/12»
+String fechaCorta(String iso) {
+  try {
+    final d = DateTime.parse(iso);
+    return '${_dias[d.weekday - 1].substring(0, 3)} ${d.day}/${d.month}';
+  } catch (_) {
+    return iso;
+  }
+}
+
 class InicioSerie extends StatelessWidget {
-  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.modoTema, required this.alCambiarTema});
+  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto});
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
+  final AvisosSerie avisos;
   /// 'auto', 'light' o 'dark' (solo de esta pantalla).
   final String modoTema;
   final ValueChanged<String> alCambiarTema;
+  /// Los botones de los avisos (los hace el marco: pueden preguntar la fuente o abrir una sección).
+  final Future<void> Function(BuildContext, Aviso) alAnotar;
+  final Future<void> Function(BuildContext, Aviso) alPresupuesto;
 
   @override
   Widget build(BuildContext context) {
@@ -57,80 +87,95 @@ class InicioSerie extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.fondo,
       body: ListenableBuilder(
-        listenable: Listenable.merge([registro, gastos, editor]),
+        listenable: Listenable.merge([registro, gastos, editor, avisos]),
         builder: (c, _) => LayoutBuilder(builder: (c, cons) {
-          final ancho = cons.maxWidth;
-          final angosto = ancho < 720;
+          final angosto = cons.maxWidth < 720;
           final hoy = DateTime.now();
           final mes = '${hoy.year}-${hoy.month.toString().padLeft(2, '0')}';
           final nombreMes = _meses[hoy.month - 1];
 
-          // ── Resúmenes del mes (solo lectura) ──
-          final jornadas = registro.todas.where((j) => (j['date'] ?? '').toString().startsWith(mes)).length;
-          final movs = gastos.entries.where((e) => (e['d'] as String).startsWith(mes));
+          // ── el mes (solo lectura) ──
+          final delMes = registro.todas.where((j) => '${j['date'] ?? ''}'.startsWith(mes)).toList();
+          final cobradoTrabajo = delMes.where((j) => j['noCharge'] != true).fold<num>(0, (s, j) => s + ((j['income'] as num?) ?? 0));
+          final movs = gastos.entries.where((e) => '${e['d']}'.startsWith(mes));
           final tot = Gastos.totals(movs);
-          final esperando = editor.lista.where((x) => x.estado == 'enviado').length;
+          final saldo = tot.i - tot.g;
+          final esperandoResp = editor.lista.where((x) => x.estado == 'enviado').length;
           final borradores = editor.lista.where((x) => x.estado == 'borrador').length;
+          final lista = avisos.lista();
+          final enEspera = avisos.esperandoCobro();
 
           final tarjetas = [
             _Tarjeta(
               seccion: Seccion.trabajo,
-              descripcion: 'Jornadas, entornos, cobros y reportes en PDF.',
-              dato: jornadas == 0 ? 'Sin jornadas en $nombreMes' : '$jornadas ${jornadas == 1 ? 'jornada' : 'jornadas'} en $nombreMes',
+              angosto: angosto,
+              numero: '${delMes.length}',
+              unidad: delMes.length == 1 ? 'jornada' : 'jornadas',
+              detalle: delMes.isEmpty ? 'Ninguna en $nombreMes todavía' : 'Cobrado ${ug.money(cobradoTrabajo)}',
+              avisos: lista.where((a) => a.tipo == TipoAviso.gastos).length,
             ),
             _Tarjeta(
               seccion: Seccion.gastos,
-              descripcion: 'Gastos e ingresos del día a día, por categoría.',
-              dato: movs.isEmpty ? 'Sin movimientos en $nombreMes' : null,
-              datoRico: movs.isEmpty
-                  ? null
-                  : Text.rich(TextSpan(children: [
-                      TextSpan(text: 'Ingresos ', style: _ts(13, c: p.tenue)),
-                      TextSpan(text: ug.money(tot.i), style: _ts(13, w: FontWeight.w700, c: p.verde)),
-                      TextSpan(text: '   Gastos ', style: _ts(13, c: p.tenue)),
-                      TextSpan(text: ug.money(tot.g), style: _ts(13, w: FontWeight.w700, c: p.rojo)),
-                    ])),
+              angosto: angosto,
+              numero: ug.money(saldo),
+              colorNumero: movs.isEmpty ? null : (saldo >= 0 ? p.verde : p.rojo),
+              unidad: 'saldo',
+              detalle: movs.isEmpty ? 'Sin movimientos en $nombreMes' : 'Entró ${ug.money(tot.i)} · salió ${ug.money(tot.g)}',
             ),
             _Tarjeta(
               seccion: Seccion.presupuestos,
-              descripcion: 'Presupuestos para el cliente, con PDF y su estado.',
-              dato: editor.lista.isEmpty
-                  ? 'Todavía no hay presupuestos'
-                  : [
-                      if (esperando > 0) '$esperando esperando respuesta',
-                      if (borradores > 0) '$borradores por mandar',
-                      if (esperando == 0 && borradores == 0) '${editor.lista.length} ${editor.lista.length == 1 ? 'presupuesto' : 'presupuestos'}',
-                    ].join(' · '),
+              angosto: angosto,
+              numero: '${esperandoResp > 0 ? esperandoResp : editor.lista.length}',
+              unidad: esperandoResp > 0 ? 'esperando respuesta' : (editor.lista.length == 1 ? 'presupuesto' : 'presupuestos'),
+              detalle: borradores > 0 ? _plural(borradores, 'borrador por mandar', 'borradores por mandar') : (editor.lista.isEmpty ? 'Todavía no hay ninguno' : 'Ninguno por mandar'),
+              avisos: lista.where((a) => a.tipo == TipoAviso.presupuesto).length,
             ),
           ];
+
+          final saludo = hoy.hour < 6 ? 'Buenas noches' : (hoy.hour < 13 ? 'Buen día' : (hoy.hour < 20 ? 'Buenas tardes' : 'Buenas noches'));
+          final fecha = '${_dias[hoy.weekday - 1]} ${hoy.day} de $nombreMes';
 
           return SafeArea(
             child: Scrollbar(
               child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: angosto ? 16 : 40, vertical: angosto ? 20 : 40),
+                padding: EdgeInsets.fromLTRB(angosto ? 16 : 44, angosto ? 12 : 28, angosto ? 16 : 44, angosto ? 28 : 44),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 1100, minHeight: angosto ? 0 : (cons.maxHeight - 80).clamp(0, double.infinity)),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    constraints: const BoxConstraints(maxWidth: 1080),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       // ── Encabezado ──
                       Row(children: [
-                        IconoSeccion(Seccion.inicio, size: angosto ? 52 : 64),
-                        SizedBox(width: angosto ? 14 : 18),
+                        IconoSeccion(Seccion.inicio, size: angosto ? 40 : 46),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('Serie JB', style: _ts(angosto ? 24 : 30, w: FontWeight.w800, c: p.fuerte, ls: -0.5)),
-                            const SizedBox(height: 2),
-                            Text('Trabajo · Gastos · Presupuestos', style: _ts(angosto ? 12 : 13, w: FontWeight.w700, c: p.azul, ls: 0.3)),
+                            Text.rich(
+                              TextSpan(children: [
+                                const TextSpan(text: 'Serie '),
+                                TextSpan(text: 'JB', style: TextStyle(color: p.azul)),
+                              ]),
+                              style: _ts(angosto ? 19 : 21, w: FontWeight.w800, c: p.fuerte, ls: -0.3),
+                            ),
+                            Text('${fecha[0].toUpperCase()}${fecha.substring(1)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, w: FontWeight.w500, c: p.tenue)),
                           ]),
                         ),
+                        _BotonRespaldo(angosto: angosto),
+                        const SizedBox(width: 8),
+                        _BotonTema(modo: modoTema, alCambiar: alCambiarTema),
                       ]),
-                      SizedBox(height: angosto ? 24 : 36),
-                      Text('${nombreMes[0].toUpperCase()}${nombreMes.substring(1)} ${hoy.year}', style: _ts(13, w: FontWeight.w700, c: p.tenue, ls: 0.4)),
-                      const SizedBox(height: 12),
-                      // ── Tarjetas de las secciones ──
+                      SizedBox(height: angosto ? 26 : 44),
+                      // ── Saludo y el mes ──
+                      Text('$saludo, Javier', style: _ts(angosto ? 26 : 34, w: FontWeight.w800, c: p.fuerte, ls: -0.8, h: 1.15)),
+                      const SizedBox(height: 6),
+                      Text(
+                        lista.isEmpty ? 'Todo en orden entre tus tres secciones.' : 'Hay ${_plural(lista.length, 'cosa', 'cosas')} para revisar entre tus secciones.',
+                        style: _ts(angosto ? 14 : 15.5, c: p.tenue, h: 1.4),
+                      ),
+                      SizedBox(height: angosto ? 20 : 30),
+                      // ── Las tres secciones ──
                       if (angosto)
                         Column(children: [
-                          for (final t in tarjetas) Padding(padding: const EdgeInsets.only(bottom: 12), child: t),
+                          for (final t in tarjetas) Padding(padding: const EdgeInsets.only(bottom: 10), child: t),
                         ])
                       else
                         IntrinsicHeight(
@@ -141,18 +186,16 @@ class InicioSerie extends StatelessWidget {
                             ],
                           ]),
                         ),
-                      SizedBox(height: angosto ? 20 : 28),
-                      // ── Respaldo único ──
-                      _Respaldo(angosto: angosto),
-                      SizedBox(height: angosto ? 24 : 32),
-                      // ── Apariencia de esta pantalla ──
-                      _Apariencia(modo: modoTema, alCambiar: alCambiarTema),
-                      const SizedBox(height: 16),
+                      SizedBox(height: angosto ? 26 : 40),
+                      // ── Para revisar ──
+                      _ParaRevisar(avisos: avisos, lista: lista, enEspera: enEspera, angosto: angosto, alAnotar: alAnotar, alPresupuesto: alPresupuesto),
+                      SizedBox(height: angosto ? 28 : 40),
                       Text(
                         esCelular
-                            ? 'Cada sección tiene su ícono propio en el celular. Para pasar de una a otra, usá la fila «Serie JB» que está arriba de todo en el menú de cada sección (las tres rayitas).'
-                            : 'Cada sección tiene su acceso directo (escritorio y menú Inicio). Para pasar de una a otra, usá la barra de la izquierda.',
-                        style: _ts(12, c: p.tenue, h: 1.45),
+                            ? 'Cada sección tiene además su propio ícono. Para pasar de una a otra: la fila «Serie JB» arriba de todo en el menú de cada sección.'
+                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: la barra de la izquierda, o los botones Atrás / Adelante del mouse.',
+                        textAlign: TextAlign.center,
+                        style: _ts(11.5, c: p.tenue, h: 1.5),
                       ),
                     ]),
                   ),
@@ -166,12 +209,15 @@ class InicioSerie extends StatelessWidget {
   }
 }
 
+// ── Tarjeta de una sección ──────────────────────────────────────────────────────────
+
 class _Tarjeta extends StatefulWidget {
-  const _Tarjeta({required this.seccion, required this.descripcion, this.dato, this.datoRico});
+  const _Tarjeta({required this.seccion, required this.angosto, required this.numero, required this.unidad, required this.detalle, this.colorNumero, this.avisos = 0});
   final Seccion seccion;
-  final String descripcion;
-  final String? dato;
-  final Widget? datoRico;
+  final bool angosto;
+  final String numero, unidad, detalle;
+  final Color? colorNumero;
+  final int avisos;
   @override
   State<_Tarjeta> createState() => _TarjetaState();
 }
@@ -182,6 +228,58 @@ class _TarjetaState extends State<_Tarjeta> {
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
     final s = widget.seccion;
+    final badge = widget.avisos > 0
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: p.ambarFondo, borderRadius: BorderRadius.circular(99)),
+            child: Text(_plural(widget.avisos, 'aviso', 'avisos'), style: _ts(11, w: FontWeight.w700, c: p.ambar)),
+          )
+        : null;
+    final contenido = widget.angosto
+        // celular: una fila compacta (ícono · nombre y detalle · número)
+        ? Row(children: [
+            IconoSeccion(s, size: 46),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(child: Text(s.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(15, w: FontWeight.w700, c: p.fuerte))),
+                  if (badge != null) ...[const SizedBox(width: 8), badge],
+                ]),
+                const SizedBox(height: 3),
+                Text(widget.detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(widget.numero, style: _ts(19, w: FontWeight.w800, c: widget.colorNumero ?? p.fuerte, ls: -0.4)),
+              Text(widget.unidad, style: _ts(11, w: FontWeight.w600, c: p.tenue)),
+            ]),
+          ])
+        // PC: ícono arriba, el número grande, el detalle abajo
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AnimatedScale(scale: _h ? 1.05 : 1, duration: const Duration(milliseconds: 160), child: IconoSeccion(s, size: 52)),
+              const Spacer(),
+              if (badge != null) badge,
+              const SizedBox(width: 6),
+              AnimatedSlide(
+                offset: Offset(_h ? 0.15 : 0, 0),
+                duration: const Duration(milliseconds: 160),
+                child: Icono(IcG.right, size: 20, color: _h ? p.azul : p.tenue),
+              ),
+            ]),
+            const SizedBox(height: 18),
+            Text(s.nombre, style: _ts(16, w: FontWeight.w700, c: p.fuerte)),
+            const SizedBox(height: 14),
+            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(widget.numero, style: _ts(32, w: FontWeight.w800, c: widget.colorNumero ?? p.fuerte, ls: -1, h: 1)))),
+              const SizedBox(width: 8),
+              Text(widget.unidad, style: _ts(13, w: FontWeight.w600, c: p.tenue)),
+            ]),
+            const SizedBox(height: 8),
+            Text(widget.detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(13, c: p.tenue)),
+          ]);
     return Semantics(
       button: true,
       label: 'Abrir ${s.nombre}',
@@ -193,34 +291,18 @@ class _TarjetaState extends State<_Tarjeta> {
           behavior: HitTestBehavior.opaque,
           onTap: () => serie?.irA(s),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.all(20),
+            duration: const Duration(milliseconds: 160),
+            padding: EdgeInsets.all(widget.angosto ? 14 : 22),
             decoration: BoxDecoration(
               color: _h ? p.tarjetaHover : p.tarjeta,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _h ? p.azul.withValues(alpha: 0.45) : p.borde),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: p.oscuro ? 0.25 : 0.05), blurRadius: 12, offset: const Offset(0, 4))],
+              borderRadius: BorderRadius.circular(widget.angosto ? 18 : 22),
+              border: Border.all(color: _h ? p.azul.withValues(alpha: 0.5) : p.borde),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: p.oscuro ? 0.3 : 0.04), blurRadius: 14, offset: const Offset(0, 4)),
+                if (_h) BoxShadow(color: p.azul.withValues(alpha: p.oscuro ? 0.12 : 0.08), blurRadius: 28, spreadRadius: -4),
+              ],
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                AnimatedScale(scale: _h ? 1.06 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: 56)),
-                const SizedBox(width: 14),
-                Expanded(child: Text(s.nombre, style: _ts(17, w: FontWeight.w800, c: p.fuerte, h: 1.2))),
-                Icono(IcG.right, size: 20, color: _h ? p.azul : p.tenue),
-              ]),
-              const SizedBox(height: 14),
-              Text(widget.descripcion, style: _ts(13, c: p.suave, h: 1.4)),
-              const SizedBox(height: 12),
-              Container(height: 1, color: p.borde),
-              const SizedBox(height: 12),
-              widget.datoRico ?? Text(widget.dato ?? '', style: _ts(13, w: FontWeight.w600, c: p.tenue)),
-              const SizedBox(height: 14),
-              Row(children: [
-                Text('Abrir', style: _ts(13, w: FontWeight.w700, c: _h ? p.azul : p.suave)),
-                const SizedBox(width: 6),
-                Icono(IcG.right, size: 16, color: _h ? p.azul : p.suave),
-              ]),
-            ]),
+            child: contenido,
           ),
         ),
       ),
@@ -228,50 +310,161 @@ class _TarjetaState extends State<_Tarjeta> {
   }
 }
 
-/// «Respaldo de todo»: exportar e importar el .json único de Serie JB.
-class _Respaldo extends StatelessWidget {
-  const _Respaldo({required this.angosto});
+// ── Para revisar (los avisos entre secciones) ────────────────────────────────────────
+
+class _ParaRevisar extends StatefulWidget {
+  const _ParaRevisar({required this.avisos, required this.lista, required this.enEspera, required this.angosto, required this.alAnotar, required this.alPresupuesto});
+  final AvisosSerie avisos;
+  final List<Aviso> lista, enEspera;
   final bool angosto;
+  final Future<void> Function(BuildContext, Aviso) alAnotar;
+  final Future<void> Function(BuildContext, Aviso) alPresupuesto;
+  @override
+  State<_ParaRevisar> createState() => _ParaRevisarState();
+}
+
+class _ParaRevisarState extends State<_ParaRevisar> {
+  bool _verEspera = false;
+
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
-    Widget boton(List<String> icono, String texto, VoidCallback alTocar, {bool principal = false}) => _BotonRespaldo(icono: icono, texto: texto, principal: principal, alTocar: alTocar);
+    final l = widget.lista;
+    final esp = widget.enEspera;
+    final totalEspera = esp.fold<int>(0, (s, a) => s + a.falta);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Text('Para revisar', style: _ts(widget.angosto ? 16 : 17, w: FontWeight.w800, c: p.fuerte, ls: -0.2)),
+        if (l.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: p.ambarFondo, borderRadius: BorderRadius.circular(99)),
+            child: Text('${l.length}', style: _ts(12, w: FontWeight.w800, c: p.ambar)),
+          ),
+        ],
+        const Spacer(),
+        if (!widget.angosto) Text('Lo que anotaste en una sección y falta en otra', style: _ts(12, c: p.tenue)),
+      ]),
+      const SizedBox(height: 12),
+      Container(
+        decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.borde)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (l.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+              child: Row(children: [
+                Container(width: 34, height: 34, decoration: BoxDecoration(color: p.verde.withValues(alpha: 0.14), shape: BoxShape.circle), child: Center(child: Icono(IcG.check, size: 18, color: p.verde))),
+                const SizedBox(width: 14),
+                Expanded(child: Text('Todo en orden: los cobros de Trabajo están anotados en Gastos y tus trabajos propios tienen su presupuesto.', style: _ts(13.5, c: p.suave, h: 1.4))),
+              ]),
+            ),
+          for (var i = 0; i < l.length; i++) ...[
+            if (i > 0) Container(height: 1, color: p.borde, margin: const EdgeInsets.symmetric(horizontal: 18)),
+            _FilaAviso(aviso: l[i], avisos: widget.avisos, angosto: widget.angosto, alAnotar: widget.alAnotar, alPresupuesto: widget.alPresupuesto),
+          ],
+          if (esp.isNotEmpty) ...[
+            Container(height: 1, color: p.borde),
+            InkWell(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+              onTap: () => setState(() => _verEspera = !_verEspera),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                child: Row(children: [
+                  Icono(Ic.reloj, size: 16, color: p.tenue),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Esperando cobro: ${_plural(esp.length, 'jornada', 'jornadas')} · ${ug.money(totalEspera)}', style: _ts(13, w: FontWeight.w600, c: p.suave))),
+                  Icono(_verEspera ? IcG.up : IcG.down, size: 16, color: p.tenue),
+                ]),
+              ),
+            ),
+            if (_verEspera)
+              for (final a in esp) _FilaAviso(aviso: a, avisos: widget.avisos, angosto: widget.angosto, alAnotar: widget.alAnotar, alPresupuesto: widget.alPresupuesto, enEspera: true),
+          ],
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _FilaAviso extends StatelessWidget {
+  const _FilaAviso({required this.aviso, required this.avisos, required this.angosto, required this.alAnotar, required this.alPresupuesto, this.enEspera = false});
+  final Aviso aviso;
+  final AvisosSerie avisos;
+  final bool angosto, enEspera;
+  final Future<void> Function(BuildContext, Aviso) alAnotar;
+  final Future<void> Function(BuildContext, Aviso) alPresupuesto;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    final a = aviso;
+    final deGastos = a.tipo == TipoAviso.gastos;
+    final titulo = deGastos
+        ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias en Gastos' : 'Cobro sin anotar en Gastos'))
+        : 'Trabajo cobrado sin presupuesto';
+    final monto = deGastos && a.falta < a.cobro ? '${ug.money(a.falta)} de ${ug.money(a.cobro)}' : ug.money(a.cobro);
+    final detalle = [fechaCorta(a.fecha), a.perfil, if (a.lugar.isNotEmpty) a.lugar].join(' · ');
+    final botones = Wrap(spacing: 8, runSpacing: 8, alignment: angosto ? WrapAlignment.start : WrapAlignment.end, children: [
+      if (deGastos) ...[
+        _Boton(enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', principal: true, alTocar: () => alAnotar(context, a)),
+        if (!enEspera) _Boton('Todavía no me pagaron', alTocar: () => avisos.esperarCobro(a)),
+        _Boton('Ya está', alTocar: () => avisos.descartar(a)),
+      ] else ...[
+        _Boton('Hacer el presupuesto', principal: true, alTocar: () => alPresupuesto(context, a)),
+        _Boton('No hacía falta', alTocar: () => avisos.descartar(a)),
+      ],
+    ]);
+    final icono = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: deGastos ? p.ambarFondo : p.azulFondo, borderRadius: BorderRadius.circular(11)),
+      child: Center(child: IconoSeccion(deGastos ? Seccion.gastos : Seccion.presupuestos, size: 26)),
+    );
     final textos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Respaldo de todo', style: _ts(15, w: FontWeight.w800, c: p.fuerte)),
-      const SizedBox(height: 4),
-      Text('Un solo archivo con las tres secciones («${nombreRespaldoSerie()}»). Se acuerda de la carpeta: «Guardar», «Reemplazar» y listo.', style: _ts(12.5, c: p.tenue, h: 1.45)),
+      Row(children: [
+        Flexible(child: Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(14, w: FontWeight.w700, c: p.fuerte))),
+        const SizedBox(width: 8),
+        Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte)),
+      ]),
+      const SizedBox(height: 3),
+      Text(
+        deGastos
+            ? 'En Trabajo: $detalle${avisos.fuenteDe(a.perfil) != null ? ' → ${avisos.nombreFuente(avisos.fuenteDe(a.perfil))}' : ''}'
+            : 'En Trabajo: $detalle${a.contacto.isNotEmpty ? ' · ${a.contacto}' : ''}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: _ts(12.5, c: p.tenue, h: 1.35),
+      ),
     ]);
-    final botones = Wrap(spacing: 10, runSpacing: 10, children: [
-      boton(Ic.guardar, 'Exportar respaldo', () => respaldoSerie?.exportar(context), principal: true),
-      boton(Ic.subir, 'Importar', () => respaldoSerie?.importar(context)),
-    ]);
-    return Container(
-      padding: EdgeInsets.all(angosto ? 16 : 20),
-      decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.borde)),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 18, vertical: angosto ? 14 : 15),
       child: angosto
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [textos, const SizedBox(height: 14), botones])
-          : Row(children: [Expanded(child: textos), const SizedBox(width: 20), botones]),
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [icono, const SizedBox(width: 12), Expanded(child: textos)]),
+              const SizedBox(height: 12),
+              botones,
+            ])
+          : Row(children: [icono, const SizedBox(width: 14), Expanded(child: textos), const SizedBox(width: 16), botones]),
     );
   }
 }
 
-class _BotonRespaldo extends StatefulWidget {
-  const _BotonRespaldo({required this.icono, required this.texto, required this.principal, required this.alTocar});
-  final List<String> icono;
+class _Boton extends StatefulWidget {
+  const _Boton(this.texto, {required this.alTocar, this.principal = false});
   final String texto;
-  final bool principal;
   final VoidCallback alTocar;
+  final bool principal;
   @override
-  State<_BotonRespaldo> createState() => _BotonRespaldoState();
+  State<_Boton> createState() => _BotonState();
 }
 
-class _BotonRespaldoState extends State<_BotonRespaldo> {
+class _BotonState extends State<_Boton> {
   bool _h = false;
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
-    final fondo = widget.principal ? (_h ? (p.oscuro ? const Color(0xFF3B82F6) : const Color(0xFF1D4ED8)) : p.azul) : (_h ? p.tarjetaHover : Colors.transparent);
-    final color = widget.principal ? Colors.white : p.fuerte;
+    final fondo = widget.principal ? (_h ? (p.oscuro ? const Color(0xFF3B82F6) : const Color(0xFF1D4ED8)) : (p.oscuro ? const Color(0xFF2563EB) : const Color(0xFF2563EB))) : (_h ? (p.oscuro ? const Color(0x14FFFFFF) : const Color(0x0A000000)) : Colors.transparent);
     return Semantics(
       button: true,
       child: MouseRegion(
@@ -281,14 +474,10 @@ class _BotonRespaldoState extends State<_BotonRespaldo> {
         child: GestureDetector(
           onTap: widget.alTocar,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(12), border: widget.principal ? null : Border.all(color: p.borde)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icono(widget.icono, size: 18, color: color),
-              const SizedBox(width: 8),
-              Text(widget.texto, style: _ts(13.5, w: FontWeight.w700, c: color)),
-            ]),
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(10), border: widget.principal ? null : Border.all(color: p.borde)),
+            child: Text(widget.texto, style: _ts(12.5, w: FontWeight.w700, c: widget.principal ? Colors.white : p.suave)),
           ),
         ),
       ),
@@ -296,52 +485,101 @@ class _BotonRespaldoState extends State<_BotonRespaldo> {
   }
 }
 
-class _Apariencia extends StatelessWidget {
-  const _Apariencia({required this.modo, required this.alCambiar});
-  final String modo;
-  final ValueChanged<String> alCambiar;
+// ── Botones del encabezado ──────────────────────────────────────────────────────────
+
+/// Botón redondeado del encabezado (ícono, y en la PC también texto) que abre un menú.
+class _BotonMenu<T> extends StatelessWidget {
+  const _BotonMenu({required this.icono, this.texto, required this.tooltip, required this.opciones, required this.alElegir});
+  final List<String> icono;
+  final String? texto;
+  final String tooltip;
+  final List<PopupMenuEntry<T>> opciones;
+  final ValueChanged<T> alElegir;
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
-    Widget opcion(String m, String texto, List<String> icono) {
-      final on = modo == m;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => alCambiar(m),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(color: on ? p.tarjeta : Colors.transparent, borderRadius: BorderRadius.circular(12), border: on ? Border.all(color: p.borde) : null),
-              child: Column(children: [
-                Icono(icono, size: 20, color: on ? p.fuerte : p.tenue),
-                const SizedBox(height: 4),
-                Text(texto, style: _ts(12, w: on ? FontWeight.w700 : FontWeight.w500, c: on ? p.fuerte : p.tenue)),
-              ]),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Apariencia de esta pantalla', style: _ts(13, w: FontWeight.w700, c: p.tenue, ls: 0.4)),
-      const SizedBox(height: 8),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: p.oscuro ? const Color(0x0DFFFFFF) : const Color(0x0A000000), borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            opcion('auto', 'Automático', Ic.monitor),
-            opcion('light', 'Claro', Ic.sol),
-            opcion('dark', 'Oscuro', Ic.luna),
-          ]),
-        ),
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      color: p.tarjeta,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: p.borde)),
+      onSelected: alElegir,
+      itemBuilder: (_) => opciones,
+      child: Container(
+        height: 40,
+        padding: EdgeInsets.symmetric(horizontal: texto == null ? 0 : 14),
+        width: texto == null ? 40 : null,
+        decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.borde)),
+        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icono(icono, size: 18, color: p.suave),
+          if (texto != null) ...[
+            const SizedBox(width: 8),
+            Text(texto!, style: _ts(13, w: FontWeight.w600, c: p.suave)),
+            const SizedBox(width: 6),
+            Icono(IcG.down, size: 14, color: p.tenue),
+          ],
+        ]),
       ),
-    ]);
+    );
   }
+}
+
+PopupMenuItem<T> _opcion<T>(BuildContext context, T valor, List<String> icono, String titulo, String? sub, {bool marcado = false}) {
+  final p = PalSerie.de(context);
+  return PopupMenuItem<T>(
+    value: valor,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    child: Row(children: [
+      Icono(icono, size: 18, color: marcado ? p.azul : p.suave),
+      const SizedBox(width: 12),
+      Flexible(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(titulo, style: _ts(13.5, w: FontWeight.w600, c: marcado ? p.azul : p.fuerte)),
+          if (sub != null) Text(sub, style: _ts(11.5, c: p.tenue)),
+        ]),
+      ),
+      if (marcado) ...[const SizedBox(width: 12), Icono(IcG.check, size: 16, color: p.azul)],
+    ]),
+  );
+}
+
+/// «Respaldo»: el .json ÚNICO con las tres secciones (exportar / importar).
+class _BotonRespaldo extends StatelessWidget {
+  const _BotonRespaldo({required this.angosto});
+  final bool angosto;
+  @override
+  Widget build(BuildContext context) => _BotonMenu<String>(
+        icono: Ic.guardar,
+        texto: angosto ? null : 'Respaldo',
+        tooltip: 'Respaldo de todo Serie JB',
+        opciones: [
+          _opcion(context, 'exportar', Ic.descargar, 'Exportar todo', nombreRespaldoSerie()),
+          _opcion(context, 'importar', Ic.subir, 'Importar respaldo', 'El de Serie JB (o el de una sección)'),
+        ],
+        alElegir: (v) {
+          if (v == 'exportar') respaldoSerie?.exportar(context);
+          if (v == 'importar') respaldoSerie?.importar(context);
+        },
+      );
+}
+
+/// Apariencia de esta pantalla (cada sección tiene la suya en su menú ☰).
+class _BotonTema extends StatelessWidget {
+  const _BotonTema({required this.modo, required this.alCambiar});
+  final String modo;
+  final ValueChanged<String> alCambiar;
+  @override
+  Widget build(BuildContext context) => _BotonMenu<String>(
+        icono: modo == 'light' ? Ic.sol : (modo == 'dark' ? Ic.luna : Ic.monitor),
+        tooltip: 'Apariencia de esta pantalla',
+        opciones: [
+          _opcion(context, 'auto', Ic.monitor, 'Automático', 'Claro de día, oscuro de noche', marcado: modo == 'auto'),
+          _opcion(context, 'light', Ic.sol, 'Claro', null, marcado: modo == 'light'),
+          _opcion(context, 'dark', Ic.luna, 'Oscuro', null, marcado: modo == 'dark'),
+        ],
+        alElegir: alCambiar,
+      );
 }
