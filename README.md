@@ -53,6 +53,14 @@ acceso directo por sección**.
 - **Pasar de una sección a otra:** en la PC, con la **barra de la izquierda**; en el celular, con
   la fila **«Serie JB»** arriba de todo en el menú de cada sección (y «atrás» vuelve a la pantalla
   general).
+- **Botones Atrás / Adelante del mouse** (los de costado): en la PC funcionan en toda la app.
+  Atrás cierra la ventana abierta y, si no hay, vuelve a la sección anterior o a la pantalla
+  general; Adelante rehace. También con **Alt + ← / →**.
+- **Segundo plano (PC):** Serie JB arranca con Windows sin abrir la ventana y queda **junto al
+  reloj**, como Drive, Mega u OBS (así la sincronización con el celular siempre está lista). La
+  **X la esconde** ahí; **clic** en el ícono la vuelve a mostrar y **clic derecho → «Salir»** la
+  cierra del todo. Si no querés que arranque con Windows: Administrador de tareas → *Aplicaciones
+  de arranque* → «Serie JB» → Deshabilitar.
 - **Anclar a la barra de tareas** (opcional): clic derecho en cualquier acceso directo → *Anclar a
   la barra de tareas*. Cada acceso anclado muestra su propia ventana abierta.
 
@@ -70,9 +78,15 @@ acceso directo por sección**.
   `%APPDATA%\Serie JB (Trabajo)` (cada sección en su carpeta); en el celular, en la carpeta privada
   de la app. Nunca lee ni toca los datos de las apps sueltas, que pueden seguir instaladas.
 - **Sin nubes ni cuentas.** La PC y el celular se sincronizan **solo por el Wi-Fi de tu casa**
-  (se activa desde el menú de cada sección) y mientras las dos están abiertas.
-- **Respaldo:** cada sección exporta su `.json` desde su menú, como siempre.
-- **Sin segundo plano:** la X guarda todo y cierra. No arranca sola con Windows.
+  (se activa desde el menú de cada sección) y mientras las dos están abiertas (en la PC, también
+  escondida junto al reloj).
+- **Un solo respaldo con todo.** «Exportar respaldo» (en la pantalla general o en el menú de
+  cualquier sección) guarda **un único `.json` con las tres secciones**, llamado
+  `Serie JB - Respaldo AAAA-MM.json`. La app **se acuerda de la carpeta**: en la PC se abre ahí con
+  el nombre del mes puesto → *Guardar* → *Reemplazar* y listo; en el celular ofrece **reemplazar el
+  del mes** directamente. Cada mes nuevo queda un archivo nuevo al lado. «Importar» carga todo de
+  una (preguntando *Sumar* o *Reemplazar todo*) y también acepta los respaldos viejos de las apps
+  sueltas.
 
 ## Instalar
 
@@ -90,7 +104,7 @@ Hecha en **Flutter** (Windows y Android). El mapa del código y las reglas está
 del principio de [`lib/main.dart`](lib/main.dart):
 
 ```
-lib/serie/          lo que une a las tres (marco, pantalla general, intro, accesos, carpetas)
+lib/serie/          lo que une a las tres (marco, pantalla general, intro, respaldo único, accesos, carpetas)
 lib/trabajo/        Registro de Trabajo   (el código de su app; app.dart es su raíz)
 lib/gastos/         Registro de Gastos
 lib/presupuestos/   Presupuestos
