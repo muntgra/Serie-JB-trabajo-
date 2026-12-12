@@ -302,6 +302,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         if (v == null || v['maximizada'] != false) await windowManager.maximize();
       }
       await windowManager.show();
+      if (_maximizadaAlEsconder) {
+        _maximizadaAlEsconder = false;
+        await windowManager.maximize();
+      }
       if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.focus();
     } catch (_) {}
@@ -486,6 +490,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   //  El ícono y su menú los hace el runner (windows/runner/flutter_window.cpp, canal
   //  «seriejb/bandeja»). Cerrar del todo: «Salir» del menú, o «--salir» (lo usa el instalador).
   static const _canalBandeja = MethodChannel('seriejb/bandeja');
+  /// Si estaba maximizada cuando la X la escondió (al mostrarla, Windows la devolvería chica).
+  bool _maximizadaAlEsconder = false;
 
   Future<Object?> _deLaBandeja(MethodCall c) async {
     if (c.method == 'mostrar') await _mostrar();
@@ -499,6 +505,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     await _guardarTodo();
     await _guardarVentana();
     try {
+      _maximizadaAlEsconder = await windowManager.isMaximized();
       await windowManager.hide();
     } catch (_) {}
     if (!widget.prefs.avisoBandeja) {

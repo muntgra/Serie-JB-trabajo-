@@ -167,6 +167,9 @@ $p2 = Start-Process $exe -PassThru
 Start-Sleep -Seconds 4
 if (!$p2.HasExited) { Stop-Process $p2 -Force; throw "Escondida, abrirla de nuevo abrió una segunda copia" }
 if (![W]::IsWindowVisible($h)) { throw "Escondida, abrirla de nuevo no la mostró" }
+Start-Sleep -Seconds 1
+$r2 = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r2) | Out-Null
+if (($r2.Right - $r2.Left) -lt ($r.Right - $r.Left) - 20) { throw "Escondida maximizada, volvió más chica ($($r2.Left),$($r2.Top) - $($r2.Right),$($r2.Bottom))" }
 [W]::SetCursorPos(900, 600) | Out-Null
 Shot "05b-vuelve"
 "Abrirla de nuevo muestra la misma ventana"
