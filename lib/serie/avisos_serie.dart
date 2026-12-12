@@ -177,18 +177,22 @@ class AvisosSerie extends ChangeNotifier {
     for (final e in porPerfil.entries) {
       final f = fuenteDe(e.key);
       final suyos = ingresos.where((m) => f == null || m['c'] == f).map((m) => {'d': _dia(m['d'])!, 'a': _num(m['a'])}).toList();
-      // 1) el mismo monto, cerca
+      // 1) el mismo monto, cerca: primero las parejas jornada-ingreso más cercanas en fecha
+      final parejas = <(Map<String, dynamic>, Map<String, Object>, int)>[];
       for (final j in e.value) {
         final d = _dia(j['date'])!;
         final a = _num(j['income']);
         for (final m in suyos) {
           final dif = (m['d'] as DateTime).difference(d).inDays;
-          if (m['a'] == a && dif >= -3 && dif <= 10) {
-            falta['${j['id']}'] = 0;
-            m['a'] = 0;
-            break;
-          }
+          if (m['a'] == a && dif >= -3 && dif <= 10) parejas.add((j, m, dif.abs()));
         }
+      }
+      parejas.sort((x, y) => x.$3.compareTo(y.$3));
+      for (final (j, m, _) in parejas) {
+        final id = '${j['id']}';
+        if ((falta[id] ?? 0) <= 0 || m['a'] == 0) continue;
+        falta[id] = 0;
+        m['a'] = 0;
       }
       if (f == null) continue; // sin fuente no se reparten pagos juntos (podrían ser de otro)
       // 2) lo que queda paga las jornadas del mes anterior al pago, de la más cercana para atrás
