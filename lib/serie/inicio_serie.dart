@@ -21,7 +21,7 @@
 import 'package:flutter/material.dart';
 
 import '../gastos/datos/gastos.dart';
-import '../gastos/datos/util.dart' as ug show money;
+import '../gastos/datos/util.dart' as ug show money, moneyShort;
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
@@ -112,7 +112,6 @@ class InicioSerie extends StatelessWidget {
               numero: '${delMes.length}',
               unidad: delMes.length == 1 ? 'jornada' : 'jornadas',
               detalle: delMes.isEmpty ? 'Ninguna en $nombreMes todavía' : 'Cobrado ${ug.money(cobradoTrabajo)}',
-              avisos: lista.where((a) => a.tipo == TipoAviso.gastos).length,
             ),
             _Tarjeta(
               seccion: Seccion.gastos,
@@ -120,7 +119,9 @@ class InicioSerie extends StatelessWidget {
               numero: ug.money(saldo),
               colorNumero: movs.isEmpty ? null : (saldo >= 0 ? p.verde : p.rojo),
               unidad: 'saldo',
-              detalle: movs.isEmpty ? 'Sin movimientos en $nombreMes' : 'Entró ${ug.money(tot.i)} · salió ${ug.money(tot.g)}',
+              detalle: movs.isEmpty ? 'Sin movimientos en $nombreMes' : (angosto ? 'Entró ${ug.moneyShort(tot.i)} · salió ${ug.moneyShort(tot.g)}' : 'Entró ${ug.money(tot.i)} · salió ${ug.money(tot.g)}'),
+              // (los cobros de Trabajo que faltan anotar, se marcan donde faltan: en Gastos)
+              avisos: lista.where((a) => a.tipo == TipoAviso.gastos).length,
             ),
             _Tarjeta(
               seccion: Seccion.presupuestos,
@@ -405,16 +406,27 @@ class _FilaAviso extends StatelessWidget {
         : 'Trabajo cobrado sin presupuesto';
     final monto = deGastos && a.falta < a.cobro ? '${ug.money(a.falta)} de ${ug.money(a.cobro)}' : ug.money(a.cobro);
     final detalle = [fechaCorta(a.fecha), a.perfil, if (a.lugar.isNotEmpty) a.lugar].join(' · ');
-    final botones = Wrap(spacing: 8, runSpacing: 8, alignment: angosto ? WrapAlignment.start : WrapAlignment.end, children: [
+    // (celular: una sola fila, con textos cortos; el título ya dice de qué se trata)
+    final opciones = <(String, String, bool, VoidCallback)>[
       if (deGastos) ...[
-        _Boton(enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', principal: true, alTocar: () => alAnotar(context, a)),
-        if (!enEspera) _Boton('Todavía no me pagaron', alTocar: () => avisos.esperarCobro(a)),
-        _Boton('Ya está', alTocar: () => avisos.descartar(a)),
+        (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', enEspera ? 'Me pagaron' : 'Anotar', true, () => alAnotar(context, a)),
+        if (!enEspera) ('Todavía no me pagaron', 'No cobré', false, () => avisos.esperarCobro(a)),
+        ('Ya está', 'Ya está', false, () => avisos.descartar(a)),
       ] else ...[
-        _Boton('Hacer el presupuesto', principal: true, alTocar: () => alPresupuesto(context, a)),
-        _Boton('No hacía falta', alTocar: () => avisos.descartar(a)),
+        ('Hacer el presupuesto', 'Hacerlo', true, () => alPresupuesto(context, a)),
+        ('No hacía falta', 'No hacía falta', false, () => avisos.descartar(a)),
       ],
-    ]);
+    ];
+    final Widget botones = angosto
+        ? Row(children: [
+            for (var i = 0; i < opciones.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(flex: opciones[i].$3 ? 3 : 2, child: _Boton(opciones[i].$2, principal: opciones[i].$3, centrado: true, alTocar: opciones[i].$4)),
+            ],
+          ])
+        : Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
+            for (final o in opciones) _Boton(o.$1, principal: o.$3, alTocar: o.$4),
+          ]);
     final icono = Container(
       width: 36,
       height: 36,
@@ -451,10 +463,10 @@ class _FilaAviso extends StatelessWidget {
 }
 
 class _Boton extends StatefulWidget {
-  const _Boton(this.texto, {required this.alTocar, this.principal = false});
+  const _Boton(this.texto, {required this.alTocar, this.principal = false, this.centrado = false});
   final String texto;
   final VoidCallback alTocar;
-  final bool principal;
+  final bool principal, centrado;
   @override
   State<_Boton> createState() => _BotonState();
 }
@@ -475,9 +487,9 @@ class _BotonState extends State<_Boton> {
           onTap: widget.alTocar,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: widget.centrado ? 6 : 13, vertical: widget.centrado ? 10 : 8),
             decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(10), border: widget.principal ? null : Border.all(color: p.borde)),
-            child: Text(widget.texto, style: _ts(12.5, w: FontWeight.w700, c: widget.principal ? Colors.white : p.suave)),
+            child: Text(widget.texto, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, w: FontWeight.w700, c: widget.principal ? Colors.white : p.suave)),
           ),
         ),
       ),
