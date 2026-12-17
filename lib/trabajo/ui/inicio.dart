@@ -34,7 +34,7 @@ import 'panel_gestion.dart';
 import 'sincro_ui.dart';
 import 'tarjeta.dart';
 import 'ventanas.dart';
-import '../../serie/secciones.dart' show tomarLinkPendiente;
+import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
 
 /// Nombre del encabezado. (Solo las capturas de la página de GitHub ponen otro, para no mostrarlo.)
 String nombreEncabezado = 'Javier Boccanera';
@@ -136,7 +136,8 @@ class InicioState extends State<Inicio> {
   void _escucharLinks() {
     final al = AppLinks();
     void abrir(Uri? u) {
-      if (u == null || Sincronizador.leerLink(u) == null) return;
+      // (Serie JB: la conexión es UNA, desde la pantalla general: lib/serie/sincro_serie.dart)
+      if (u == null || serie != null || Sincronizador.leerLink(u) == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) conectarDesdeLink(context, widget.sincro!, u);
       });

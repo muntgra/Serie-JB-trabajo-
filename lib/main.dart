@@ -100,7 +100,7 @@ Future<void> main(List<String> args) async {
       final l = await AppLinks().getInitialLink();
       inicial = seccionDeLink(l) ?? inicial;
       // (el QR único de Serie JB: lo toma el marco al arrancar)
-      if (l != null && l.host == 'serie') linkPendiente = l;
+      if (l != null && l.scheme == 'seriejb') linkPendiente = l;
     } catch (_) {}
   }
 

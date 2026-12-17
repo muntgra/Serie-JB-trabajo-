@@ -106,7 +106,7 @@ bool get esCelular => forzarCelular ?? Platform.isAndroid;
 //  la sección lo toma al armarse con [tomarLinkPendiente].
 
 /// La sección dueña de un link de conexión (por su esquema), o null.
-Seccion? seccionDeLink(Uri? u) => u?.host == 'serie' && u?.scheme == 'seriejbtrabajo'
+Seccion? seccionDeLink(Uri? u) => u?.scheme == 'seriejb'
     // el QR ÚNICO de la sincronización de Serie JB (lib/serie/sincro_serie.dart) va a la general
     ? Seccion.inicio
     : switch (u?.scheme) {

@@ -28,6 +28,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../gastos/datos/red.dart' as rg;
@@ -41,8 +42,11 @@ import 'inicio_serie.dart' show PalSerie;
 /// Estado de las tres juntas (el «peor» de los tres manda).
 enum EstadoSerie { apagada, sinConectar, esperando, alDia }
 
-/// El link del QR único (host «serie» del esquema de Trabajo, que ya abre la app en Android).
-bool esLinkSerie(Uri? u) => u != null && u.scheme == rt.esquemaLink && u.host == 'serie';
+/// Esquema del QR único («seriejb://conectar?…»; AndroidManifest abre la app con él).
+const esquemaSerie = 'seriejb';
+
+/// ¿Es el link del QR único de Serie JB?
+bool esLinkSerie(Uri? u) => u != null && u.scheme == esquemaSerie && u.host == 'conectar';
 
 class SincroSerie extends ChangeNotifier {
   SincroSerie({this.trabajo, this.gastos, this.presupuestos}) {
@@ -59,6 +63,8 @@ class SincroSerie extends ChangeNotifier {
   List<ChangeNotifier> get _todos => [?trabajo, ?gastos, ?presupuestos];
 
   bool get esServidor => trabajo?.esServidor ?? true;
+  /// PC: las tres atienden (sus servidores están abiertos).
+  bool get serviciosListos => (trabajo?.servidorAndando ?? false) && (gastos?.servidorAndando ?? false) && (presupuestos?.servidorAndando ?? false);
   bool get activa => trabajo?.activa == true && gastos?.activa == true && presupuestos?.activa == true;
   bool get ocupado => trabajo?.ocupado == true || gastos?.ocupado == true || presupuestos?.ocupado == true;
   bool get conectada => (trabajo?.pares.isNotEmpty ?? false) && (gastos?.pares.isNotEmpty ?? false) && (presupuestos?.pares.isNotEmpty ?? false);
@@ -66,7 +72,14 @@ class SincroSerie extends ChangeNotifier {
   int get ultimoContacto => [trabajo?.ultimoContacto ?? 0, gastos?.ultimoContacto ?? 0, presupuestos?.ultimoContacto ?? 0].reduce(min);
   String? get problema => trabajo?.problema ?? gastos?.problema ?? presupuestos?.problema ?? trabajo?.errorServidor ?? gastos?.errorServidor ?? presupuestos?.errorServidor;
 
-  /// Una línea por sección, para «Más opciones»: (nombre, estado).
+  /// Para «Más opciones»: (nombre, estado, qué pasa si algo anda mal).
+  List<(String, EstadoSerie, String?)> get detallePorSeccion => [
+        ('Registro de Trabajo', _de(trabajo?.estado.name), trabajo?.errorServidor ?? trabajo?.problema),
+        ('Registro de Gastos', _de(gastos?.estado.name), gastos?.errorServidor ?? gastos?.problema),
+        ('Presupuestos', _de(presupuestos?.estado.name), presupuestos?.errorServidor ?? presupuestos?.problema),
+      ];
+
+  /// Una línea por sección: (nombre, estado).
   List<(String, EstadoSerie)> get porSeccion => [
         ('Registro de Trabajo', _de(trabajo?.estado.name)),
         ('Registro de Gastos', _de(gastos?.estado.name)),
@@ -98,26 +111,42 @@ class SincroSerie extends ChangeNotifier {
 
   // ── PC ──
 
-  /// Un código para las tres (dura 10 minutos y sirve una vez en cada sección).
-  String codigoComun() {
-    final t = trabajo, v = t?.codigoVence;
-    if (t?.codigo != null && v != null && DateTime.now().isBefore(v.subtract(const Duration(seconds: 30))) && gastos?.codigo == t!.codigo && presupuestos?.codigo == t.codigo) return t.codigo!;
-    final c = (Random.secure().nextInt(900000) + 100000).toString();
-    final vence = DateTime.now().add(const Duration(minutes: 10));
-    trabajo
-      ?..codigo = c
-      ..codigoVence = vence;
-    gastos
-      ?..codigo = c
-      ..codigoVence = vence;
-    presupuestos
-      ?..codigo = c
-      ..codigoVence = vence;
+  // EL CÓDIGO ÚNICO (PC). Cada sección, al emparejarse, «gasta» su código (sirve una vez) y avisa
+  // a la pantalla; antes eso hacía que la ventana armara un código NUEVO para las tres mientras el
+  // celular todavía estaba emparejando las otras dos → se conectaba una sola sección. Ahora el
+  // código lo guarda esto: dura 10 minutos y se le vuelve a poner a la sección que lo gastó, para
+  // que las tres se conecten con el mismo. (Tope de [_maxReposiciones] por código: así nadie de la
+  // red puede probar códigos sin fin; después sale uno nuevo.)
+  String? _codigo;
+  DateTime? _vence;
+  int _reposiciones = 0;
+  static const _maxReposiciones = 9;
+
+  /// Un código para las tres (dura 10 minutos).
+  String codigoComun({bool nuevo = false}) {
+    final ahora = DateTime.now();
+    final v = _vence;
+    if (nuevo || _codigo == null || v == null || ahora.isAfter(v.subtract(const Duration(seconds: 30))) || _reposiciones > _maxReposiciones) {
+      _codigo = (Random.secure().nextInt(900000) + 100000).toString();
+      _vence = ahora.add(const Duration(minutes: 10));
+      _reposiciones = 0;
+    }
+    final c = _codigo!, vence = _vence!;
+    void poner(String? actual, void Function() f) {
+      if (actual == c) return;
+      if (actual == null) _reposiciones++;
+      f();
+    }
+
+    final t = trabajo, g = gastos, p = presupuestos;
+    if (t != null) poner(t.codigo, () => t..codigo = c..codigoVence = vence);
+    if (g != null) poner(g.codigo, () => g..codigo = c..codigoVence = vence);
+    if (p != null) poner(p.codigo, () => p..codigo = c..codigoVence = vence);
     return c;
   }
 
   /// El link del QR único.
-  String linkComun(List<String> ips) => Uri(scheme: rt.esquemaLink, host: 'serie', queryParameters: {
+  String linkComun(List<String> ips) => Uri(scheme: esquemaSerie, host: 'conectar', queryParameters: {
         'c': codigoComun(),
         'n': trabajo?.miNombre ?? 'PC',
         'ip': ips.join(','),
@@ -137,17 +166,24 @@ class SincroSerie extends ChangeNotifier {
     final t = trabajo, g = gastos, p = presupuestos;
     if (t == null || g == null || p == null) return 'La sincronización no está disponible.';
     final pt = await t.saludar(ip), pg = await g.saludar(ip), pp = await p.saludar(ip);
-    if (pt == null || pg == null || pp == null) return 'No encuentro Serie JB en esa PC. Tiene que estar abierta (aunque sea junto al reloj) y en el mismo Wi-Fi.';
-    if (pt.protocolo != rt.protocoloSincro || pg.protocolo != rg.protocoloSincro || pp.protocolo != rp.protocoloSincro) {
+    if (pt == null && pg == null && pp == null) return 'No encuentro Serie JB en esa PC. Tiene que estar abierta (aunque sea junto al reloj), con la sincronización activada, y en el mismo Wi-Fi.';
+    final faltan = [if (pt == null) 'Trabajo', if (pg == null) 'Gastos', if (pp == null) 'Presupuestos'];
+    if (faltan.isNotEmpty) return 'La PC no contesta en: ${faltan.join(', ')}. En la PC abrí Sincronización (pantalla general) y fijate que diga «Activada»; después probá de nuevo con el mismo código.';
+    if (pt!.protocolo != rt.protocoloSincro || pg!.protocolo != rg.protocoloSincro || pp!.protocolo != rp.protocoloSincro) {
       return 'La PC y el celular tienen versiones distintas de Serie JB. Actualizá las dos.';
     }
+    // las tres, aunque falle alguna (el mismo código sirve para las tres durante 10 minutos)
+    final errores = <String>[];
     final e1 = await t.emparejar(pt, codigo);
-    if (e1 != null) return e1;
+    if (e1 != null) errores.add('Trabajo: $e1');
     final e2 = await g.emparejar(pg, codigo);
-    if (e2 != null) return 'Registro de Gastos: $e2';
+    if (e2 != null) errores.add('Gastos: $e2');
     final e3 = await p.emparejar(pp, codigo);
-    if (e3 != null) return 'Presupuestos: $e3';
-    return null;
+    if (e3 != null) errores.add('Presupuestos: $e3');
+    if (errores.isEmpty) return null;
+    // si fallaron las tres con lo mismo, un solo mensaje
+    final unico = {e1, e2, e3}.whereType<String>().toSet();
+    return unico.length == 1 && errores.length == 3 ? unico.single : errores.join('\n');
   }
 
   /// Conecta con la PC del QR único. null si salió bien; si no, el mensaje.
@@ -167,6 +203,15 @@ class SincroSerie extends ChangeNotifier {
       }
     }
     ip ??= (await buscar()).where((x) => x.id == idT).firstOrNull?.ip;
+    if (ip == null) {
+      for (final x in await _conSerieAbierta()) {
+        final h = await trabajo?.saludar(x);
+        if (h != null && h.id == idT) {
+          ip = x;
+          break;
+        }
+      }
+    }
     if (ip == null) return 'No encuentro la PC «${q['n'] ?? 'PC'}». ¿El celular está en el mismo Wi-Fi que la PC?';
     return emparejar(ip, c);
   }
@@ -199,6 +244,47 @@ class SincroSerie extends ChangeNotifier {
   bool _rescatando = false;
   DateTime? _ultimoRescate;
 
+  /// Las direcciones de la red de la casa (las 254 de cada red del celular) que tienen abierto el
+  /// puerto de Serie JB (el de la sección Trabajo).
+  static Future<List<String>> _conSerieAbierta() async {
+    final mias = await rt.Sincronizador.misDirecciones();
+    final candidatos = <String>[];
+    for (final ip in mias.take(2)) {
+      final p = ip.split('.');
+      if (p.length != 4) continue;
+      for (var i = 1; i < 255; i++) {
+        final x = '${p[0]}.${p[1]}.${p[2]}.$i';
+        if (x != ip && !candidatos.contains(x)) candidatos.add(x);
+      }
+    }
+    final abiertos = <String>[];
+    for (var k = 0; k < candidatos.length; k += 64) {
+      await Future.wait(candidatos.skip(k).take(64).map((ip) async {
+        try {
+          final s = await Socket.connect(ip, rt.puertoSincro, timeout: const Duration(milliseconds: 450));
+          s.destroy();
+          abiertos.add(ip);
+        } catch (_) {}
+      }));
+    }
+    return abiertos;
+  }
+
+  /// Busca PCs con Serie JB: primero «gritando» en la red; si nadie contesta (hay routers que no
+  /// lo dejan pasar), recorriendo la red. (ip, nombre).
+  Future<List<(String, String)>> buscarPcs() async {
+    final t = trabajo;
+    if (t == null) return const [];
+    final porGrito = await t.buscar();
+    if (porGrito.isNotEmpty) return [for (final x in porGrito) (x.ip, x.nombre)];
+    final out = <(String, String)>[];
+    for (final ip in await _conSerieAbierta()) {
+      final h = await t.saludar(ip);
+      if (h != null) out.add((h.ip, h.nombre));
+    }
+    return out;
+  }
+
   /// Busca la PC recorriendo la red. true si la encontró (y quedó anotada en las tres).
   Future<bool> rescatar({bool forzar = false}) async {
     final t = trabajo;
@@ -209,26 +295,7 @@ class SincroSerie extends ChangeNotifier {
     _ultimoRescate = DateTime.now();
     try {
       final id = t.pares.first.id;
-      final mias = await rt.Sincronizador.misDirecciones();
-      final candidatos = <String>[];
-      for (final ip in mias.take(2)) {
-        final p = ip.split('.');
-        if (p.length != 4) continue;
-        for (var i = 1; i < 255; i++) {
-          final x = '${p[0]}.${p[1]}.${p[2]}.$i';
-          if (x != ip && !candidatos.contains(x)) candidatos.add(x);
-        }
-      }
-      final abiertos = <String>[];
-      for (var k = 0; k < candidatos.length; k += 64) {
-        await Future.wait(candidatos.skip(k).take(64).map((ip) async {
-          try {
-            final s = await Socket.connect(ip, rt.puertoSincro, timeout: const Duration(milliseconds: 450));
-            s.destroy();
-            abiertos.add(ip);
-          } catch (_) {}
-        }));
-      }
+      final abiertos = await _conSerieAbierta();
       for (final ip in abiertos) {
         final h = await t.saludar(ip);
         if (h != null && h.id == id) {
@@ -410,7 +477,19 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
       ]);
 
   Widget _qr(PalSerie p) {
-    if (_ips.isEmpty) return Padding(padding: const EdgeInsets.all(28), child: Center(child: Text('Preparando…', style: _ts(14, c: p.suave))));
+    final errores = [
+      if (s.trabajo?.errorServidor != null) 'Trabajo: ${s.trabajo!.errorServidor}',
+      if (s.gastos?.errorServidor != null) 'Gastos: ${s.gastos!.errorServidor}',
+      if (s.presupuestos?.errorServidor != null) 'Presupuestos: ${s.presupuestos!.errorServidor}',
+    ];
+    if (errores.isNotEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: p.ambarFondo, borderRadius: BorderRadius.circular(16)),
+        child: Text('No se pudo activar en esta PC:\n${errores.join('\n')}\n\nCerrá Serie JB del todo (clic derecho en el ícono junto al reloj → Salir), abrila de nuevo y volvé a tocar Sincronización.', style: _ts(13.5, c: p.fuerte, h: 1.4)),
+      );
+    }
+    if (_ips.isEmpty || !s.serviciosListos) return Padding(padding: const EdgeInsets.all(28), child: Center(child: Text('Preparando…', style: _ts(14, c: p.suave))));
     final link = s.linkComun(_ips);
     final cod = s.codigoComun();
     return Column(children: [
@@ -445,7 +524,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
       ]);
 
   Future<void> _conQR() async {
-    final u = await ut.escanearQR(context);
+    final u = await Navigator.of(context).push<Uri>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const _EscanerSerie()));
     if (u == null || !mounted) return;
     setState(() => _conectando = true);
     final error = await s.conectarConLink(u);
@@ -465,12 +544,12 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
       final h = await s.trabajo?.saludar(ipManual);
       if (h != null) ips = [(h.ip, h.nombre)];
     } else {
-      ips = [for (final x in await s.buscar()) (x.ip, x.nombre)];
+      ips = await s.buscarPcs();
     }
     if (!mounted) return;
     setState(() => _buscando = false);
     if (ips.isEmpty) {
-      await _dialogo('No encuentro la PC', 'Fijate que Serie JB esté abierta en la PC (aunque sea junto al reloj) y que el celular esté en el mismo Wi-Fi. También podés escribir la dirección de la PC en «Más opciones».');
+      await _dialogo('No encuentro la PC', 'Fijate que:\n· Serie JB esté abierta en la PC (aunque sea junto al reloj), con Sincronización activada;\n· el celular esté en el mismo Wi-Fi que la PC;\n· el Firewall de Windows deje entrar a Serie JB (en la PC: Sincronización → Más opciones → Firewall de Windows).\n\nTambién podés escribir la dirección de la PC en «Más opciones».');
       return;
     }
     var pc = ips.first;
@@ -581,21 +660,18 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
         ),
       ),
       if (_mas) ...[
-        for (final (n, e) in s.porSeccion)
+        // estado de cada parte (para entender si alguna no está conectada); la conexión es una sola
+        for (final (n, e, detalle) in s.detallePorSeccion)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Container(width: 9, height: 9, decoration: BoxDecoration(color: colorEstadoSerie(e), shape: BoxShape.circle)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 5), child: Container(width: 9, height: 9, decoration: BoxDecoration(color: colorEstadoSerie(e), shape: BoxShape.circle))),
               const SizedBox(width: 10),
-              Expanded(child: Text(n, style: _ts(13.5, c: p.suave))),
-              TextButton(
-                onPressed: () {
-                  final c = context;
-                  if (n.contains('Trabajo') && s.trabajo != null) ut.abrirSincronizacion(c, s.trabajo!);
-                  if (n.contains('Gastos') && s.gastos != null) ug.abrirSincronizacion(c, s.gastos!);
-                  if (n.contains('Presupuestos') && s.presupuestos != null) up.abrirSincronizacion(c, s.presupuestos!);
-                },
-                child: const Text('Detalle'),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(n, style: _ts(13.5, w: FontWeight.w600, c: p.suave)),
+                  if (detalle != null) Text(detalle, style: _ts(12, c: p.tenue, h: 1.35)),
+                ]),
               ),
             ]),
           ),
@@ -623,12 +699,91 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
             if (si == true) s.desconectar();
           }),
         fila('Apagar la sincronización', 'No borra nada. Al volver a activarla no hace falta conectarlos de nuevo.', 'Apagar', () => s.activar(false)),
-        if (s.esServidor)
+        if (s.esServidor) ...[
+          // (si el celular no encuentra la PC, casi siempre es el Firewall de Windows: la red de la
+          // casa figura como «Pública» y Windows no deja entrar. Solo se abre la pantalla de
+          // Windows para tildarlo; Serie JB no cambia nada del Firewall por su cuenta.)
+          fila('Firewall de Windows', 'Si el celular no encuentra la PC: en la lista, tildá «Serie JB» en Privada y Pública.', 'Abrir', () {
+            if (Platform.isWindows) Process.run('control.exe', ['/name', 'Microsoft.WindowsFirewall', '/page', 'pageConfigureApps']);
+          }),
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text('Si Windows pregunta si Serie JB puede usar la red, elegí «Permitir» (redes privadas).', style: _ts(12, c: p.tenue, h: 1.4)),
+            child: Text('Si Windows pregunta si Serie JB puede usar la red, elegí «Permitir» (también en redes públicas).', style: _ts(12, c: p.tenue, h: 1.4)),
           ),
+        ],
       ],
     ]);
+  }
+}
+
+/// El lector de QR de la sincronización única (con la cámara, adentro de la app). Acepta SOLO el
+/// QR de Serie JB («seriejb://conectar?…»); antes se usaba el lector de la sección Trabajo, que
+/// rechazaba este QR y por eso «no lo detectaba».
+class _EscanerSerie extends StatefulWidget {
+  const _EscanerSerie();
+  @override
+  State<_EscanerSerie> createState() => _EscanerSerieState();
+}
+
+class _EscanerSerieState extends State<_EscanerSerie> {
+  final _camara = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  bool _listo = false;
+  String? _aviso;
+
+  void _leer(BarcodeCapture cap) {
+    if (_listo) return;
+    for (final b in cap.barcodes) {
+      final u = Uri.tryParse((b.rawValue ?? '').trim());
+      if (esLinkSerie(u)) {
+        _listo = true;
+        HapticFeedback.mediumImpact();
+        Navigator.of(context).pop(u);
+        return;
+      }
+      if (_aviso == null && (b.rawValue ?? '').isNotEmpty) setState(() => _aviso = 'Ese QR no es el de Serie JB. Apuntá al que muestra la PC en Sincronización (pantalla general).');
+    }
+  }
+
+  @override
+  void dispose() {
+    _camara.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lado = (MediaQuery.sizeOf(context).width * 0.7).clamp(200.0, 320.0);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(children: [
+        Positioned.fill(child: MobileScanner(controller: _camara, onDetect: _leer)),
+        Center(
+          child: Container(
+            width: lado,
+            height: lado,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white, width: 4)),
+          ),
+        ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28)),
+          ),
+        ),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _aviso ?? 'Apuntá al QR que muestra la PC (pantalla general → Sincronización). Si la cámara no se abre, cerrá esto y usá «Ingresar código».',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 15, color: Colors.white, height: 1.4),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
   }
 }

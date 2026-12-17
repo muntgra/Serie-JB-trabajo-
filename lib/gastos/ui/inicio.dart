@@ -41,7 +41,7 @@ import 'movimiento.dart';
 import 'ia.dart';
 import 'panel.dart';
 import 'sincro_ui.dart';
-import '../../serie/secciones.dart' show tomarLinkPendiente;
+import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
 
 /// Nombre de la app (serie «JB», como el Registro de Trabajo JB y Música JB).
 const nombreApp = 'Registro de Gastos JB';
@@ -121,7 +121,8 @@ class InicioState extends State<Inicio> {
   void _escucharLinks() {
     final al = AppLinks();
     void abrir(Uri? u) {
-      if (u == null || Sincronizador.leerLink(u) == null) return;
+      // (Serie JB: la conexión es UNA, desde la pantalla general: lib/serie/sincro_serie.dart)
+      if (u == null || serie != null || Sincronizador.leerLink(u) == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) conectarDesdeLink(context, widget.sincro!, u);
       });

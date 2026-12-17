@@ -51,7 +51,7 @@ import 'lista.dart';
 import 'navegacion.dart';
 import 'panel.dart';
 import 'sincro_ui.dart';
-import '../../serie/secciones.dart' show tomarLinkPendiente;
+import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
 
 /// Desde este ancho, formulario y vista previa van lado a lado.
 const anchoDosColumnas = 1100.0;
@@ -102,7 +102,8 @@ class InicioState extends State<Inicio> {
   void _escucharLinks() {
     final al = AppLinks();
     void abrirLink(Uri? u) {
-      if (u == null || Sincronizador.leerLink(u) == null) return;
+      // (Serie JB: la conexión es UNA, desde la pantalla general: lib/serie/sincro_serie.dart)
+      if (u == null || serie != null || Sincronizador.leerLink(u) == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) conectarDesdeLink(context, widget.sincro!, u);
       });
