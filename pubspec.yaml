@@ -7,7 +7,7 @@ environment:
   sdk: ^3.8.0
 
 # Lo que usan las tres secciones (las mismas versiones que en sus apps sueltas). Sin tray_manager,
-# launch_at_startup ni workmanager: el segundo plano de la PC (ícono junto al reloj y arranque
+# launch_at_startup: el segundo plano de la PC (ícono junto al reloj y arranque
 # con Windows) lo hacen el runner nativo y el instalador (ver windows/runner/flutter_window.cpp).
 dependencies:
   flutter:
@@ -27,6 +27,8 @@ dependencies:
   app_links: ^6.4.0
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.0.0
+  # celular: sincronizar con la app cerrada (lib/serie/segundo_plano.dart)
+  workmanager: ^0.10.6
 
 dev_dependencies:
   flutter_lints: any

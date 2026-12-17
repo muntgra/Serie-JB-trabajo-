@@ -1,4 +1,4 @@
-; ═══════════════════════════════════════════════════════════════════════════
+﻿; ═══════════════════════════════════════════════════════════════════════════
 ;  INSTALADOR DE «SERIE JB (TRABAJO)» (Inno Setup) — igual de simple que el de las apps JB
 ; ═══════════════════════════════════════════════════════════════════════════
 ;  · No pregunta nada: ni carpeta, ni para quién, ni permisos de administrador.
@@ -65,8 +65,14 @@ Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ign
 ; íconos de los accesos directos de cada sección
 Source: "iconos\*.ico"; DestDir: "{app}\iconos"; Flags: ignoreversion
 
+[Dirs]
+; la carpeta del respaldo automático de todo (la llena la app sola: lib/serie/respaldo_auto.dart);
+; se crea al instalar para que esté a la vista desde el primer día. Al desinstalar NO se borra.
+Name: "{userappdata}\{#Nombre}\Respaldo automático"; Flags: uninsneveruninstall
+
 [Icons]
 ; menú Inicio (carpeta «Serie JB»)
+Name: "{autoprograms}\Serie JB\Respaldo automático (Serie JB)"; Filename: "{userappdata}\{#Nombre}\Respaldo automático"; IconFilename: "{sys}\shell32.dll"; IconIndex: 3
 Name: "{autoprograms}\Serie JB\{#Nombre}"; Filename: "{app}\{#Exe}"; IconFilename: "{app}\iconos\serie.ico"; AppUserModelID: "Boccanera.SerieJB"
 Name: "{autoprograms}\Serie JB\Registro de Trabajo (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=trabajo"; IconFilename: "{app}\iconos\trabajo.ico"; AppUserModelID: "Boccanera.SerieJB.Trabajo"
 Name: "{autoprograms}\Serie JB\Registro de Gastos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=gastos"; IconFilename: "{app}\iconos\gastos.ico"; AppUserModelID: "Boccanera.SerieJB.Gastos"

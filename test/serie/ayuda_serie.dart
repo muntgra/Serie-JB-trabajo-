@@ -96,5 +96,6 @@ Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro?
     sincroTrabajo: rt.Sincronizador(r, esServidor: pc),
     sincroGastos: rg.Sincronizador(g, esServidor: pc),
     sincroPresupuestos: rp.Sincronizador(e, esServidor: pc),
+    carpetaRespaldoAuto: Directory.systemTemp.createTempSync('serie_auto_').path,
   );
 }

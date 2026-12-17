@@ -1,4 +1,4 @@
-# ═══════════════════════════════════════════════════════════════════════════
+﻿# ═══════════════════════════════════════════════════════════════════════════
 #  PRUEBA AUTOMÁTICA EN WINDOWS DE SERIE JB (la ejecuta compilar.yml)
 # ═══════════════════════════════════════════════════════════════════════════
 #  1. Instala la app con el instalador, como cualquier usuario (sin preguntas): UNA sola entrada
@@ -160,6 +160,12 @@ if ([W]::IsWindowVisible($h)) { throw "La X no escondió la ventana" }
 "La X la escondió (sigue abierta junto al reloj)"
 Shot "05-escondida-bandeja"
 if (!(Test-Path "$datos\Serie JB\ventana.json")) { throw "No quedó guardado el tamaño de la ventana" }
+$auto = Join-Path $datos 'Respaldo automático'
+if (!(Test-Path (Join-Path $auto 'Serie JB - Respaldo automático.json'))) { throw "No está el respaldo automático en $auto" }
+if (!(Test-Path (Join-Path $auto 'LEEME.txt'))) { throw "Falta el LEEME del respaldo automático" }
+$lnkAuto = Join-Path ([Environment]::GetFolderPath('Programs')) 'Serie JB\Respaldo automático (Serie JB).lnk'
+if (!(Test-Path $lnkAuto)) { throw "Falta el acceso «Respaldo automático (Serie JB)» en el menú Inicio" }
+"Respaldo automático: $auto (con acceso en el menú Inicio)"
 foreach ($v in $viejasAntes.Keys) { if (!$viejasAntes[$v] -and (Test-Path $v)) { throw "Serie JB creó la carpeta de una app suelta: $v (no la tiene que tocar nunca)" } }
 "Datos de Serie JB en $datos (no tocó las carpetas de las apps sueltas):"
 Get-ChildItem $datos -Recurse | ForEach-Object { "  · $($_.FullName.Substring($datos.Length))" }

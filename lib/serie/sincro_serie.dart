@@ -23,6 +23,7 @@
 // =====================================================================================
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -183,6 +184,72 @@ class SincroSerie extends ChangeNotifier {
     if (g != null && context.mounted) await una('Gastos', g.sincronizar(confirmar: (r) => ug.confirmarBorradosGrandes(context, r)));
     if (p != null && context.mounted) await una('Presupuestos', p.sincronizar(confirmar: (r) => up.confirmarBorradosGrandes(context, r)));
     return partes.isEmpty ? 'Todo al día.' : partes.join('\n');
+  }
+
+  // ── Buscar la PC recorriendo la red (celular) ──
+  //  Cada sección encuentra la PC por la dirección que ya conocía o «gritando» en la red (UDP).
+  //  Si el router le dio otra dirección a la PC y además no deja pasar el grito, no la encontraría
+  //  nunca. Acá se recorre la red de la casa (las 254 direcciones de cada red del celular, de a 64,
+  //  probando si el puerto de Serie JB está abierto) y se confirma con «hola» que sea LA PC
+  //  emparejada (por su id). Al encontrarla, se anota la dirección en las tres secciones.
+
+  /// Alguna sección no encuentra la PC (celular conectado).
+  bool get noEncuentraLaPc => !esServidor && activa && conectada && [trabajo?.problema, gastos?.problema, presupuestos?.problema].any((p) => p != null);
+
+  bool _rescatando = false;
+  DateTime? _ultimoRescate;
+
+  /// Busca la PC recorriendo la red. true si la encontró (y quedó anotada en las tres).
+  Future<bool> rescatar({bool forzar = false}) async {
+    final t = trabajo;
+    if (t == null || esServidor || !conectada || _rescatando) return false;
+    final u = _ultimoRescate;
+    if (!forzar && u != null && DateTime.now().difference(u) < const Duration(minutes: 2)) return false;
+    _rescatando = true;
+    _ultimoRescate = DateTime.now();
+    try {
+      final id = t.pares.first.id;
+      final mias = await rt.Sincronizador.misDirecciones();
+      final candidatos = <String>[];
+      for (final ip in mias.take(2)) {
+        final p = ip.split('.');
+        if (p.length != 4) continue;
+        for (var i = 1; i < 255; i++) {
+          final x = '${p[0]}.${p[1]}.${p[2]}.$i';
+          if (x != ip && !candidatos.contains(x)) candidatos.add(x);
+        }
+      }
+      final abiertos = <String>[];
+      for (var k = 0; k < candidatos.length; k += 64) {
+        await Future.wait(candidatos.skip(k).take(64).map((ip) async {
+          try {
+            final s = await Socket.connect(ip, rt.puertoSincro, timeout: const Duration(milliseconds: 450));
+            s.destroy();
+            abiertos.add(ip);
+          } catch (_) {}
+        }));
+      }
+      for (final ip in abiertos) {
+        final h = await t.saludar(ip);
+        if (h != null && h.id == id) {
+          for (final par in t.pares) {
+            par.ip = ip;
+          }
+          for (final par in [...?gastos?.pares]) {
+            par.ip = ip;
+          }
+          for (final par in [...?presupuestos?.pares]) {
+            par.ip = ip;
+          }
+          return true;
+        }
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      _rescatando = false;
+    }
   }
 
   /// Desconecta las tres (no borra ningún dato).

@@ -56,13 +56,15 @@ import '../trabajo/ui/estilo.dart' as et show elegir;
 import '../trabajo/ui/inicio.dart' as it;
 import 'avisos_serie.dart';
 import 'cambiar.dart';
+import 'frecuentes_serie.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
-import 'frecuentes_serie.dart';
+import 'respaldo_auto.dart';
 import 'respaldo_serie.dart';
 import 'rutas.dart';
-import 'sincro_serie.dart';
 import 'secciones.dart';
+import 'segundo_plano.dart';
+import 'sincro_serie.dart';
 import 'timbre.dart';
 
 /// Canal con la parte nativa: «abrir» (una sección pedida desde afuera con la app abierta) e
@@ -156,6 +158,7 @@ class SerieApp extends StatefulWidget {
     this.sincroPresupuestos,
     this.introGeneral = true,
     this.escondida = false,
+    this.carpetaRespaldoAuto,
   });
   final Registro registro;
   final Gastos gastos;
@@ -170,6 +173,8 @@ class SerieApp extends StatefulWidget {
   final bool introGeneral;
   /// Arrancó con Windows, sin ventana («--escondida»): sin intro; la ventana se arma al mostrarla.
   final bool escondida;
+  /// Dónde va el respaldo automático (null: la carpeta de siempre; las pruebas usan una temporal).
+  final String? carpetaRespaldoAuto;
 
   @override
   State<SerieApp> createState() => SerieAppState();
@@ -232,6 +237,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       WidgetsBinding.instance.addPostFrameCallback((_) => _conectarConLink(pendiente!));
     }
     _frecuentes.iniciar();
+    // el respaldo automático de todo, en la carpeta «Respaldo automático» (lib/serie/respaldo_auto.dart)
+    respaldoAutoSerie = _respaldoAuto..iniciar();
+    if (Platform.isAndroid) {
+      _marcarEnUso(true);
+      _sincro.addListener(_revisarSegundoPlano);
+      _revisarSegundoPlano();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _bordesDelSistema());
   }
 
@@ -249,8 +261,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     widget.registro.removeListener(_cambioJornadas);
     _tToast?.cancel();
     _avisos.dispose();
+    _enUso?.cancel();
+    _tRescate?.cancel();
+    _sincro.removeListener(_revisarSegundoPlano);
     _sincro.dispose();
     _frecuentes.dispose();
+    _respaldoAuto.dispose();
+    if (identical(respaldoAutoSerie, _respaldoAuto)) respaldoAutoSerie = null;
     if (Platform.isWindows) _canalBandeja.setMethodCallHandler(null);
     HardwareKeyboard.instance.removeHandler(_teclasNav);
     for (final f in _scopes.values) {
@@ -390,6 +407,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   // ── Sincronización única y contactos / lugares compartidos ─────────────────────
   late final SincroSerie _sincro = SincroSerie(trabajo: widget.sincroTrabajo, gastos: widget.sincroGastos, presupuestos: widget.sincroPresupuestos);
   late final FrecuentesSerie _frecuentes = FrecuentesSerie(registro: widget.registro, editor: widget.editor);
+  late final RespaldoAuto _respaldoAuto = RespaldoAuto(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, carpeta: widget.carpetaRespaldoAuto);
 
   /// El QR único de la PC abrió la app (o llegó con la app abierta): conecta las tres.
   Future<void> _conectarConLink(Uri u) async {
@@ -593,6 +611,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   // ── Guardar y cerrar ──────────────────────────────────────────────────────────
 
   Future<void> _guardarTodo() async {
+    _respaldoAuto.guardarYa();
     await Future.wait([
       widget.registro.guardarAhora().then((_) {}, onError: (_) {}),
       widget.gastos.guardarAhora().then((_) {}, onError: (_) {}),
@@ -614,13 +633,70 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       for (final f in sincros) {
         f(false);
       }
+      if (Platform.isAndroid) {
+        _marcarEnUso(false);
+        // una vuelta extra en un par de minutos, por si recién no encontraba la PC
+        if (_sincro.activa && _sincro.conectada) pedirVueltaAlIrse();
+      }
     } else if (state == AppLifecycleState.resumed) {
       _cambioHora();
+      if (Platform.isAndroid) {
+        _marcarEnUso(true);
+        // si la sincronización con la app cerrada trajo algo, se vuelven a leer los archivos
+        widget.registro.recargarSiCambioAfuera();
+        widget.gastos.recargarSiCambioAfuera();
+        widget.editor.recargarSiCambioAfuera();
+      }
       // el celular sincroniza al volver a la app (si está activada)
       for (final f in sincros) {
         f(true);
       }
     }
+  }
+
+  // ── Segundo plano (celular): lib/serie/segundo_plano.dart ─────────────────────
+  Timer? _enUso, _tRescate;
+  bool? _segundoPlanoProgramado;
+
+  /// Marca «la app está abierta» (cada 30 s) en las tres secciones: la tarea de segundo plano no
+  /// toca nada mientras tanto (no se pisan).
+  void _marcarEnUso(bool si) {
+    _enUso?.cancel();
+    _tRescate?.cancel();
+    void marcar() {
+      widget.registro.almacen?.marcarEnUso();
+      widget.gastos.almacen?.marcarEnUso();
+      widget.editor.almacen?.marcarEnUso();
+    }
+
+    if (si) {
+      marcar();
+      _enUso = Timer.periodic(const Duration(seconds: 30), (_) => marcar());
+      // con la app abierta: si alguna sección no encuentra la PC, recorrer la red buscándola
+      _tRescate = Timer.periodic(const Duration(seconds: 45), (_) => _rescatarSiHaceFalta());
+    } else {
+      widget.registro.almacen?.soltarEnUso();
+      widget.gastos.almacen?.soltarEnUso();
+      widget.editor.almacen?.soltarEnUso();
+    }
+  }
+
+  Future<void> _rescatarSiHaceFalta() async {
+    if (!_sincro.noEncuentraLaPc) return;
+    if (await _sincro.rescatar()) {
+      widget.sincroTrabajo?.sincronizar(auto: true);
+      widget.sincroGastos?.sincronizar(auto: true);
+      widget.sincroPresupuestos?.sincronizar(auto: true);
+    }
+  }
+
+  /// Con la sincronización activada y conectada, Android la hace también con la app cerrada.
+  void _revisarSegundoPlano() {
+    if (!Platform.isAndroid || !_sincro.disponible) return;
+    final prender = _sincro.activa && _sincro.conectada;
+    if (prender == _segundoPlanoProgramado) return;
+    _segundoPlanoProgramado = prender;
+    programarSegundoPlano(prender);
   }
 
   // ── Segundo plano (PC) ────────────────────────────────────────────────────────

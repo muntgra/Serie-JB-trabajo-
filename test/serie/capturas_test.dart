@@ -1,5 +1,5 @@
 // CAPTURAS DE PANTALLA DE SERIE JB (para revisar a ojo): la pantalla general y las tres secciones
-// adentro del marco, en la PC (con la barra de la izquierda) y en el celular (con la fila «Serie
+// adentro del marco, en la PC (con las pestañas de arriba) y en el celular (con la fila «Serie
 // JB» arriba del menú ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
 // --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
 import 'package:flutter/material.dart';
@@ -89,6 +89,48 @@ void main() {
           await asentar(t);
           if (serie!.actual != Seccion.inicio) errores.add('${s.clave} $modo: la fila del menú no llevó a la pantalla general');
         }
+      }
+    });
+
+    // Presupuestos en el celular, a fondo: el editor de un presupuesto (de arriba abajo), las
+    // ventanas del menú (contactos, lugares, prompt de la IA). Para la auditoría de la interfaz.
+    testWidgets('capturas Presupuestos celular $modo', (t) async {
+      if (!autoUpdateGoldenFiles) return;
+      forzarCelular = true;
+      await tam(t, const Size(412, 915), 2);
+      final ed = presupuestosInventados(modo);
+      await t.pumpWidget(serieInventada(inicial: Seccion.presupuestos, modo: modo, editor: ed));
+      await asentar(t);
+      ed.abrirPresupuesto(ed.lista.first);
+      await asentar(t);
+      await foto(t, 'P01-$m-presupuesto');
+      for (var k = 2; k <= 6; k++) {
+        await t.dragFrom(const Offset(206, 650), const Offset(0, -560));
+        await asentar(t);
+        await foto(t, 'P0$k-$m-presupuesto');
+      }
+      for (final pestana in ['Vista previa', 'Hoja', 'Ver']) {
+        if (find.text(pestana).evaluate().isNotEmpty) {
+          await t.tap(find.text(pestana).first);
+          await asentar(t);
+          await foto(t, 'P07-$m-presupuesto-vista');
+          break;
+        }
+      }
+      ed.cerrar();
+      await asentar(t);
+      for (final (i, item) in ['Contactos frecuentes', 'Lugares frecuentes', 'Prompt para la IA'].indexed) {
+        await t.tapAt(const Offset(26, 28));
+        await asentar(t);
+        if (find.text(item).evaluate().isEmpty) {
+          errores.add('presupuestos $modo: no está «$item» en el menú');
+          continue;
+        }
+        await t.tap(find.text(item).first);
+        await asentar(t);
+        await foto(t, 'P${(8 + i).toString().padLeft(2, '0')}-$m-${['contactos', 'lugares', 'prompt'][i]}');
+        await t.binding.handlePopRoute();
+        await asentar(t);
       }
     });
   }

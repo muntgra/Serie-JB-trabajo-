@@ -31,6 +31,7 @@ import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
 import 'avisos_serie.dart';
 import 'cambiar.dart';
+import 'respaldo_auto.dart';
 import 'respaldo_serie.dart';
 import 'sincro_serie.dart';
 import 'secciones.dart';
@@ -699,10 +700,28 @@ class _BotonRespaldo extends StatelessWidget {
         opciones: [
           _opcion(context, 'exportar', Ic.descargar, 'Exportar todo', nombreRespaldoSerie()),
           _opcion(context, 'importar', Ic.subir, 'Importar respaldo', 'El de Serie JB (o el de una sección)'),
+          const PopupMenuDivider(),
+          _opcion(context, 'carpeta', Ic.reloj, esCelular ? 'Respaldo automático' : 'Abrir la carpeta del respaldo automático', 'Se guarda solo a cada cambio'),
         ],
         alElegir: (v) {
           if (v == 'exportar') respaldoSerie?.exportar(context);
           if (v == 'importar') respaldoSerie?.importar(context);
+          if (v == 'carpeta') {
+            final r = respaldoAutoSerie;
+            if (r == null) return;
+            if (esCelular) {
+              showDialog<void>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Respaldo automático'),
+                  content: Text('Serie JB guarda sola una copia de todo a cada cambio en:\n\nDocumentos › Serie JB › Respaldo automático\n\nAhí está «$nombreArchivoAuto» (lo último) y uno por día. Se ve con la app «Archivos» del celular y queda aunque desinstales la app.${r.error != null ? '\n\nOjo: la última vez no se pudo guardar (${r.error}).' : ''}'),
+                  actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendido'))],
+                ),
+              );
+            } else {
+              r.abrirCarpeta();
+            }
+          }
         },
       );
 }

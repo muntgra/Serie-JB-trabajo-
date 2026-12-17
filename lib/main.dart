@@ -71,6 +71,7 @@ import 'presupuestos/datos/red.dart' as rp;
 import 'serie/marco.dart';
 import 'serie/rutas.dart';
 import 'serie/secciones.dart';
+import 'serie/segundo_plano.dart';
 import 'serie/timbre.dart';
 import 'trabajo/datos/almacen.dart' as at;
 import 'trabajo/datos/red.dart' as rt;
@@ -102,6 +103,9 @@ Future<void> main(List<String> args) async {
       if (l != null && l.host == 'serie') linkPendiente = l;
     } catch (_) {}
   }
+
+  // Celular: sincronizar también con la app cerrada (lib/serie/segundo_plano.dart)
+  await iniciarSegundoPlano();
 
   // Los datos de las tres secciones (cada una en su carpeta, como sus apps sueltas).
   final registro = Registro(almacen: await at.Almacen.delDispositivo())
