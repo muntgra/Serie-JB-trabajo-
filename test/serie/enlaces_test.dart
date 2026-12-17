@@ -119,7 +119,8 @@ void main() {
       await t.tapAt(const Offset(5, 5));
       await asentar(t);
       // dirección → menú con Google Maps
-      await t.tap(find.text('Calle Probada'));
+      // (el 📍 de la dirección: gris porque el lugar no tiene link, y Maps la busca)
+      await t.tap(find.byTooltip('Sin link guardado: buscar en Google Maps').first);
       await asentar(t);
       expect(find.text('Buscar en Google Maps'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));

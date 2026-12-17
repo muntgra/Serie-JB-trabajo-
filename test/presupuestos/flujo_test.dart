@@ -287,14 +287,25 @@ void main() {
     final campos = find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField));
     await t.enterText(campos.at(0), 'Persona Nueva');
     await t.enterText(campos.at(1), '11 5555-0000');
-    await t.enterText(campos.at(5), 'Calle Nueva');
-    await t.enterText(campos.at(6), '50');
-    await t.enterText(campos.at(7), '3C');
+    // (cada dirección es una ficha: detalle, calle, altura, depto y link de Maps)
+    await t.enterText(campos.at(5), 'Oficina');
+    await t.enterText(campos.at(6), 'Calle Nueva');
+    await t.enterText(campos.at(7), '50');
+    await t.enterText(campos.at(8), '3C');
+    await t.enterText(campos.at(9), 'https://maps.app.goo.gl/inventado');
+    await t.pumpAndSettle();
+    expect(find.textContaining('queda también en tus lugares frecuentes, con este link'), findsOneWidget);
+    await t.ensureVisible(find.text('Guardar'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Guardar'));
     await t.pumpAndSettle();
     final nueva = ed.contactos.firstWhere((c) => c.nombre == 'Persona Nueva');
     expect(nueva.direcciones.single.texto, 'Calle Nueva 50 3C');
-    expect(ed.lugarDe('calle nueva', '50'), isNotNull);
+    expect(nueva.direcciones.single.detalle, 'Oficina');
+    expect(ed.lugarDe('calle nueva', '50')?.link, 'https://maps.app.goo.gl/inventado', reason: 'la dirección nueva queda como lugar CON su link');
+    // en la tarjeta: el detalle adelante y sin el texto «Mapa» (solo el ícono)
+    expect(find.text('Oficina:'), findsOneWidget);
+    expect(find.text('Mapa'), findsNothing);
     // buscar
     await t.enterText(find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField)).first, 'mentira');
     await t.pumpAndSettle();
