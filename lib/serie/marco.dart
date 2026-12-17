@@ -4,7 +4,7 @@
 //  CÓMO ESTÁ ARMADO
 //    MaterialApp (tema de la pantalla general)
 //      └ builder → _Marco
-//            ├ barra de la izquierda (SOLO PC): logo (pantalla general) + las tres secciones
+//            ├ pestañas de arriba (SOLO PC): Inicio (pantalla general) + las tres secciones
 //            └ IndexedStack: [pantalla general, Trabajo, Gastos, Presupuestos]
 //    Cada sección tiene SU tema y SU Navigator (lib/<sección>/app.dart), y queda AL LADO del
 //    Navigator de la pantalla general (no adentro). Por eso las ventanitas y diálogos de una
@@ -183,7 +183,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   final _inicioTrabajo = GlobalKey<it.InicioState>();
   /// Secciones ya armadas (se arman la primera vez que se muestran).
   final _armadas = <Seccion>{};
-  /// Si el tema de cada sección quedó oscuro (para la barra de la izquierda y la de Windows).
+  /// Si el tema de cada sección quedó oscuro (para las pestañas de arriba y la de Windows).
   final _oscuro = <Seccion, bool>{};
   late String _modoTema = widget.prefs.tema;
   late bool _oscuroGeneral = temaOscuroSerie(_modoTema);
@@ -781,13 +781,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           Positioned.fill(
             child: Material(
               type: MaterialType.transparency,
-              child: Row(children: [
+              child: Column(children: [
                 if (!esCelular)
                   ListenableBuilder(
                     listenable: Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos]),
                     builder: (_, _) {
                       final l = _avisos.lista();
-                      return _Barra(
+                      return _Pestanas(
                         actual: nav.actual,
                         oscuro: _oscuroAlaVista,
                         alElegir: nav.irA,
@@ -825,7 +825,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
               bottom: 0,
               child: SafeArea(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(esCelular ? 12 : 100, 0, esCelular ? 12 : 24, esCelular ? 12 : 24),
+                  padding: EdgeInsets.fromLTRB(12, 0, esCelular ? 12 : 24, esCelular ? 12 : 24),
                   child: Align(
                     alignment: esCelular ? Alignment.bottomCenter : Alignment.bottomRight,
                     child: _CartelAviso(
@@ -856,14 +856,19 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   }
 }
 
-/// La barra de la izquierda (PC): el logo lleva a la pantalla general; debajo, las tres
-/// secciones con el ícono de su app de siempre. Sigue el tema de lo que está a la vista.
-class _Barra extends StatelessWidget {
-  const _Barra({required this.actual, required this.oscuro, required this.alElegir, this.marcas = const {}});
+/// Las PESTAÑAS de arriba (PC): Inicio, Trabajo, Gastos y Presupuestos, como las del navegador.
+/// (Antes era una barra a la izquierda, pero tapaba el borde desde donde se arrastra para abrir
+/// el panel ☰ de cada sección; arriba queda libre, como en las apps sueltas.) Siguen el tema de lo
+/// que está a la vista; el número ámbar son los avisos pendientes de esa sección.
+/// Medidas fijas (las usa la prueba de Windows, .github/scripts/prueba-pc.ps1, para tocarlas):
+/// alto [altoPestanas]; cada pestaña [anchoPestana] de ancho, separadas 4 px, desde x = 8.
+const altoPestanas = 46.0, anchoPestana = 150.0;
+
+class _Pestanas extends StatelessWidget {
+  const _Pestanas({required this.actual, required this.oscuro, required this.alElegir, this.marcas = const {}});
   final Seccion actual;
   final bool oscuro;
   final ValueChanged<Seccion> alElegir;
-  /// Avisos pendientes de cada sección (un puntito ámbar con el número).
   final Map<Seccion, int> marcas;
 
   @override
@@ -871,83 +876,74 @@ class _Barra extends StatelessWidget {
     final fondo = oscuro ? const Color(0xFF0C0C0E) : const Color(0xFFFFFFFF);
     final borde = oscuro ? const Color(0x14FFFFFF) : const Color(0x14000000);
     return Container(
-      width: 86,
-      decoration: BoxDecoration(color: fondo, border: Border(right: BorderSide(color: borde))),
-      child: Column(children: [
-        const SizedBox(height: 14),
-        _BotonBarra(seccion: Seccion.inicio, on: actual == Seccion.inicio, oscuro: oscuro, alElegir: alElegir),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10), child: Container(height: 1, color: borde)),
-        for (final s in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos]) _BotonBarra(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir, marca: marcas[s] ?? 0),
+      height: altoPestanas,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      decoration: BoxDecoration(color: fondo, border: Border(bottom: BorderSide(color: borde))),
+      child: Row(children: [
+        for (final s in Seccion.values) ...[
+          if (s != Seccion.inicio) const SizedBox(width: 4),
+          _Pestana(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir, marca: marcas[s] ?? 0),
+        ],
+        const Spacer(),
       ]),
     );
   }
 }
 
-class _BotonBarra extends StatefulWidget {
-  const _BotonBarra({required this.seccion, required this.on, required this.oscuro, required this.alElegir, this.marca = 0});
+class _Pestana extends StatefulWidget {
+  const _Pestana({required this.seccion, required this.on, required this.oscuro, required this.alElegir, this.marca = 0});
   final Seccion seccion;
   final bool on, oscuro;
   final ValueChanged<Seccion> alElegir;
   final int marca;
   @override
-  State<_BotonBarra> createState() => _BotonBarraState();
+  State<_Pestana> createState() => _PestanaState();
 }
 
-class _BotonBarraState extends State<_BotonBarra> {
+class _PestanaState extends State<_Pestana> {
   bool _h = false;
   @override
   Widget build(BuildContext context) {
     final s = widget.seccion;
     final on = widget.on;
-    final azul = widget.oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
-    final texto = on ? azul : (widget.oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A));
-    final fondo = on ? (widget.oscuro ? const Color(0x263B82F6) : const Color(0xFFEFF6FF)) : (_h ? (widget.oscuro ? const Color(0x0FFFFFFF) : const Color(0x0A000000)) : Colors.transparent);
-    // (sin cartel al pasar el mouse: el nombre ya está escrito abajo del ícono, y la barra queda
-    // afuera de los Navigator, donde no hay dónde dibujar carteles)
+    final o = widget.oscuro;
+    final azul = o ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    final texto = on ? azul : (_h ? (o ? const Color(0xFFFAFAFA) : const Color(0xFF18181B)) : (o ? const Color(0xFFA1A1AA) : const Color(0xFF52525B)));
+    final fondo = on ? (o ? const Color(0x263B82F6) : const Color(0xFFEFF6FF)) : (_h ? (o ? const Color(0x0FFFFFFF) : const Color(0x0A000000)) : Colors.transparent);
+    // (sin cartel al pasar el mouse: las pestañas quedan afuera de los Navigator, donde no hay
+    // dónde dibujar carteles; el nombre ya está escrito)
     return Semantics(
-        button: true,
-        selected: on,
-        label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _h = true),
-          onExit: (_) => setState(() => _h = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => widget.alElegir(s),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Stack(children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: 70,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(14)),
-                  child: Column(children: [
-                    AnimatedScale(scale: _h && !on ? 1.08 : 1, duration: const Duration(milliseconds: 150), child: IconoSeccion(s, size: s == Seccion.inicio ? 40 : 36)),
-                    const SizedBox(height: 5),
-                    Text(s.corto, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto)),
-                  ]),
+      button: true,
+      selected: on,
+      label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _h = true),
+        onExit: (_) => setState(() => _h = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.alElegir(s),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: anchoPestana,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              IconoSeccion(s, size: 22),
+              const SizedBox(width: 8),
+              Expanded(child: Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto))),
+              if (widget.marca > 0)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9)),
+                  child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
                 ),
-                // avisos pendientes de esta sección (ver lib/serie/avisos_serie.dart)
-                if (widget.marca > 0)
-                  Positioned(
-                    right: 10,
-                    top: 4,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 18),
-                      height: 18,
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9), border: Border.all(color: widget.oscuro ? const Color(0xFF0C0C0E) : Colors.white, width: 2)),
-                      child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
-                    ),
-                  ),
-                // marca de «estás acá»
-                if (on) Positioned(left: 0, top: 14, bottom: 14, child: Container(width: 3, decoration: BoxDecoration(color: azul, borderRadius: BorderRadius.circular(3)))),
-              ]),
-            ),
+            ]),
           ),
         ),
+      ),
     );
   }
 }

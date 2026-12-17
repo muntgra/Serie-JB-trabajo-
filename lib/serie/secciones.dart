@@ -8,7 +8,7 @@
 //    · presupuestos  Presupuestos             (lib/presupuestos/).
 //
 //  Se llega a una sección:
-//    · desde la pantalla general o la barra de la izquierda (PC);
+//    · desde la pantalla general o las pestañas de arriba (PC);
 //    · desde la fila «Serie JB» arriba del menú ☰ de cada sección (celular);
 //    · desde su acceso directo (PC: escritorio / menú Inicio; celular: su ícono). El acceso
 //      directo abre la app con «--seccion=gastos» (PC) o por su alias (Android). Si Serie JB ya
@@ -34,7 +34,7 @@ enum Seccion {
   final String clave;
   /// Nombre completo (tarjetas, avisos).
   final String nombre;
-  /// Nombre corto (barra de la izquierda, fila del menú).
+  /// Nombre corto (pestañas de arriba, fila del menú).
   final String corto;
 
   /// La sección de «gastos», «--seccion=gastos», «seriejb://gastos»... null si no es ninguna.

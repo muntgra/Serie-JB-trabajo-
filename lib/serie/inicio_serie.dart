@@ -254,7 +254,7 @@ class InicioSerie extends StatelessWidget {
                       Text(
                         esCelular
                             ? 'Cada sección tiene además su propio ícono. Para pasar de una a otra: la fila «Serie JB» arriba de todo en el menú de cada sección.'
-                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: la barra de la izquierda, o los botones Atrás / Adelante del mouse.',
+                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: las pestañas de arriba, o los botones Atrás / Adelante del mouse.',
                         textAlign: TextAlign.center,
                         style: _ts(11.5, c: p.tenue, h: 1.5),
                       ),

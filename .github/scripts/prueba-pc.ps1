@@ -106,17 +106,18 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay una ventana «Serie JB (Trabajo)»" }
 [W]::SetForegroundWindow($h) | Out-Null
 $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "Ventana: $($r.Left),$($r.Top) - $($r.Right),$($r.Bottom)"
-# (la barra de la izquierda: 86 px de ancho; logo arriba y después Trabajo, Gastos, Presupuestos)
-$xb = $r.Left + 8 + 43
-$y0 = [Math]::Max($r.Top, 0) + 31
+# (las pestañas de arriba: 46 px de alto, cada una de 150 px de ancho, separadas 4 px, desde x = 8;
+# ver _Pestanas en lib/serie/marco.dart)
+$xb0 = $r.Left + 8 + 8 + 75
+$y0 = [Math]::Max($r.Top, 0) + 31 + 23
 [W]::SetCursorPos(900, 600) | Out-Null
 Shot "01-general"
 foreach ($v in $viejas) { if (Test-Path $v) { "(en esta PC ya había una carpeta de app suelta: $v, que Serie JB no toca)" } }
 
-# 3. Las tres secciones con la barra de la izquierda
-$filas = @{ inicio = 50; trabajo = 152; gastos = 228; presupuestos = 304 }
+# 3. Las tres secciones con las pestañas de arriba
+$cols = @{ inicio = 0; trabajo = 1; gastos = 2; presupuestos = 3 }
 foreach ($s in @('trabajo', 'gastos', 'presupuestos')) {
-  [W]::Click($xb, $y0 + $filas[$s])
+  [W]::Click($xb0 + 154 * $cols[$s], $y0)
   Start-Sleep -Seconds 3
   [W]::SetCursorPos(900, 600) | Out-Null
   Shot "02-$s"

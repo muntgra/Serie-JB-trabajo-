@@ -50,7 +50,7 @@ acceso directo por sección**.
   En el celular aparecen **cuatro íconos** (y, manteniendo apretado el de Serie JB, atajos a cada
   sección). Si la app ya está abierta, tocar otro acceso **no abre otra copia**: la misma ventana
   pasa a esa sección.
-- **Pasar de una sección a otra:** en la PC, con la **barra de la izquierda**; en el celular, con
+- **Pasar de una sección a otra:** en la PC, con las **pestañas de arriba** (Inicio · Trabajo · Gastos · Presupuestos, como las del navegador: el borde izquierdo queda libre para arrastrar y abrir el ☰); en el celular, con
   la fila **«Serie JB»** arriba de todo en el menú de cada sección (y «atrás» vuelve a la pantalla
   general).
 - **Botones Atrás / Adelante del mouse** (los de costado): en la PC funcionan en toda la app.

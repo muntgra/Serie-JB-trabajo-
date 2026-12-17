@@ -3,7 +3,7 @@
 // =====================================================================================
 //  · [IconoSeccion]: el ícono de cada sección (el de su app de siempre) o el logo de Serie JB.
 //  · [CambiarSeccion]: la fila «Serie JB» que va arriba del menú ☰ de cada sección en el
-//    CELULAR (en la PC está la barra de la izquierda). Es lo único que se le agregó a las
+//    CELULAR (en la PC están las pestañas de arriba). Es lo único que se le agregó a las
 //    pantallas de las apps: un renglón para saltar a la pantalla general o a otra sección.
 // =====================================================================================
 

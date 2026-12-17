@@ -24,7 +24,7 @@
 //  MAPA DEL CÓDIGO
 //    lib/main.dart          arranque: una sola copia, datos de las tres secciones, ventana.
 //    lib/serie/             lo de Serie JB:
-//      marco.dart           la ventana con la barra de la izquierda (PC), la pantalla general y las
+//      marco.dart           la ventana con las pestañas de arriba (PC), la pantalla general y las
 //                           tres secciones; guardar/cerrar, «atrás», tema del sistema.
 //      inicio_serie.dart    la pantalla general (resumen del mes de cada sección).
 //      secciones.dart       las secciones, por dónde se llega a cada una, links pendientes.
@@ -115,8 +115,8 @@ Future<void> main(List<String> args) async {
     await windowManager.ensureInitialized();
     await windowManager.setPreventClose(true);
     await windowManager.setTitle(nombreSerie);
-    // (lo mínimo de las tres apps, 900 × 600, más la barra de la izquierda)
-    await windowManager.setMinimumSize(const Size(980, 600));
+    // (lo mínimo de las tres apps, 900 × 600, más las pestañas de arriba)
+    await windowManager.setMinimumSize(const Size(900, 646));
     await _restaurarVentana(prefs);
   }
 
