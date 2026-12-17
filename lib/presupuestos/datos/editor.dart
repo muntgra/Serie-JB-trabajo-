@@ -787,6 +787,11 @@ class Editor extends ChangeNotifier {
         lugares.add(l);
       } else if (lugares[i].id == l.id && l.modificado > lugares[i].modificado) {
         lugares[i] = l;
+      } else if (lugares[i].id != l.id) {
+        // (la misma dirección con otro id: se completa lo que le falte —el link, las notas—)
+        final x = lugares[i];
+        if (x.link.isEmpty && l.link.isNotEmpty) x.link = l.link;
+        x.notas = _juntarTexto(x.notas, l.notas);
       }
     }
     unirRepetidos();
