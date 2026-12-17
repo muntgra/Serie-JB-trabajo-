@@ -1,7 +1,9 @@
 // =====================================================================================
 //  VENTANAS DE LA IA: «Prompt para la IA» y «Pegar de la IA» (como en el Registro de Trabajo JB)
 // =====================================================================================
-//   abrirPromptIA   pasos, vista previa del prompt (con las categorías de hoy) y «Copiar prompt».
+//   abrirPromptIA   pasos, «Qué lleva el prompt» (categorías y fuentes / lo cargado en los últimos
+//                   días, como «Lugares / Contactos» en Registro de Trabajo), vista previa y
+//                   «Copiar prompt» / «Mandar a la IA».
 //   abrirPegarIA    pegar el código que dio la IA: cómo se entendió cada movimiento (tipo,
 //                   fecha, hora, monto, categoría), cuáles ya estaban cargados (no se repiten) y
 //                   «Agregar N». Se agregan en un solo paso, con «Deshacer».
@@ -58,6 +60,35 @@ class _PromptIAState extends State<_PromptIA> {
     final s = widget.s;
     final txt = armarPromptIA(widget.base, s);
     final violetaTxt = p.oscuro ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9);
+    final o = s.iaOpciones;
+    int costo(String k) => caracteres(armarPromptIA(widget.base, s, opciones: {...o, k: true})) - caracteres(armarPromptIA(widget.base, s, opciones: {...o, k: false}));
+    // (igual que «Qué lleva el prompt» de Registro de Trabajo)
+    Widget opcion(String k, String titulo, String desc, String cuantos) {
+      final on = o[k] == true;
+      void cambiar(bool v) => setState(() => s.cambiarOpcionIA(k, v));
+      return Pulsable(
+        onTap: () => cambiar(!on),
+        builder: (c, h) => Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: on ? (p.oscuro ? const Color(0x0D8B5CF6) : const Color(0x80F5F3FF)) : Colors.transparent, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? (p.oscuro ? const Color(0x4D8B5CF6) : const Color(0xFFDDD6FE)) : p.borde)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Casilla(valor: on, onChanged: cambiar, color: const Color(0xFF7C3AED)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titulo, style: ts(14, w: w7, c: p.fuerte)),
+                const SizedBox(height: 2),
+                Text(desc, style: ts(12, c: p.suave, h: 1.35)),
+                const SizedBox(height: 4),
+                Text('$cuantos · ${on ? 'suma' : 'sumaría'} ${numeroAR(costo(k))} caracteres', style: ts(11, w: w7, c: violetaTxt)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+    }
+
+    final nRec = recientesIA(s).length;
     Widget paso(int n, String negrita, String resto) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -77,6 +108,15 @@ class _PromptIAState extends State<_PromptIA> {
         paso(3, 'Con cada mensaje te da la lista y el código.', ' Copiá el código.'),
         paso(4, 'Tocá «Pegar de la IA»', ' (en ☰ o en «Nuevo gasto») y pegalo: revisás y se agregan solos. Lo que ya cargaste no se repite.'),
         Text('Si cambiás o agregás categorías, copiá el prompt otra vez en un chat nuevo: siempre sale con tus categorías y fuentes al día.', style: ts(12, c: p.suave, h: 1.6)),
+        const SizedBox(height: 20),
+        const Etiqueta('Qué lleva el prompt'),
+        Builder(builder: (c) {
+          final a = opcion('listas', 'Categorías y fuentes', 'La IA usa tus nombres exactos. Sin la lista, inventa nombres y al pegar se crean categorías nuevas.', '${s.cats.length} categorías y ${s.srcs.length} fuentes');
+          final b = opcion('recientes', 'Lo cargado en los últimos $diasRecientesIA días', 'Para seguir en un chat NUEVO cuando el anterior se llenó: la IA sabe qué ya está y no lo repite (y podés pedirle corregir algo).', '$nRec ${nRec == 1 ? 'movimiento' : 'movimientos'}');
+          // celular: una debajo de la otra; PC: lado a lado, del mismo alto
+          if (MediaQuery.sizeOf(c).width < 600) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 8), b]);
+          return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: a), const SizedBox(width: 8), Expanded(child: b)]));
+        }),
         const SizedBox(height: 20),
         Row(children: [
           const Etiqueta('Vista previa'),

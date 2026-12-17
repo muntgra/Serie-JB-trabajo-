@@ -71,6 +71,10 @@ class Gastos extends ChangeNotifier {
   List<int> customYears = [];
   String modoTema = 'auto';
   int savedAt = 0;
+  /// Qué lleva el prompt de la IA (como en Registro de Trabajo): 'listas' = categorías y fuentes;
+  /// 'recientes' = lo cargado en los últimos días (para seguir en un chat nuevo sin repetir). Es
+  /// de ESTE aparato (preferencias.json, clave «iaPrompt»), como el tema: no va en los datos.
+  Map<String, bool> iaOpciones = {'listas': true, 'recientes': false};
   /// Movimientos del archivo que no se entienden: no se muestran, pero se vuelven a guardar tal cual.
   List<dynamic> _raros = [];
   /// Aviso al abrir (archivo dañado y se abrió una copia).
@@ -117,6 +121,8 @@ class Gastos extends ChangeNotifier {
     avisoInicio = aviso;
     final tm = a.leerPrefs()['tema'];
     modoTema = (tm == 'light' || tm == 'dark') ? tm as String : 'auto';
+    final ia = a.leerPrefs()['iaPrompt'];
+    iaOpciones = {'listas': !(ia is Map && ia['listas'] == false), 'recientes': ia is Map && ia['recientes'] == true};
     cargar(d);
     // período inicial: si no hay nada del año actual, el último mes con datos
     if (entries.isNotEmpty && !entries.any((e) => (e['d'] as String).startsWith('$year-'))) {
@@ -683,6 +689,15 @@ class Gastos extends ChangeNotifier {
     modoTema = m;
     final a = almacen;
     if (a != null) a.escribirPrefs({...a.leerPrefs(), 'tema': m});
+    notifyListeners();
+  }
+
+  /// Prende / apaga una parte del prompt de la IA (se recuerda en este aparato).
+  void cambiarOpcionIA(String k, bool v) {
+    if (!iaOpciones.containsKey(k) || iaOpciones[k] == v) return;
+    iaOpciones = {...iaOpciones, k: v};
+    final a = almacen;
+    if (a != null) a.escribirPrefs({...a.leerPrefs(), 'iaPrompt': iaOpciones});
     notifyListeners();
   }
 

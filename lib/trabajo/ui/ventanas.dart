@@ -1451,7 +1451,8 @@ class _PegarIAState extends State<_PegarIA> {
           maxLineas: 10,
           monoespaciada: true,
           estilo: TextStyle(fontFamily: 'Consolas', fontFamilyFallback: const ['Courier New', 'monospace'], fontSize: 12, height: 1.6, color: p.fuerte),
-          autofocus: true,
+          // (en el celular NO: si no, se abre el teclado solo y tapa la ventana; se pega con el botón «Pegar» o tocando el cuadro)
+          autofocus: !esCelular,
           onChanged: (_) {
             _t?.cancel();
             _t = Timer(const Duration(milliseconds: 120), _leer);

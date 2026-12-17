@@ -32,6 +32,27 @@ void main() {
     }
   });
 
+  test('«Qué lleva el prompt»: sin las listas, o con lo cargado en los últimos días', () {
+    final s = nuevo();
+    final cat = s.cats.first;
+    s.entries.addAll([
+      {'id': 'r1', 'k': 'g', 'd': '2026-12-04', 'hr': '10:15', 'a': 3500, 't': 'Compra inventada', 'c': cat['id']},
+      {'id': 'r2', 'k': 'g', 'd': '2026-10-01', 'a': 999, 't': 'Muy vieja', 'c': cat['id']},
+    ]);
+    // por defecto: listas sí, recientes no
+    final normal = armarPromptIA(base, s, ahora: hoy);
+    expect(normal, contains('• ${cat['name']}'));
+    expect(normal, isNot(contains('LO QUE YA CARGUÉ')));
+    final sinListas = armarPromptIA(base, s, ahora: hoy, opciones: {'listas': false, 'recientes': false});
+    expect(sinListas, isNot(contains('CATEGORÍAS DE GASTOS (nombre exacto')));
+    expect(sinListas, contains('no te las paso esta vez'));
+    final conRec = armarPromptIA(base, s, ahora: hoy, opciones: {'listas': true, 'recientes': true});
+    expect(conRec, contains('LO QUE YA CARGUÉ'));
+    expect(conRec, contains('2026-12-04 10:15 · gasto · \$3.500 · ${cat['name']} · Compra inventada'));
+    expect(conRec, isNot(contains('Muy vieja')), reason: 'solo los últimos días');
+    expect(recientesIA(s, ahora: hoy).map((e) => e['id']), ['r1']);
+  });
+
   test('lee el código tal como lo da la IA y resuelve tipo, fecha, hora, monto y categoría', () {
     final s = nuevo();
     const codigo = '''Listo. Acá va:

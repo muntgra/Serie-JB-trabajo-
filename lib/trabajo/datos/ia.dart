@@ -178,22 +178,26 @@ Object? iaMonto(Object? v) {
 num? iaLeerPlata(String texto) {
   final t = normalizar(texto);
   final montos = <num>{};
-  for (final m in RegExp(r'(\d[\d.]*(?:,\d{1,2})?)\s*(mil\b|k\b|lucas?\b)?').allMatches(t)) {
-    var cifra = m[1]!;
-    // «1.500» es mil quinientos; «1.5 mil» es mil quinientos también
-    num? n;
-    if (m[2] != null && RegExp(r'^\d+[.,]\d{1,2}$').hasMatch(cifra)) {
-      n = double.tryParse(cifra.replaceAll(',', '.'));
-    } else {
-      if (cifra.endsWith('.')) cifra = cifra.substring(0, cifra.length - 1);
-      final partes = cifra.split(',');
-      n = double.tryParse(partes[0].replaceAll('.', '') + (partes.length > 1 ? '.${partes[1]}' : ''));
-    }
+  for (final m in RegExp(r'(\d[\d.,]*\d|\d)\s*(mil\b|k\b|lucas?\b)?').allMatches(t)) {
+    final n = _cifra(m[1]!, conMil: m[2] != null);
     if (n == null || !n.isFinite) continue;
-    if (m[2] != null) n *= 1000;
-    montos.add(limpiarNum((n * 100).round() / 100));
+    montos.add(limpiarNum(((m[2] != null ? n * 1000 : n) * 100).round() / 100));
   }
   return montos.length == 1 ? montos.first : null;
+}
+
+/// Una cifra escrita a la argentina o a la yanqui: «60.000», «60,000», «60000», «1.500,50»,
+/// «1,500.50», «60000.00»; con «mil» / «k» después, «1.5» y «1,5» son uno y medio. null si no se
+/// entiende.
+num? _cifra(String c, {bool conMil = false}) {
+  if (RegExp(r'^\d+$').hasMatch(c)) return int.parse(c);
+  if (conMil && RegExp(r'^\d+[.,]\d{1,2}$').hasMatch(c)) return double.parse(c.replaceAll(',', '.'));
+  if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(c)) return int.parse(c.replaceAll('.', '')); // 60.000
+  if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(c)) return int.parse(c.replaceAll(',', '')); // 60,000
+  if (RegExp(r'^\d{1,3}(\.\d{3})*,\d{1,2}$').hasMatch(c)) return double.parse(c.replaceAll('.', '').replaceAll(',', '.')); // 1.500,50
+  if (RegExp(r'^\d{1,3}(,\d{3})*\.\d{1,2}$').hasMatch(c)) return double.parse(c.replaceAll(',', '')); // 1,500.50
+  if (RegExp(r'^\d+[.,]\d{1,2}$').hasMatch(c)) return double.parse(c.replaceAll(',', '.')); // 60000.00
+  return null;
 }
 
 /// Cómo se cobró: «Efectivo», «Transferencia» o null (no se dijo / no se entiende). Lo agregó la
@@ -417,7 +421,12 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
       if ((s != null && s < 360) || (e != null && e < 360 && e > 0)) w.add('En $l hay una hora de madrugada (${s != null && s < 360 ? x['startTime'] : x['endTime']}): ¿no era de la tarde?');
     }
     // (el cobro, aunque la IA lo haya llamado de otra forma)
-    final cobroIA = j['cobro'] ?? j['ingresos'] ?? j['ingreso'] ?? j['monto'] ?? j['importe'] ?? j['cobrado'];
+    // (si «cobro» dice «Cobrado» y el número vino en «ingresos» / «monto», se usa ese)
+    final candidatos = [for (final k in const ['cobro', 'ingresos', 'ingreso', 'monto', 'importe', 'cobrado']) if (j[k] != null) j[k]];
+    final cobroIA = candidatos.firstWhere((x) {
+      final m = iaMonto(x);
+      return m == 'nc' || (m is num && m > 0);
+    }, orElse: () => candidatos.isEmpty ? null : candidatos.first);
     var money = iaMonto(cobroIA);
     // «60.000 por transferencia», «Cobrado por transferencia»: la forma de pago se anota aparte
     final pagoEnCobro = iaPago(cobroIA);
@@ -607,7 +616,7 @@ num? _montoEnNota(Object? notas) {
   final t = normalizar(notas);
   if (t.isEmpty) return null;
   final montos = <num>{};
-  for (final m in RegExp(r'(cobr\w*|pag\w*|transfir\w*|ingres\w*)[^.\n]{0,40}?\$?\s*(\d[\d.]*(?:,\d{1,2})?\s*(?:mil\b|k\b|lucas?\b)?)').allMatches(t)) {
+  for (final m in RegExp(r'(cobr\w*|pag\w*|transfir\w*|ingres\w*)[^.\n]{0,40}?\$?\s*((?:\d[\d.,]*\d|\d)\s*(?:mil\b|k\b|lucas?\b)?)').allMatches(t)) {
     final n = iaLeerPlata(m[2]!);
     if (n != null && n > 0) montos.add(n);
   }

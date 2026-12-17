@@ -32,6 +32,7 @@ import 'estilo.dart';
 import 'iconos.dart';
 import 'panel_gestion.dart' show BordePunteado;
 import 'ventanas.dart';
+import '../../serie/secciones.dart' show esCelular;
 
 // ── Estado de un horario de 12 h ────────────────────────────────────────────────────
 
@@ -569,9 +570,38 @@ class FormularioJornadaState extends State<FormularioJornada> {
 
   // ── Ingresos / gastos con teclado numérico ──
 
+  // MONTOS (dic 2026, Javier: «mientras escribo el monto no aparecen los puntos y no sé si puse
+  // 10.000 o 100.000»; «en el celular la ventanita del teclado se me va»):
+  //  · el monto se ve SIEMPRE con los puntos de miles mientras se escribe («100.000», «1.500,5»);
+  //    lo guardado sigue siendo el número tal cual (no cambia el JSON ni el respaldo);
+  //  · en el celular, tocar el monto abre una hoja ABAJO de la pantalla con el número grande y el
+  //    teclado (siempre entera a la vista); en la PC sigue el tecladito al lado del campo.
   Widget _monto(String etiqueta, String cual, TextEditingController c, Color color) {
     final p = Pal.de(context);
     final abierto = _numpad == cual;
+    final caja = AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(color: abierto ? p.campoFoco : p.campo, borderRadius: BorderRadius.circular(12), border: Border.all(color: abierto ? Z.z400 : p.campoBorde)),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(children: [
+        Text('\$', style: ts(18, w: w7, c: Z.z400)),
+        const SizedBox(width: 10),
+        Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(c.text.isEmpty ? '0' : montoConPuntos(c.text), maxLines: 1, style: ts(16, w: w7, c: c.text.isEmpty ? (p.oscuro ? Z.z400 : Z.z500) : color)))),
+      ]),
+    );
+    if (esCelular) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Etiqueta(etiqueta),
+        Pulsable(
+          onTap: () async {
+            setState(() => _numpad = cual);
+            await _hojaMonto(context, etiqueta, c, color);
+            if (mounted) setState(() => _numpad = null);
+          },
+          builder: (_, h) => caja,
+        ),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Etiqueta(etiqueta),
       _TecladoNumerico(
@@ -580,19 +610,75 @@ class FormularioJornadaState extends State<FormularioJornada> {
         alAbrir: () => setState(() => _numpad = abierto ? null : cual),
         alCerrar: () => setState(() => _numpad = null),
         alCambiar: () => setState(() {}),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          decoration: BoxDecoration(color: abierto ? p.campoFoco : p.campo, borderRadius: BorderRadius.circular(12), border: Border.all(color: abierto ? Z.z400 : p.campoBorde)),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(children: [
-            Text('\$', style: ts(18, w: w7, c: Z.z400)),
-            const SizedBox(width: 10),
-            Expanded(child: Text(c.text.isEmpty ? '0' : c.text, style: ts(16, w: w7, c: c.text.isEmpty ? (p.oscuro ? Z.z400 : Z.z500) : color))),
-          ]),
-        ),
+        child: caja,
       ),
     ]);
   }
+}
+
+/// «100000» → «100.000»; «1500.5» → «1.500,5»; «1500.» → «1.500,» (como se ve mientras se escribe).
+String montoConPuntos(String crudo) {
+  final i = crudo.indexOf('.');
+  final entero = i < 0 ? crudo : crudo.substring(0, i);
+  final conPuntos = entero.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  return i < 0 ? conPuntos : '$conPuntos,${crudo.substring(i + 1)}';
+}
+
+/// Celular: el teclado del monto en una hoja abajo, con el número grande (con sus puntos).
+Future<void> _hojaMonto(BuildContext context, String etiqueta, TextEditingController c, Color color) {
+  final p = Pal.de(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: p.oscuro ? Z.z900 : Z.blanco,
+    showDragHandle: true,
+    builder: (hc) => StatefulBuilder(builder: (hc, set) {
+      void tipear(String v) => set(() {
+            var cur = c.text;
+            if (cur == '0' && v != '0' && v != '00' && v != '000') cur = '';
+            if (cur.replaceAll('.', '').length + v.length > 12) return;
+            c.text = cur + v;
+          });
+      Widget tecla(String t, {VoidCallback? onTap, Color? fondo, Color? colorTexto, Widget? hijo}) => Expanded(
+            child: Pulsable(
+              onTap: onTap ?? () => tipear(t),
+              builder: (_, h) => Container(
+                height: 54,
+                decoration: BoxDecoration(color: fondo ?? (p.oscuro ? Z.b(0.06) : Z.z100), borderRadius: BorderRadius.circular(14)),
+                child: Center(child: hijo ?? Text(t, style: ts(20, w: w7, c: colorTexto ?? p.fuerte))),
+              ),
+            ),
+          );
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(etiqueta, style: ts(13, w: w7, c: p.suave)),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text('\$ ${c.text.isEmpty ? '0' : montoConPuntos(c.text)}', style: ts(34, w: w8, c: c.text.isEmpty ? Z.z400 : color)),
+            ),
+            const SizedBox(height: 14),
+            for (final fila in const [
+              ['1', '2', '3'],
+              ['4', '5', '6'],
+              ['7', '8', '9'],
+              ['0', '00', '000'],
+            ])
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [for (var i = 0; i < 3; i++) ...[if (i > 0) const SizedBox(width: 8), tecla(fila[i])]])),
+            Row(children: [
+              tecla('C', onTap: () => set(() => c.text = ''), fondo: p.oscuro ? const Color(0x1AEF4444) : const Color(0xFFFEE2E2), colorTexto: p.oscuro ? const Color(0xFFEF4444) : const Color(0xFFDC2626)),
+              const SizedBox(width: 8),
+              tecla('⌫', onTap: () => set(() => c.text = c.text.isEmpty ? '' : c.text.substring(0, c.text.length - 1)), fondo: p.oscuro ? Z.b(0.10) : Z.z200, hijo: Icono(Ic.borrarTecla, size: 22, color: p.fuerte)),
+              const SizedBox(width: 8),
+              tecla('Listo', onTap: () => Navigator.of(hc).pop(), fondo: p.oscuro ? const Color(0x3310B981) : const Color(0xFFD1FAE5), colorTexto: p.oscuro ? const Color(0xFF34D399) : const Color(0xFF047857)),
+            ]),
+          ]),
+        ),
+      );
+    }),
+  );
 }
 
 // ── Teclado numérico ───────────────────────────────────────────────────────────────

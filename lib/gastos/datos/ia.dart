@@ -63,29 +63,61 @@ class LecturaIA {
 
 // ── El prompt ─────────────────────────────────────────────────────────────────────────
 
-/// PARTE 8 del prompt: la fecha de hoy y las categorías y fuentes con su nombre exacto.
-String contextoIA(Gastos s, {DateTime? ahora}) {
+/// Cuántos días hacia atrás lleva «Lo que ya cargué» (y como mucho cuántos movimientos).
+const diasRecientesIA = 7, maxRecientesIA = 80;
+
+/// Lo cargado en los últimos [diasRecientesIA] días (lo más nuevo primero, con tope).
+List<Mov> recientesIA(Gastos s, {DateTime? ahora}) {
+  final now = ahora ?? DateTime.now();
+  final desde = iso(DateTime(now.year, now.month, now.day).subtract(const Duration(days: diasRecientesIA - 1)));
+  final hoy = iso(now);
+  final l = s.entries.where((e) => (e['d'] as String).compareTo(desde) >= 0 && (e['d'] as String).compareTo(hoy) <= 0).toList()
+    ..sort((a, b) => '${b['d']} ${b['hr'] ?? ''}'.compareTo('${a['d']} ${a['hr'] ?? ''}'));
+  return l.take(maxRecientesIA).toList();
+}
+
+/// PARTE 8 del prompt: la fecha de hoy y las categorías y fuentes con su nombre exacto; según
+/// [opciones] (Gastos.iaOpciones) sin las listas, o con lo cargado en los últimos días.
+String contextoIA(Gastos s, {DateTime? ahora, Map<String, bool>? opciones}) {
   final now = ahora ?? DateTime.now();
   final hoyIso = iso(now);
+  final o = opciones ?? s.iaOpciones;
+  final listas = o['listas'] != false, recientes = o['recientes'] == true;
+  final rec = recientes ? recientesIA(s, ahora: now) : const <Mov>[];
+  String monto(num a) {
+    final n = a.round() == a ? a.round().toString() : a.toStringAsFixed(2).replaceAll('.', ',');
+    return n.replaceAllMapped(RegExp(r'^(\d+)'), (m) => m[1]!.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.'));
+  }
   final l = <String>[
     '══════════════════════════════════',
     'PARTE 8. MIS DATOS ACTUALES (salen de mi registro)',
     '══════════════════════════════════',
     'Copié este prompt el ${dias[diaSemana(now)].toLowerCase()} ${now.day} de ${meses[now.month - 1].toLowerCase()} de ${now.year} ($hoyIso) a las ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}. Ese es «hoy».',
-    '',
-    'CATEGORÍAS DE GASTOS (nombre exacto para "categoria" cuando "tipo" es "gasto"):',
-    for (final c in s.cats) '• ${c['name']}',
-    if (s.cats.isEmpty) '• (todavía no hay categorías)',
-    '',
-    'FUENTES DE INGRESOS (nombre exacto para "categoria" cuando "tipo" es "ingreso"):',
-    for (final c in s.srcs) '• ${c['name']}',
-    if (s.srcs.isEmpty) '• (todavía no hay fuentes)',
+    if (listas) ...[
+      '',
+      'CATEGORÍAS DE GASTOS (nombre exacto para "categoria" cuando "tipo" es "gasto"):',
+      for (final c in s.cats) '• ${c['name']}',
+      if (s.cats.isEmpty) '• (todavía no hay categorías)',
+      '',
+      'FUENTES DE INGRESOS (nombre exacto para "categoria" cuando "tipo" es "ingreso"):',
+      for (final c in s.srcs) '• ${c['name']}',
+      if (s.srcs.isEmpty) '• (todavía no hay fuentes)',
+    ] else ...[
+      '',
+      'CATEGORÍAS Y FUENTES: no te las paso esta vez. Usá nombres cortos y claros (ej.: «Supermercado», «Transporte», «Sueldo»); mi registro los reconoce o los crea al pegar.',
+    ],
+    if (recientes) ...[
+      '',
+      'LO QUE YA CARGUÉ EN MI REGISTRO (últimos $diasRecientesIA días, lo más nuevo primero). Ya está anotado: NO lo pongas en el código. Sirve para que sepas qué hay si te pido corregir algo («la SUBE de ayer era 3.000»): en ese caso sí, ponelo en el código con el dato corregido y la misma fecha y descripción.',
+      for (final e in rec) '• ${e['d']}${(e['hr'] ?? '').toString().isNotEmpty ? ' ${e['hr']}' : ''} · ${e['k'] == 'i' ? 'ingreso' : 'gasto'} · \$${monto(e['a'] as num)} · ${s.catOf(e['k'] as String, e['c'])['name']} · ${(e['t'] ?? '').toString().split('\n').first}',
+      if (rec.isEmpty) '• (nada en estos días)',
+    ],
   ];
   return l.join('\n');
 }
 
 /// El prompt completo: [base] es el texto de assets/textos/prompt_ia.txt.
-String armarPromptIA(String base, Gastos s, {DateTime? ahora}) => '${base.trim()}\n\n${contextoIA(s, ahora: ahora)}\n';
+String armarPromptIA(String base, Gastos s, {DateTime? ahora, Map<String, bool>? opciones}) => '${base.trim()}\n\n${contextoIA(s, ahora: ahora, opciones: opciones)}\n';
 
 /// Caracteres reales (un emoji cuenta 1).
 int caracteres(String t) => t.runes.length;
