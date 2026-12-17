@@ -16,6 +16,7 @@ import '../datos/util.dart';
 import 'desc_vista.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/movimiento.dart';
 
 Future<void> abrirPapelera(BuildContext context, Gastos s) => abrirVentana<void>(context, cerrarAfuera: true, builder: (c) => _Papelera(s: s));
 
@@ -145,8 +146,8 @@ class _Item extends StatelessWidget {
         ),
         // (abrir / cerrar con una animación suave, no de golpe)
         AnimatedSize(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
           alignment: Alignment.topCenter,
           child: !abierta
               ? const SizedBox(width: double.infinity)

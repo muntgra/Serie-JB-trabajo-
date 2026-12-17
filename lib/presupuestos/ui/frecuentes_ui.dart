@@ -50,6 +50,7 @@ import 'estilo.dart';
 import 'iconos.dart';
 import '../../serie/enlaces.dart';
 import '../../serie/secciones.dart' show serie;
+import '../../serie/movimiento.dart';
 
 const _violeta = Color(0xFFA855F7);
 
@@ -287,8 +288,8 @@ class _ContactosState extends State<_Contactos> {
         Text('Se arman solos con tus presupuestos: cada cliente nuevo queda acá con su teléfono y su dirección. En el presupuesto, al escribir el nombre o la dirección, te los ofrece. También los podés agregar o corregir a mano.${serie != null ? ' Son los mismos que en Registro de Trabajo: lo que cambies acá queda en los dos.' : ''}', style: ts(13, c: p.suave, h: 1.45)),
         const SizedBox(height: 14),
         AnimatedSize(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
           alignment: Alignment.topCenter,
           child: _editando == null
               ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo contacto', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
@@ -605,8 +606,8 @@ class _LugaresState extends State<_Lugares> {
         Text('Las direcciones donde trabajaste, con su link de Google Maps. Se arman solas con tus presupuestos; en el presupuesto, al escribir la dirección, te las ofrece (y después, los clientes de ese lugar).${serie != null ? ' Son los mismos que en Registro de Trabajo: lo que cambies acá queda en los dos.' : ''}', style: ts(13, c: p.suave, h: 1.45)),
         const SizedBox(height: 14),
         AnimatedSize(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
           alignment: Alignment.topCenter,
           child: _editando == null
               ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo lugar', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))

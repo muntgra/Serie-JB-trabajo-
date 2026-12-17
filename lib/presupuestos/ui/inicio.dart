@@ -52,6 +52,7 @@ import 'navegacion.dart';
 import 'panel.dart';
 import 'sincro_ui.dart';
 import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
+import '../../serie/movimiento.dart';
 
 /// Desde este ancho, formulario y vista previa van lado a lado.
 const anchoDosColumnas = 1100.0;
@@ -292,9 +293,9 @@ class InicioState extends State<Inicio> {
               TweenAnimationBuilder<double>(
                 key: ValueKey(enEditor ? 'editor-$_version' : 'lista'),
                 tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                builder: (c, t, ch) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 10 * (1 - t)), child: ch)),
+                duration: ritmo(context, const Duration(milliseconds: 340)),
+                curve: Ritmo.entra,
+                builder: (c, t, ch) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: ch)),
                 child: vista,
               ),
               // PC: ARRASTRAR DESDE EL BORDE IZQUIERDO con el clic apretado abre el menú (como en las

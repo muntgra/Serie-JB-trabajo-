@@ -64,6 +64,7 @@ import 'intro_serie.dart';
 import 'respaldo_auto.dart';
 import 'respaldo_serie.dart';
 import 'rutas.dart';
+import 'movimiento.dart';
 import 'secciones.dart';
 import 'segundo_plano.dart';
 import 'sincro_serie.dart';
@@ -182,7 +183,7 @@ class SerieApp extends StatefulWidget {
   State<SerieApp> createState() => SerieAppState();
 }
 
-class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingObserver {
+class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingObserver, TickerProviderStateMixin {
   late final SerieNav nav = serie = SerieNav(widget.inicial);
   final _navGeneral = GlobalKey<NavigatorState>();
   final _navs = {for (final s in Seccion.values) s: GlobalKey<NavigatorState>()};
@@ -191,6 +192,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   final _inicioPresupuestos = GlobalKey<pi.InicioState>();
   /// Secciones ya armadas (se arman la primera vez que se muestran).
   final _armadas = <Seccion>{};
+  /// EL CAMBIO DE SECCIÓN ANIMADO (lib/serie/movimiento.dart): [_saliendo] es la que se va; las
+  /// dos se dibujan mientras [_paso] corre (0 → 1) y después solo queda la nueva.
+  late final AnimationController _paso = AnimationController(vsync: this, duration: Ritmo.seccion, value: 1);
+  Seccion? _saliendo;
   /// Si el tema de cada sección quedó oscuro (para el cartel de avisos y la barra de Windows).
   final _oscuro = <Seccion, bool>{};
   late String _modoTema = widget.prefs.tema;
@@ -261,6 +266,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   @override
   void dispose() {
+    _paso.dispose();
     nav.removeListener(_cambioSeccion);
     _tHora?.cancel();
     _timbre?.close();
@@ -320,6 +326,18 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (!mounted) return;
     // historial para Atrás / Adelante del mouse (lo que no vino del propio historial)
     if (nav.actual != _anterior) {
+      // (la animación: la anterior se desvanece mientras la nueva aparece)
+      final dur = ritmo(context, Ritmo.seccion);
+      if (dur > Duration.zero && _armadas.contains(_anterior)) {
+        _saliendo = _anterior;
+        _paso.duration = dur;
+        _paso.forward(from: 0).whenCompleteOrCancel(() {
+          if (mounted && _paso.value == 1) setState(() => _saliendo = null);
+        });
+      } else {
+        _saliendo = null;
+        _paso.value = 1;
+      }
       if (!_porHistorial) {
         _historial.add(_anterior);
         if (_historial.length > 30) _historial.removeAt(0);
@@ -1001,14 +1019,24 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                   // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
                   // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso
                   // sus atajos de teclado saben que no les toca; ver _atajos en cada inicio.dart).
+                  // Al cambiar, la que se va sigue a la vista ~0,5 s desvaneciéndose (sin recibir
+                  // toques) y la nueva aparece subiendo apenas; la nueva se dibuja ENCIMA.
                   child: Stack(fit: StackFit.expand, children: [
-                    for (final s in Seccion.values)
+                    for (final s in [...Seccion.values.where((x) => x != nav.actual), nav.actual])
                       Visibility(
-                        visible: s == nav.actual,
+                        key: ValueKey(s),
+                        visible: s == nav.actual || s == _saliendo,
                         maintainState: true,
-                        child: FocusScope(
-                          node: _scopes[s]!,
-                          child: s == Seccion.inicio ? general! : _seccion(s),
+                        child: IgnorePointer(
+                          ignoring: s != nav.actual,
+                          child: _PasoSeccion(
+                            paso: _paso,
+                            entra: s == nav.actual,
+                            child: FocusScope(
+                              node: _scopes[s]!,
+                              child: s == Seccion.inicio ? general! : _seccion(s),
+                            ),
+                          ),
                         ),
                       ),
                   ]),
@@ -1174,4 +1202,57 @@ class _CartelAviso extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Cómo entra / sale una sección (ver _paso): la nueva aparece (opacidad) subiendo 14 px y
+/// creciendo de 98,5 % a 100 %; la que se va se desvanece en la primera mitad. Con el paso en 1
+/// (lo normal) no hace nada. La nueva tiene fondo propio, así que tapa a la otra al terminar.
+class _PasoSeccion extends StatefulWidget {
+  const _PasoSeccion({required this.paso, required this.entra, required this.child});
+  final Animation<double> paso;
+  final bool entra;
+  final Widget child;
+  @override
+  State<_PasoSeccion> createState() => _PasoSeccionState();
+}
+
+class _PasoSeccionState extends State<_PasoSeccion> {
+  late CurvedAnimation _curva = _armar();
+  late Animation<double> _opacidad = widget.entra ? _curva : ReverseAnimation(_curva);
+
+  CurvedAnimation _armar() => CurvedAnimation(parent: widget.paso, curve: widget.entra ? Ritmo.entra : const Interval(0, .55, curve: Ritmo.sale));
+
+  @override
+  void didUpdateWidget(_PasoSeccion viejo) {
+    super.didUpdateWidget(viejo);
+    if (viejo.entra != widget.entra || viejo.paso != widget.paso) {
+      _curva.dispose();
+      _curva = _armar();
+      _opacidad = widget.entra ? _curva : ReverseAnimation(_curva);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curva.dispose();
+    super.dispose();
+  }
+
+  // (la forma del árbol es SIEMPRE la misma —fundido, corrimiento y escala, en reposo sin
+  // efecto—: cambiarla haría que la sección perdiera lo que tiene abierto)
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _opacidad,
+        child: AnimatedBuilder(
+          animation: _curva,
+          child: widget.child,
+          builder: (c, ch) {
+            final t = widget.entra ? _curva.value : 1.0;
+            return Transform.translate(
+              offset: Offset(0, 14 * (1 - t)),
+              child: Transform.scale(scale: .985 + .015 * t, child: ch),
+            );
+          },
+        ),
+      );
 }

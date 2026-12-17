@@ -36,6 +36,7 @@ import 'destinos.dart';
 import 'estilo.dart';
 import 'iconos.dart';
 import '../../serie/secciones.dart' show esCelular;
+import '../../serie/movimiento.dart';
 
 /// La página de costos sugeridos de mano de obra (AAIERIC), la misma del HTML.
 const linkCostos = 'https://www.aaieric.org.ar/costos-mano-de-obra';
@@ -686,8 +687,8 @@ class FormularioState extends State<Formulario> {
         // decide presupuesto por presupuesto.
         _CasillaMatricula(editor: ed, alCargar: () => setState(() => misDatosAbierto = true)),
         AnimatedSize(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
           alignment: Alignment.topCenter,
           child: !misDatosAbierto
               ? const SizedBox(width: double.infinity)

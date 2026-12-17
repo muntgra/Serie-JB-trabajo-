@@ -35,6 +35,7 @@ import 'cambiar.dart';
 import 'respaldo_auto.dart';
 import 'respaldo_serie.dart';
 import 'sincro_serie.dart';
+import 'movimiento.dart';
 import 'secciones.dart';
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -338,7 +339,7 @@ class _TarjetaState extends State<_Tarjeta> {
         // PC: ícono arriba, el número grande, el detalle abajo
         : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AnimatedScale(scale: _h ? 1.05 : 1, duration: const Duration(milliseconds: 160), child: IconoSeccion(s, size: 52)),
+              AnimatedScale(scale: _h ? 1.05 : 1, duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack, child: IconoSeccion(s, size: 52)),
               const Spacer(),
               if (badge != null) badge,
               const SizedBox(width: 6),
@@ -369,8 +370,10 @@ class _TarjetaState extends State<_Tarjeta> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => serie?.irA(s),
+          // (se hunde apenas al apretarla; la sección entra con su animación —marco.dart—)
+          child: AlApretar(
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.all(widget.angosto ? 14 : 22),
             decoration: BoxDecoration(
               color: _h ? p.tarjetaHover : p.tarjeta,
@@ -382,6 +385,7 @@ class _TarjetaState extends State<_Tarjeta> {
               ],
             ),
             child: contenido,
+          ),
           ),
         ),
       ),

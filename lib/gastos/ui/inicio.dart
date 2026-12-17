@@ -42,6 +42,7 @@ import 'ia.dart';
 import 'panel.dart';
 import 'sincro_ui.dart';
 import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
+import '../../serie/movimiento.dart';
 
 /// Nombre de la app (serie «JB», como el Registro de Trabajo JB y Música JB).
 const nombreApp = 'Registro de Gastos JB';
@@ -955,7 +956,7 @@ class _Tablero extends StatelessWidget {
 /// TRANSICIÓN SUAVE entre dos formas de la misma parte de la pantalla (ampliar / achicar una
 /// tarjeta, Gastos ↔ Ingresos): lo de antes se desvanece mientras lo nuevo aparece creciendo un
 /// poquito, y el ALTO se acomoda suave en vez de saltar. Cambia solo cuando cambia [clave] (un
-/// dato nuevo dentro de la misma forma se dibuja directo, sin animación). Dura ~0,3 s y no cuesta
+/// dato nuevo dentro de la misma forma se dibuja directo, sin animación). Dura ~0,5 s y no cuesta
 /// casi nada: durante ese ratito se dibujan las dos formas, después solo la nueva.
 class Transicion extends StatelessWidget {
   const Transicion({super.key, required this.clave, required this.child});
@@ -964,13 +965,14 @@ class Transicion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+        // (dic 2026: más pausado, «premium» —ver lib/serie/movimiento.dart—)
+        duration: ritmo(context, Ritmo.desplegar),
+        curve: Ritmo.crece,
         alignment: Alignment.topCenter,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 280),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
+          duration: ritmo(context, Ritmo.fundido),
+          switchInCurve: Ritmo.entra,
+          switchOutCurve: Ritmo.sale,
           // lo que se va queda arriba, sin ocupar lugar: el alto lo manda lo nuevo
           layoutBuilder: (actual, anteriores) => Stack(alignment: Alignment.topCenter, clipBehavior: Clip.none, children: [
             for (final a in anteriores) Positioned(left: 0, right: 0, top: 0, child: IgnorePointer(child: a)),
@@ -978,7 +980,7 @@ class Transicion extends StatelessWidget {
           ]),
           transitionBuilder: (c, a) => FadeTransition(
             opacity: a,
-            child: ScaleTransition(scale: Tween<double>(begin: .985, end: 1).animate(a), alignment: Alignment.topCenter, child: c),
+            child: ScaleTransition(scale: Tween<double>(begin: .97, end: 1).animate(a), alignment: Alignment.topCenter, child: c),
           ),
           child: KeyedSubtree(key: ValueKey(clave), child: child),
         ),

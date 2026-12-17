@@ -35,6 +35,7 @@ import 'sincro_ui.dart';
 import 'tarjeta.dart';
 import 'ventanas.dart';
 import '../../serie/secciones.dart' show serie, tomarLinkPendiente;
+import '../../serie/movimiento.dart';
 
 /// Nombre del encabezado. (Solo las capturas de la página de GitHub ponen otro, para no mostrarlo.)
 String nombreEncabezado = 'Javier Boccanera';
@@ -352,8 +353,8 @@ class InicioState extends State<Inicio> {
                 ),
               ),
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
+              duration: ritmo(context, const Duration(milliseconds: 380)),
+              curve: Ritmo.crece,
               top: 0,
               bottom: 0,
               left: _izq ? 0 : -430,
@@ -374,8 +375,8 @@ class InicioState extends State<Inicio> {
                   : const SizedBox.shrink(),
             ),
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
+              duration: ritmo(context, const Duration(milliseconds: 380)),
+              curve: Ritmo.crece,
               top: 0,
               bottom: 0,
               right: _der ? 0 : -(ancho < 520 ? ancho : 500) - 10,

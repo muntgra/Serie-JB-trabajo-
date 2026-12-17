@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'iconos.dart';
+import '../../serie/movimiento.dart';
 
 const fuente = 'Inter';
 
@@ -571,10 +572,11 @@ Future<T?> abrirVentana<T>(BuildContext context, {required WidgetBuilder builder
     barrierDismissible: cerrarAfuera,
     barrierLabel: 'cerrar',
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 250),
+    // (dic 2026: más pausada al abrir y ágil al cerrar —lib/serie/movimiento.dart—)
+    transitionDuration: ritmo(context, Ritmo.ventana),
     pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
     transitionBuilder: (ctx, a, b, _) {
-      final t = Curves.easeOut.transform(a.value);
+      final t = (a.status == AnimationStatus.reverse ? Ritmo.sale.flipped : Ritmo.entra).transform(a.value);
       return Stack(children: [
         Positioned.fill(
           child: GestureDetector(
@@ -590,7 +592,7 @@ Future<T?> abrirVentana<T>(BuildContext context, {required WidgetBuilder builder
             padding: margen,
             child: Align(
               alignment: alineacion,
-              child: Opacity(opacity: t, child: Transform.scale(scale: 0.95 + 0.05 * t, child: Builder(builder: builder))),
+              child: Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: Transform.scale(scale: 0.94 + 0.06 * t, child: Builder(builder: builder)))),
             ),
           ),
         ),

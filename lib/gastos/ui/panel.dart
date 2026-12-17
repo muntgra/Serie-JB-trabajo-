@@ -38,6 +38,7 @@ import 'papelera.dart';
 import 'sincro_ui.dart';
 import '../../serie/cambiar.dart';
 import '../../serie/secciones.dart';
+import '../../serie/movimiento.dart';
 
 class PanelLateral extends StatelessWidget {
   const PanelLateral({super.key, required this.abierto, required this.gastos, required this.alCerrar, this.sincro});
@@ -181,13 +182,13 @@ class PanelLateral extends StatelessWidget {
         ignoring: !abierto,
         child: AnimatedOpacity(
           opacity: abierto ? 1 : 0,
-          duration: const Duration(milliseconds: 300),
+          duration: ritmo(context, const Duration(milliseconds: 380)),
           child: GestureDetector(onTap: alCerrar, child: Container(color: const Color(0x99000000))),
         ),
       ),
       AnimatedPositioned(
-        duration: const Duration(milliseconds: 300),
-        curve: const Cubic(.4, 0, .2, 1),
+        duration: ritmo(context, const Duration(milliseconds: 380)),
+        curve: Ritmo.crece,
         left: abierto ? 0 : -w - 2,
         top: 0,
         bottom: 0,

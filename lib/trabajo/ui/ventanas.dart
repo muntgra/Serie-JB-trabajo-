@@ -29,6 +29,7 @@ import 'acciones.dart';
 import 'desplazamiento.dart';
 import 'editor_nota.dart';
 import 'estilo.dart';
+import '../../serie/movimiento.dart';
 import 'iconos.dart';
 import 'nota_vista.dart';
 import '../../serie/compartir.dart';
@@ -1002,8 +1003,10 @@ class _ContactosState extends State<_Contactos> {
             ]),
           ),
         ),
-        if (abierto)
-          Container(
+        // (el detalle se despliega suave: lib/serie/movimiento.dart)
+        Despliegue(
+          abierto: abierto,
+          child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.bordeLinea))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1065,7 +1068,7 @@ class _ContactosState extends State<_Contactos> {
                 ]),
               ),
             ]),
-          ),
+          )),
       ]),
     );
   }

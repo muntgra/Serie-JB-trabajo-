@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'movimiento.dart';
 import 'secciones.dart';
 
 /// Imagen de cada lugar (assets/serie/*.png, los mismos dibujos que los íconos de las apps).
@@ -52,7 +53,9 @@ class CambiarSeccion extends StatelessWidget {
           button: true,
           selected: on,
           label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
-          child: InkWell(
+          child: AlApretar(
+            escala: .94,
+            child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: on
                 ? null
@@ -60,7 +63,9 @@ class CambiarSeccion extends StatelessWidget {
                     antes?.call();
                     serie?.irA(s);
                   },
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Ritmo.entra,
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
                 color: on ? (oscuro ? const Color(0x263B82F6) : const Color(0xFFDBEAFE)) : Colors.transparent,
@@ -86,6 +91,7 @@ class CambiarSeccion extends StatelessWidget {
                 Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? (oscuro ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)) : tenue)),
               ]),
             ),
+          ),
           ),
         ),
       );

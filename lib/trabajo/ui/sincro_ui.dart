@@ -29,6 +29,7 @@ import '../datos/sincro.dart';
 import '../datos/util.dart';
 import 'acciones.dart';
 import 'estilo.dart';
+import '../../serie/movimiento.dart';
 import 'iconos.dart';
 import 'nota_vista.dart';
 
@@ -733,7 +734,9 @@ class _ItemPapelera extends StatelessWidget {
             ]),
           ),
         ),
-        if (abierta) ...[
+        Despliegue(
+          abierto: abierta,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Container(height: 1, color: p.borde),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -763,7 +766,8 @@ class _ItemPapelera extends StatelessWidget {
                 Row(children: [Expanded(child: botones[0]), const SizedBox(width: 10), Expanded(child: botones[1])]),
             ]),
           ),
-        ],
+        ]),
+        ),
       ]),
     );
   }

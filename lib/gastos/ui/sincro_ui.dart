@@ -25,6 +25,7 @@ import '../datos/sincro.dart';
 import '../datos/util.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/movimiento.dart';
 
 const _verde = Color(0xFF10B981);
 const _ambar = Color(0xFFF59E0B);
@@ -308,8 +309,8 @@ class _VentanaSincroState extends State<_VentanaSincro> {
       ),
       // («Más opciones» se abre y se cierra con una animación suave, no de golpe)
       AnimatedSize(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
         alignment: Alignment.topCenter,
         child: !_mas
             ? const SizedBox(width: double.infinity)
