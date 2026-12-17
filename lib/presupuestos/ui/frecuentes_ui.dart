@@ -22,12 +22,30 @@
 //    · en Serie JB, desde la pantalla general: cuántos TRABAJOS tiene cada contacto / lugar en
 //      Registro de Trabajo, con «Ver sus trabajos» y «Ver sus presupuestos» (llevan a cada
 //      sección ya filtrada).
+//
+//  2.ª AUDITORÍA dic 2026 (Javier, mirando la pantalla general):
+//    · una sola forma de abrir el mapa: el ícono 📍 de cada dirección (AZUL si el lugar tiene su
+//      link guardado, GRIS si no: Maps busca la dirección); se sacó el texto «Mapa» / «Abrir
+//      mapa» que hacía lo mismo;
+//    · «Editar» lleva el formulario a la vista (antes, editando uno de abajo de todo, había que
+//      subir a mano);
+//    · cada dirección del contacto es una ficha: DETALLE corto («Oficina», «Casa»: un
+//      administrador con la oficina en una calle y la casa en otra), CALLE con la lista de tus
+//      lugares frecuentes (elegir uno completa calle, altura y su link), ALTURA, PISO/DEPTO y el
+//      LINK de Google Maps: si la dirección es nueva, al guardar queda como lugar frecuente CON
+//      su link; si ya era un lugar, cambiar el link acá lo cambia en el lugar;
+//    · las notas, más grandes y sin texto de ejemplo;
+//    · en los lugares, sus contactos con el detalle de esa dirección («Bratter · Oficina»).
+//  Todo queda igual en Registro de Trabajo (lib/serie/frecuentes_serie.dart: el detalle viaja
+//  como 'label') y en el otro aparato (sincronización).
 // =====================================================================================
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../datos/editor.dart';
 import '../datos/frecuentes.dart';
+import '../datos/presupuesto.dart' show linkSeguro;
 import 'estilo.dart';
 import 'iconos.dart';
 import '../../serie/enlaces.dart';
@@ -65,7 +83,41 @@ void _despues(String? r, void Function(String)? alVerPresupuestos, TrabajosFrecu
   }
 }
 
-/// Enlace de texto azul («Ver sus presupuestos», «Abrir mapa»).
+/// El ícono del mapa de una dirección: azul si el lugar tiene su link, gris si no (Maps busca la
+/// dirección). Es lo único que abre el mapa en las tarjetas.
+Widget _pinMapa(BuildContext context, Pal p, String calle, String altura, String link, {double size = 15}) => Tocable(
+      tooltip: link.isNotEmpty ? 'Abrir en Google Maps' : 'Sin link guardado: buscar en Google Maps',
+      alTocar: (pos) => menuDireccion(context, calle, altura, link: link, donde: pos),
+      child: Padding(padding: const EdgeInsets.all(3), child: Icono(Ic.pin, size: size, color: link.isNotEmpty ? p.azul : p.tenue)),
+    );
+
+/// Lleva [clave] (el formulario recién abierto) a la vista, arriba (después de dibujarlo).
+void _mostrarArriba(GlobalKey clave) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final c = clave.currentContext;
+    if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+  });
+}
+
+/// Una dirección en el formulario de un contacto (ver la 2.ª auditoría arriba).
+class _FilaDir {
+  _FilaDir([Direccion? d, String link = ''])
+      : calle = TextEditingController(text: d?.calle ?? ''),
+        altura = TextEditingController(text: d?.altura ?? ''),
+        depto = TextEditingController(text: d?.depto ?? ''),
+        detalle = TextEditingController(text: d?.detalle ?? ''),
+        link = TextEditingController(text: link);
+  final TextEditingController calle, altura, depto, detalle, link;
+  final foco = FocusNode();
+  void dispose() {
+    for (final c in [calle, altura, depto, detalle, link]) {
+      c.dispose();
+    }
+    foco.dispose();
+  }
+}
+
+/// Enlace de texto azul («Ver sus presupuestos»).
 Widget _enlace(Pal p, String texto, VoidCallback alTocar) => Pulsable(onTap: alTocar, builder: (bc, h) => Text(texto, style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null)));
 
 bool _coincide(String q, List<String> partes) {
@@ -130,9 +182,10 @@ class _ContactosState extends State<_Contactos> {
   Editor get ed => widget.editor;
   final _buscar = TextEditingController();
   final _nombre = TextEditingController(), _tel = TextEditingController(), _email = TextEditingController(), _cuit = TextEditingController(), _contacto = TextEditingController(), _notas = TextEditingController();
-  final _dirs = <(TextEditingController, TextEditingController, TextEditingController)>[];
+  final _dirs = <_FilaDir>[];
   /// null = el formulario está cerrado; '' = contacto nuevo; si no, el id del que se edita.
   String? _editando;
+  final _claveForm = GlobalKey();
 
   @override
   void initState() {
@@ -156,9 +209,7 @@ class _ContactosState extends State<_Contactos> {
 
   void _soltarDirs() {
     for (final d in _dirs) {
-      d.$1.dispose();
-      d.$2.dispose();
-      d.$3.dispose();
+      d.dispose();
     }
     _dirs.clear();
   }
@@ -173,10 +224,11 @@ class _ContactosState extends State<_Contactos> {
     _notas.text = c?.notas ?? '';
     _soltarDirs();
     for (final d in c?.direcciones ?? const <Direccion>[]) {
-      _dirs.add((TextEditingController(text: d.calle), TextEditingController(text: d.altura), TextEditingController(text: d.depto)));
+      _dirs.add(_FilaDir(d, ed.lugarDe(d.calle, d.altura)?.link ?? ''));
     }
-    if (_dirs.isEmpty) _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()));
+    if (_dirs.isEmpty) _dirs.add(_FilaDir());
     setState(() {});
+    _mostrarArriba(_claveForm);
   }
 
   void _cerrarFormulario() => setState(() => _editando = null);
@@ -187,10 +239,8 @@ class _ContactosState extends State<_Contactos> {
       await dialogo(context, 'Falta el nombre', 'El contacto necesita un nombre.');
       return;
     }
-    final dirs = [
-      for (final d in _dirs)
-        if (d.$1.text.trim().isNotEmpty) Direccion(calle: d.$1.text.trim(), altura: d.$2.text.trim(), depto: d.$3.text.trim()),
-    ];
+    final filas = [for (final d in _dirs) if (d.calle.text.trim().isNotEmpty) d];
+    final dirs = [for (final d in filas) Direccion(calle: d.calle.text.trim(), altura: d.altura.text.trim(), depto: d.depto.text.trim(), detalle: d.detalle.text.trim())];
     final viejo = ed.contactos.where((x) => x.id == _editando).firstOrNull;
     final c = Contacto(
       id: viejo?.id,
@@ -202,9 +252,16 @@ class _ContactosState extends State<_Contactos> {
       notas: _notas.text.trim(),
       direcciones: dirs,
     );
-    // (las direcciones nuevas también quedan como lugares frecuentes)
-    for (final d in dirs) {
-      if (d.altura.isNotEmpty && ed.lugarDe(d.calle, d.altura) == null) ed.guardarLugar(Lugar(calle: d.calle, altura: d.altura));
+    // (las direcciones nuevas también quedan como lugares frecuentes, CON su link; si ya eran un
+    // lugar y se cambió el link acá, se cambia en el lugar)
+    for (final f in filas) {
+      final calle = f.calle.text.trim(), altura = f.altura.text.trim(), link = linkSeguro(f.link.text.trim());
+      final l = ed.lugarDe(calle, altura);
+      if (l == null) {
+        if (altura.isNotEmpty || link.isNotEmpty) ed.guardarLugar(Lugar(calle: calle, altura: altura, link: link));
+      } else if (link != l.link && (link.isNotEmpty || f.link.text.trim().isEmpty)) {
+        ed.guardarLugar(Lugar(id: l.id, calle: l.calle, altura: l.altura, link: link, notas: l.notas), claveVieja: l.clave);
+      }
     }
     ed.guardarContacto(c);
     _cerrarFormulario();
@@ -235,7 +292,7 @@ class _ContactosState extends State<_Contactos> {
           alignment: Alignment.topCenter,
           child: _editando == null
               ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo contacto', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
-              : _formulario(p, cel),
+              : KeyedSubtree(key: _claveForm, child: _formulario(p, cel)),
         ),
         const SizedBox(height: 18),
         Row(children: [
@@ -277,43 +334,129 @@ class _ContactosState extends State<_Contactos> {
         _conEtiqueta('Con quién tratás (opcional)', Campo(controller: _contacto, hint: 'Ej: Marta y su hijo Pablo')),
         const SizedBox(height: 14),
         const Etiqueta('Direcciones', size: 11),
-        Text('Calle, altura y piso/depto, cada uno en su lugar. Si tiene varias (su casa, su local), una por renglón.', style: ts(11.5, c: p.tenue, h: 1.35)),
+        Text('Si tiene varias (su casa, su oficina), una ficha por cada una. Elegí un lugar frecuente de la lista y se completan la calle, la altura y su link.', style: ts(11.5, c: p.tenue, h: 1.35)),
         const SizedBox(height: 8),
-        for (final (i, d) in _dirs.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(children: [
-              Expanded(flex: 5, child: Campo(controller: d.$1, hint: 'Calle')),
-              const SizedBox(width: 6),
-              SizedBox(width: cel ? 64 : 86, child: Campo(controller: d.$2, hint: 'Altura', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
-              const SizedBox(width: 6),
-              SizedBox(width: cel ? 64 : 92, child: Campo(controller: d.$3, hint: 'Depto', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
-              // (para comprobar que la dirección está bien: la abre en Google Maps)
-              BotonIcono(Ic.pin, size: 16, padding: 6, radius: 8, color: p.azul, tooltip: 'Ver en Google Maps', onTap: () => abrirMapa(d.$1.text, d.$2.text, link: ed.lugarDe(d.$1.text.trim(), d.$2.text.trim())?.link ?? '')),
-              BotonIcono(IcG.x, size: 16, padding: 6, radius: 8, tooltip: 'Quitar esta dirección', onTap: () => setState(() {
-                    final x = _dirs.removeAt(i);
-                    x.$1.dispose();
-                    x.$2.dispose();
-                    x.$3.dispose();
-                    if (_dirs.isEmpty) _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()));
-                  })),
-            ]),
-          ),
+        for (final (i, d) in _dirs.indexed) Padding(padding: const EdgeInsets.only(bottom: 10), child: _fichaDireccion(p, cel, i, d)),
         Align(
           alignment: Alignment.centerLeft,
           child: Pulsable(
-            onTap: () => setState(() => _dirs.add((TextEditingController(), TextEditingController(), TextEditingController()))),
+            onTap: () => setState(() => _dirs.add(_FilaDir())),
             builder: (c, h) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('+ Agregar otra dirección', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
           ),
         ),
         const SizedBox(height: 10),
-        _conEtiqueta('Notas (opcional)', Campo(controller: _notas, hint: 'Ej: llamar antes de ir; el tablero está en el pasillo', lineas: 2, maxLineas: 8, teclado: TextInputType.multiline)),
+        _conEtiqueta('Notas (opcional)', Campo(controller: _notas, lineas: 5, maxLineas: 14, teclado: TextInputType.multiline)),
         const SizedBox(height: 14),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           BotonCaja('Cancelar', tipo: 'secundario', onTap: _cerrarFormulario),
           const SizedBox(width: 8),
           BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
         ]),
+      ]),
+    );
+  }
+
+  /// Una dirección del contacto: detalle, calle (con la lista de lugares frecuentes), altura,
+  /// piso/depto y el link de Google Maps (con su 📍: azul con link, gris sin).
+  Widget _fichaDireccion(Pal p, bool cel, int i, _FilaDir d) {
+    final lugar = d.calle.text.trim().isEmpty ? null : ed.lugarDe(d.calle.text.trim(), d.altura.text.trim());
+    final link = d.link.text.trim();
+    void quitar() => setState(() {
+          _dirs.removeAt(i).dispose();
+          if (_dirs.isEmpty) _dirs.add(_FilaDir());
+        });
+    final calle = LayoutBuilder(
+      builder: (lc, cons) => RawAutocomplete<Lugar>(
+        textEditingController: d.calle,
+        focusNode: d.foco,
+        displayStringForOption: (l) => l.calle,
+        optionsBuilder: (v) {
+          final q = normalFrec(v.text);
+          if (q.isEmpty) return const Iterable<Lugar>.empty();
+          return ed.lugares.where((l) => normalFrec(l.texto).contains(q)).take(30);
+        },
+        onSelected: (l) => setState(() {
+          d.calle.text = l.calle;
+          d.altura.text = l.altura;
+          d.link.text = l.link;
+        }),
+        fieldViewBuilder: (fc, ctrl, foco, alEnviar) => Campo(controller: ctrl, focusNode: foco, hint: 'Calle', onChanged: (_) => setState(() {})),
+        optionsViewBuilder: (oc, alElegir, ops) => Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            color: p.oscuro ? Z.z900 : Z.blanco,
+            elevation: 8,
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: 240, maxWidth: cons.maxWidth.isFinite ? cons.maxWidth : 360),
+              child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+                for (final o in ops)
+                  Pulsable(
+                    onTap: () => alElegir(o),
+                    builder: (_, h) => Container(
+                      color: h ? p.hover : Colors.transparent,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(children: [
+                        Icono(Ic.pin, size: 14, color: o.link.isNotEmpty ? p.azul : p.tenue),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(o.calle, overflow: TextOverflow.ellipsis, style: ts(14, w: w7, c: p.fuerte))),
+                        const SizedBox(width: 8),
+                        _Altura(o.altura),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    final altura = SizedBox(width: cel ? 76 : 86, child: Campo(controller: d.altura, hint: 'Altura', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11), onChanged: (_) => setState(() {})));
+    final depto = SizedBox(width: cel ? 76 : 92, child: Campo(controller: d.depto, hint: 'Depto', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11)));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
+      decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.bordeSuave)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Campo(controller: d.detalle, hint: 'Qué es (oficina, casa, local…)', formatos: [LengthLimitingTextInputFormatter(60)])),
+          BotonIcono(IcG.x, size: 16, padding: 7, radius: 8, tooltip: 'Quitar esta dirección', onTap: quitar),
+        ]),
+        const SizedBox(height: 8),
+        if (cel) ...[
+          calle,
+          const SizedBox(height: 8),
+          Row(children: [altura, const SizedBox(width: 6), depto]),
+        ] else
+          Row(children: [Expanded(child: calle), const SizedBox(width: 6), altura, const SizedBox(width: 6), depto, const SizedBox(width: 34)]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: Campo(
+              controller: d.link,
+              hint: 'Link de Google Maps (opcional)',
+              teclado: TextInputType.url,
+              onChanged: (v) {
+                // (un link largo de Maps trae la dirección: completa la calle y la altura si faltan)
+                final x = direccionDeLinkMapa(v);
+                if (x != null && d.calle.text.trim().isEmpty && d.altura.text.trim().isEmpty) {
+                  d.calle.text = x.$1;
+                  d.altura.text = x.$2;
+                }
+                setState(() {});
+              },
+            ),
+          ),
+          const SizedBox(width: 4),
+          BotonIcono(Ic.pin, size: 17, padding: 7, radius: 8, color: link.isNotEmpty ? p.azul : p.tenue, tooltip: link.isNotEmpty ? 'Probar el link' : 'Buscar la dirección en Google Maps', onTap: () => abrirMapa(d.calle.text, d.altura.text, link: link)),
+        ]),
+        if (d.calle.text.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 5, left: 4),
+            child: Text(
+              lugar != null ? 'Está en tus lugares frecuentes${lugar.link.isNotEmpty ? ' (con su link)' : ''}.' : 'Es nueva: al guardar queda también en tus lugares frecuentes${link.isNotEmpty ? ', con este link' : ''}.',
+              style: ts(11.5, w: w6, c: lugar != null ? p.azul : p.tenue),
+            ),
+          ),
       ]),
     );
   }
@@ -342,22 +485,20 @@ class _ContactosState extends State<_Contactos> {
             ]),
             for (final d in c.direcciones)
               Padding(
-                padding: const EdgeInsets.only(top: 7),
-                // (la dirección se toca: Google Maps —con el link del lugar si está guardado— o copiar)
-                child: Tocable(
-                  tooltip: 'Abrir en Google Maps',
-                  alTocar: (pos) => menuDireccion(context, d.calle, d.altura, link: ed.lugarDe(d.calle, d.altura)?.link ?? '', donde: pos),
-                  child: Row(children: [
-                    Icono(Ic.pin, size: 14, color: p.azul),
+                padding: const EdgeInsets.only(top: 6),
+                // (el 📍 abre el mapa: azul con link, gris sin; el detalle va adelante: «Oficina»)
+                child: Row(children: [
+                  _pinMapa(context, p, d.calle, d.altura, ed.lugarDe(d.calle, d.altura)?.link ?? '', size: 14),
+                  const SizedBox(width: 4),
+                  if (d.detalle.isNotEmpty) ...[
+                    Flexible(flex: 0, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text('${d.detalle}:', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, w: w7, c: _violeta)))),
                     const SizedBox(width: 6),
-                    Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
-                    const SizedBox(width: 6),
-                    _Altura(d.altura),
-                    if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
-                    const SizedBox(width: 8),
-                    Text('Mapa', style: ts(12, w: w7, c: p.azul)),
-                  ]),
-                ),
+                  ],
+                  Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
+                  const SizedBox(width: 6),
+                  _Altura(d.altura),
+                  if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
+                ]),
               ),
             if (c.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
             if ((n > 0 && widget.conPresupuestos) || nt > 0)
@@ -397,6 +538,7 @@ class _LugaresState extends State<_Lugares> {
   final _buscar = TextEditingController();
   final _calle = TextEditingController(), _altura = TextEditingController(), _link = TextEditingController(), _notas = TextEditingController();
   String? _editando;
+  final _claveForm = GlobalKey();
 
   @override
   void initState() {
@@ -424,6 +566,7 @@ class _LugaresState extends State<_Lugares> {
     _link.text = l?.link ?? '';
     _notas.text = l?.notas ?? '';
     setState(() {});
+    _mostrarArriba(_claveForm);
   }
 
   Future<void> _guardar() async {
@@ -468,6 +611,7 @@ class _LugaresState extends State<_Lugares> {
           child: _editando == null
               ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo lugar', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
               : Container(
+                  key: _claveForm,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -499,11 +643,11 @@ class _LugaresState extends State<_Lugares> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        BotonCaja('Probar', tipo: 'secundario', onTap: () => abrirMapa(_calle.text, _altura.text, link: _link.text)),
+                        BotonIcono(Ic.pin, size: 18, padding: 9, radius: 10, color: _link.text.trim().isNotEmpty ? p.azul : p.tenue, tooltip: _link.text.trim().isNotEmpty ? 'Probar el link' : 'Buscar la dirección en Google Maps', onTap: () => abrirMapa(_calle.text, _altura.text, link: _link.text)),
                       ]),
                     ),
                     const SizedBox(height: 10),
-                    _conEtiqueta('Notas (opcional)', Campo(controller: _notas, hint: 'Ej: portero eléctrico, el tablero está en el sótano', lineas: 2, maxLineas: 8, teclado: TextInputType.multiline)),
+                    _conEtiqueta('Notas (opcional)', Campo(controller: _notas, lineas: 5, maxLineas: 14, teclado: TextInputType.multiline)),
                     const SizedBox(height: 14),
                     Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       BotonCaja('Cancelar', tipo: 'secundario', onTap: () => setState(() => _editando = null)),
@@ -548,31 +692,32 @@ class _LugaresState extends State<_Lugares> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tocable(
-              tooltip: l.link.isNotEmpty ? 'Abrir en Google Maps' : 'Buscar en Google Maps',
-              alTocar: (pos) => menuDireccion(context, l.calle, l.altura, link: l.link, donde: pos),
-              child: Row(children: [
-                Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
-                const SizedBox(width: 8),
-                _Altura(l.altura),
-              ]),
-            ),
+            Row(children: [
+              _pinMapa(context, p, l.calle, l.altura, l.link, size: 17),
+              const SizedBox(width: 4),
+              Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
+              const SizedBox(width: 8),
+              _Altura(l.altura),
+            ]),
             const SizedBox(height: 7),
             Wrap(spacing: 6, runSpacing: 6, children: [
               _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
               if (widget.trabajos != null) _Chip('$nt ${nt == 1 ? 'trabajo' : 'trabajos'}'),
               // (los contactos de ahí: un toque a su teléfono)
               for (final c in quienes)
-                c.telefono.isEmpty
-                    ? _Chip(c.nombre, icono: Ic.persona, color: _violeta)
-                    : Tocable(tooltip: '${c.telefono}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(c.nombre, icono: Ic.telefono, color: _violeta)),
+                Builder(builder: (_) {
+                  // (con el detalle de ESTA dirección para ese contacto: «Bratter · Oficina»)
+                  final det = c.direcciones.where((d) => d.clave == l.clave && d.detalle.isNotEmpty).firstOrNull?.detalle;
+                  final texto = det == null ? c.nombre : '${c.nombre} · $det';
+                  return c.telefono.isEmpty
+                      ? _Chip(texto, icono: Ic.persona, color: _violeta)
+                      : Tocable(tooltip: '${c.telefono}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(texto, icono: Ic.telefono, color: _violeta));
+                }),
             ]),
             if (l.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(spacing: 16, runSpacing: 4, children: [
-                // (sin link guardado, Maps busca la dirección)
-                _enlace(p, l.link.isNotEmpty ? 'Abrir mapa' : 'Buscar en el mapa', () => abrirMapa(l.calle, l.altura, link: l.link)),
                 if (n > 0 && widget.conPresupuestos) _enlace(p, 'Ver sus presupuestos', () => Navigator.of(context).pop('p:${l.texto}')),
                 if (nt > 0) _enlace(p, 'Ver sus trabajos', () => Navigator.of(context).pop('t:${l.calle} ${l.altura}'.trim())),
               ]),

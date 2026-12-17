@@ -231,24 +231,26 @@ String etiquetaLugar(Map l) => ('${l['name'] ?? ''}${(l['name2'] ?? '').toString
 
 /// DIRECCIONES DE UN CONTACTO: cada contacto puede tener varias (el encargado, una; el
 /// administrador, una por edificio), y cada una es CALLE + ALTURA por separado:
-///   contacto['addresses'] = [{'street': 'Uriburu', 'altura': '1517'}, …]
+///   contacto['addresses'] = [{'street': 'Uriburu', 'altura': '1517', 'label'?: 'Oficina'}, …]
 /// Los contactos de antes tenían un solo texto 'place' («Uriburu 1517»): se separa solo, primero
 /// buscándolo en [lugares] (Lugares Frecuentes) y si no, cortando el número del final. 'place'
 /// se sigue escribiendo (la primera dirección, en texto) para que una versión vieja de la app
 /// en el otro aparato lo siga mostrando.
 List<Map<String, String>> direccionesDe(Map c, [List<Map<String, dynamic>> lugares = const []]) {
   final out = <Map<String, String>>[];
-  void sumar(String calle, String altura) {
+  void sumar(String calle, String altura, [String detalle = '']) {
     final s = calle.trim(), a = altura.trim();
     if (s.isEmpty && a.isEmpty) return;
     if (out.any((d) => mismaDireccion(d['street'], d['altura'], s, a))) return;
-    out.add({'street': s, 'altura': a});
+    // 'label': un detalle corto de esa dirección («Oficina», «Casa»), si tiene (dic 2026)
+    final l = detalle.trim().replaceAll(RegExp(r'\s+'), ' ');
+    out.add({'street': s, 'altura': a, if (l.isNotEmpty) 'label': l.length > 60 ? l.substring(0, 60) : l});
   }
 
   final ds = c['addresses'];
   if (ds is List) {
     for (final d in ds.take(30)) {
-      if (d is Map) sumar((d['street'] ?? '').toString(), (d['altura'] ?? '').toString());
+      if (d is Map) sumar((d['street'] ?? '').toString(), (d['altura'] ?? '').toString(), (d['label'] ?? '').toString());
     }
     return out;
   }

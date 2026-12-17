@@ -10,7 +10,7 @@
 //               startTime, endTime, destinations[], description, income, expense, status,
 //               noCharge, createdAt, updatedAt y los campos del primer destino).
 //    lugares    Lugares Frecuentes: name, name2, altura, link, description, profiles[].
-//    contactos  name, phone, description, addresses[{street, altura}] (sus direcciones: el
+//    contactos  name, phone, description, addresses[{street, altura, label?}] (sus direcciones: el
 //               encargado una, el administrador varias; calle y altura SEPARADAS) y place
 //               (la primera, en texto: solo para que una versión vieja de la app la muestre).
 //    RELACIÓN contactos ↔ lugares: es por la DIRECCIÓN (calle + altura, mismaDireccion de
@@ -863,7 +863,7 @@ class Registro extends ChangeNotifier {
         for (final c in contactos) {
           final ds = direccionesDe(c);
           if (!ds.any((d) => mismaDireccion(d['street'], d['altura'], calleV, altV))) continue;
-          _ponerDirecciones(c, [for (final d in ds) mismaDireccion(d['street'], d['altura'], calleV, altV) ? {'street': calleN, 'altura': altN} : d]);
+          _ponerDirecciones(c, [for (final d in ds) mismaDireccion(d['street'], d['altura'], calleV, altV) ? {...d, 'street': calleN, 'altura': altN} : d]);
         }
       }
       lugares[indice] = l;

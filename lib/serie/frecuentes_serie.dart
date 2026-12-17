@@ -8,7 +8,8 @@
 //  el celular). Gastos no tiene contactos ni lugares.
 //
 //  QUÉ SE COMPARTE (lo que tienen las dos):
-//    · contacto: nombre, teléfono, notas y direcciones (calle + altura). Lo que solo tiene
+//    · contacto: nombre, teléfono, notas y direcciones (calle + altura + su detalle corto:
+//      «Oficina», «Casa»). Lo que solo tiene
 //      Presupuestos (email, CUIT, con quién tratás, piso/depto) queda allá, sin tocarse.
 //    · lugar: calle (en Trabajo, «Calle y Esquina» si tiene esquina), altura, link de Google Maps
 //      y notas. Los entornos del lugar (solo Trabajo) quedan en Trabajo.
@@ -43,9 +44,11 @@ import '../trabajo/datos/util.dart' show nombreLugar;
 class _C {
   _C(this.nombre, this.telefono, this.notas, this.dirs);
   final String nombre, telefono, notas;
-  final List<(String, String)> dirs;
+  /// (calle, altura, detalle): el detalle es «Oficina», «Casa»… ('label' en Trabajo, 'detalle' en
+  /// Presupuestos).
+  final List<(String, String, String)> dirs;
   String get clave => normalFrec(nombre);
-  String get firma => jsonEncode([nombre, telefono, notas, [for (final d in dirs) '${d.$1}|${d.$2}']]);
+  String get firma => jsonEncode([nombre, telefono, notas, [for (final d in dirs) '${d.$1}|${d.$2}|${d.$3}']]);
 }
 
 /// Lugar en la forma común.
@@ -80,7 +83,7 @@ class FrecuentesSerie {
   // ── lectura ──
   List<_C> _contactosT() => [
         for (final c in registro.contactos)
-          if (_s(c['name']).isNotEmpty) _C(_s(c['name']), _s(c['phone']), _textoT(c['description']), [for (final d in registro.direccionesContacto(c)) (_s(d['street']), _s(d['altura']))]),
+          if (_s(c['name']).isNotEmpty) _C(_s(c['name']), _s(c['phone']), _textoT(c['description']), [for (final d in registro.direccionesContacto(c)) (_s(d['street']), _s(d['altura']), _s(d['label']))]),
       ];
   List<_L> _lugaresT() => [
         for (final l in registro.lugares)
@@ -88,7 +91,7 @@ class FrecuentesSerie {
       ];
   List<_C> _contactosP() => [
         for (final c in editor.contactos)
-          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), _textoP(c.notas), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim())]),
+          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), _textoP(c.notas), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())]),
       ];
   List<_L> _lugaresP() => [
         for (final l in editor.lugares) _L(l.calle.trim(), l.altura.trim(), l.link.trim(), _textoP(l.notas)),
@@ -151,7 +154,12 @@ class FrecuentesSerie {
         } else if (a != null && b != null) {
           final dirs = [...a.dirs];
           for (final d in b.dirs) {
-            if (!dirs.any((x) => claveLugar(x.$1, x.$2) == claveLugar(d.$1, d.$2))) dirs.add(d);
+            final i = dirs.indexWhere((x) => claveLugar(x.$1, x.$2) == claveLugar(d.$1, d.$2));
+            if (i < 0) {
+              dirs.add(d);
+            } else if (dirs[i].$3.isEmpty && d.$3.isNotEmpty) {
+              dirs[i] = (dirs[i].$1, dirs[i].$2, d.$3); // (el detalle que tenga uno de los dos)
+            }
           }
           final m = _C(a.nombre, a.telefono.isNotEmpty ? a.telefono : b.telefono, a.notas.isNotEmpty ? a.notas : b.notas, dirs.take(maxDirecciones).toList());
           if (m.firma != a.firma) _ponerContactoT(m);
@@ -239,12 +247,12 @@ class FrecuentesSerie {
     final i = registro.contactos.indexWhere((x) => normalFrec(_s(x['name'])) == buscar);
     if (i >= 0) {
       final x = registro.contactos[i];
-      final actual = _C(_s(x['name']), _s(x['phone']), _textoT(x['description']), [for (final d in registro.direccionesContacto(x)) (_s(d['street']), _s(d['altura']))]);
+      final actual = _C(_s(x['name']), _s(x['phone']), _textoT(x['description']), [for (final d in registro.direccionesContacto(x)) (_s(d['street']), _s(d['altura']), _s(d['label']))]);
       if (actual.firma == c.firma) return;
     }
     // (si el texto de la nota no cambió, se deja la de Trabajo con su formato)
     final nota = i >= 0 && _textoT(registro.contactos[i]['description']) == c.notas ? _s(registro.contactos[i]['description']) : _htmlT(c.notas);
-    registro.guardarContacto(i, nombre: c.nombre, telefono: c.telefono, descripcion: nota, direcciones: [for (final d in c.dirs) {'street': d.$1, 'altura': d.$2}]);
+    registro.guardarContacto(i, nombre: c.nombre, telefono: c.telefono, descripcion: nota, direcciones: [for (final d in c.dirs) {'street': d.$1, 'altura': d.$2, if (d.$3.isNotEmpty) 'label': d.$3}]);
   }
 
   void _sacarContactoT(String clave) {
@@ -278,7 +286,7 @@ class FrecuentesSerie {
     final buscar = claveVieja ?? c.clave;
     final x = editor.contactos.where((y) => normalFrec(y.nombre) == buscar).firstOrNull;
     if (x != null) {
-      final actual = _C(x.nombre.trim(), x.telefono.trim(), _textoP(x.notas), [for (final d in x.direcciones) (d.calle.trim(), d.altura.trim())]);
+      final actual = _C(x.nombre.trim(), x.telefono.trim(), _textoP(x.notas), [for (final d in x.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())]);
       if (actual.firma == c.firma) return;
       // se conserva el piso/depto de las direcciones que siguen
       final deptos = {for (final d in x.direcciones) d.clave: d.depto};
@@ -288,10 +296,10 @@ class FrecuentesSerie {
         ..notas = c.notas;
       x.direcciones
         ..clear()
-        ..addAll([for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, depto: deptos[claveLugar(d.$1, d.$2)] ?? '')]);
+        ..addAll([for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, depto: deptos[claveLugar(d.$1, d.$2)] ?? '', detalle: d.$3)]);
       editor.guardarContacto(x);
     } else {
-      editor.guardarContacto(Contacto(nombre: c.nombre, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2)]));
+      editor.guardarContacto(Contacto(nombre: c.nombre, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, detalle: d.$3)]));
     }
   }
 

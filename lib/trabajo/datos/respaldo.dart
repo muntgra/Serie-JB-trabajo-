@@ -149,7 +149,7 @@ Respaldo parsearRespaldo(dynamic data) {
           if (c['addresses'] is List)
             'addresses': [
               for (final d in (c['addresses'] as List).take(30))
-                if (d is Map) {'street': _str(d['street']), 'altura': _str(d['altura'])},
+                if (d is Map) {'street': _str(d['street']), 'altura': _str(d['altura']), if (_str(d['label']).trim().isNotEmpty) 'label': _str(d['label']).trim()},
             ],
         }
     ];

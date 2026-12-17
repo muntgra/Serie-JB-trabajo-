@@ -8,8 +8,9 @@
 //  · LUGAR = un edificio o una casa: CALLE y ALTURA separadas (como en el Registro de Trabajo),
 //    el link de Google Maps y notas («portero 4B», «el tablero está en el sótano»).
 //  · CONTACTO = una persona: nombre, teléfono, email, CUIT/DNI, con quién se trata y notas, y SUS
-//    DIRECCIONES (calle + altura + piso/depto): un cliente puede tener varias (su casa, su
-//    local) y en un mismo edificio puede haber varios clientes (Ecuador 1460: 12A y 15G).
+//    DIRECCIONES (calle + altura + piso/depto + un detalle corto: «Oficina», «Casa»): un cliente
+//    puede tener varias (su casa, su local) y en un mismo edificio puede haber varios clientes
+//    (Ecuador 1460: 12A y 15G).
 //  · RELACIÓN: por la dirección (calle + altura, sin importar tildes ni mayúsculas). Un lugar
 //    muestra los contactos que viven ahí; en el formulario, al elegir un lugar, sus contactos
 //    aparecen primero.
@@ -104,13 +105,16 @@ class Lugar {
   }
 }
 
-/// Una dirección de un contacto.
+/// Una dirección de un contacto. [detalle]: qué es esa dirección para ese contacto, corto
+/// («Oficina», «Casa», «Local»), si tiene: un administrador con su oficina en una calle y su casa
+/// en otra (dic 2026). Es la misma que el 'label' de Registro de Trabajo (lib/serie/
+/// frecuentes_serie.dart las mantiene iguales).
 class Direccion {
-  Direccion({this.calle = '', this.altura = '', this.depto = ''});
-  String calle, altura, depto;
+  Direccion({this.calle = '', this.altura = '', this.depto = '', this.detalle = ''});
+  String calle, altura, depto, detalle;
   String get clave => claveLugar(calle, altura);
   String get texto => textoDireccion(calle, altura, depto);
-  Map<String, dynamic> toJson() => {'calle': calle, 'altura': altura, 'depto': depto};
+  Map<String, dynamic> toJson() => {'calle': calle, 'altura': altura, 'depto': depto, if (detalle.isNotEmpty) 'detalle': detalle};
 }
 
 class Contacto {
@@ -151,7 +155,7 @@ class Contacto {
       direcciones: [
         if (ds is List)
           for (final x in ds.whereType<Map>().take(maxDirecciones))
-            if (_str(x['calle'], 200).trim().isNotEmpty) Direccion(calle: _str(x['calle'], 200).trim(), altura: _str(x['altura'], 20).trim(), depto: _str(x['depto'], 100).trim()),
+            if (_str(x['calle'], 200).trim().isNotEmpty) Direccion(calle: _str(x['calle'], 200).trim(), altura: _str(x['altura'], 20).trim(), depto: _str(x['depto'], 100).trim(), detalle: _str(x['detalle'], 60).trim()),
       ],
       modificado: _hora(d['modificado']),
     );
