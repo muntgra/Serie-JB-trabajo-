@@ -77,6 +77,7 @@ void main() {
       expect(p.trabajo, isNull);
       expect(p.gastos, isNotNull);
       expect(p.presupuestos, isNotNull);
+      expect(p.fallidas, ['Registro de Trabajo'], reason: 'se avisa qué parte no se pudo leer');
     });
 
     testWidgets('importar en la app vacía: entran las tres secciones de una', (t) async {
@@ -122,7 +123,8 @@ void main() {
       await t.tap(find.text('Entendido'));
       await t.pumpAndSettle();
       await hecho;
-      expect(r.jornadas, isEmpty, reason: 'reemplazar deja Trabajo como el respaldo');
+      // (dic 2026) un respaldo SIN jornadas no te deja sin las tuyas: esa sección suma
+      expect(r.jornadas.length, 4, reason: 'una parte vacía del respaldo nunca borra lo que hay');
       expect(g.entries, isNotEmpty);
       expect(e.lista, isNotEmpty);
     });

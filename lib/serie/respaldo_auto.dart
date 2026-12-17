@@ -19,6 +19,10 @@
 //  si el contenido no cambió (solo cambió lo que se mira: mes, filtros…), no escribe nada. Se
 //  escribe primero a un archivo «.tmp» y después se reemplaza (un corte de luz no deja un archivo
 //  a medias). Al cerrar la app ([guardarYa]) se escribe enseguida lo pendiente.
+//  RED DE SEGURIDAD (dic 2026): si de un respaldo al siguiente desaparece MÁS DE LA MITAD de lo
+//  guardado (jornadas, movimientos, presupuestos, contactos…), antes de pisar «lo último» se deja
+//  una copia aparte, «Serie JB - Antes de un cambio grande AAAA-MM-DD HH-MM.json», que no se poda:
+//  un «Reemplazar todo» con el archivo equivocado o un borrado sin querer se recuperan de ahí.
 //  Nunca molesta: si no se puede escribir (disco lleno, permiso), queda en [error] y reintenta
 //  con el próximo cambio; los datos de cada sección siguen en su lugar de siempre.
 // =====================================================================================
@@ -62,6 +66,8 @@ class RespaldoAuto {
   Timer? _t;
   String? _huella;
   bool _activo = false;
+  /// Cuántas cosas tenía el último respaldo escrito (ver [_cuenta]); null = todavía no se sabe.
+  int? _cantidad;
   /// El último problema al escribir (null si anduvo bien).
   String? error;
   /// Cuándo se escribió por última vez.
@@ -113,6 +119,14 @@ class RespaldoAuto {
       final huella = sha256.convert(utf8.encode(jsonEncode(_sinHoras(partes)))).toString();
       if (huella == _huella && archivo.existsSync()) return false;
       final ahora = DateTime.now();
+      // red de seguridad: ¿desapareció más de la mitad? → copia aparte de lo que había
+      final n = _cuenta(partes);
+      _cantidad ??= _cuentaDelArchivo();
+      if (_cantidad != null && _cantidad! >= 10 && n * 2 < _cantidad! && archivo.existsSync()) {
+        String dos(int x) => x.toString().padLeft(2, '0');
+        final nombre = 'Serie JB - Antes de un cambio grande ${ahora.year}-${dos(ahora.month)}-${dos(ahora.day)} ${dos(ahora.hour)}-${dos(ahora.minute)}.json';
+        archivo.copySync('$carpeta$_sep$nombre');
+      }
       final texto = const JsonEncoder.withIndent(' ').convert({
         'type': tipoRespaldoSerie,
         'app': 'Serie JB (Trabajo) - Javier Boccanera',
@@ -128,12 +142,40 @@ class RespaldoAuto {
       final leeme = File('${dir.path}${_sep}LEEME.txt');
       if (!leeme.existsSync()) leeme.writeAsStringSync(_leeme, flush: true);
       _huella = huella;
+      _cantidad = n;
       ultimo = ahora;
       error = null;
       return true;
     } catch (e) {
       error = '$e';
       return false;
+    }
+  }
+
+  /// Cuántas cosas hay en las partes: la suma de todas las listas de primer nivel de cada sección
+  /// (jornadas, contactos, lugares, movimientos, presupuestos…).
+  static int _cuenta(Map<String, Object?> partes) {
+    var n = 0;
+    for (final v in partes.values) {
+      if (v is Map) {
+        for (final x in v.values) {
+          if (x is List) n += x.length;
+          if (x is Map) n += x.length;
+        }
+      }
+    }
+    return n;
+  }
+
+  /// [_cuenta] del respaldo automático que ya está en la carpeta (de la vez anterior).
+  int? _cuentaDelArchivo() {
+    try {
+      if (!archivo.existsSync()) return null;
+      final d = jsonDecode(archivo.readAsStringSync());
+      if (d is! Map) return null;
+      return _cuenta({'trabajo': d['trabajo'], 'gastos': d['gastos'], 'presupuestos': d['presupuestos']});
+    } catch (_) {
+      return null;
     }
   }
 

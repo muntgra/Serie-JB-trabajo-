@@ -74,6 +74,9 @@ class PartesSerie {
   rg.Respaldo? gastos;
   Base? presupuestos;
   int savedAt = 0;
+  /// Las partes que el archivo TRAÍA pero no se pudieron leer (archivo dañado o editado a mano):
+  /// esas secciones quedan como estaban y se avisa.
+  final fallidas = <String>[];
 
   bool get vacio => trabajo == null && gastos == null && presupuestos == null;
 
@@ -95,10 +98,13 @@ PartesSerie? leerRespaldoSerie(Object? d) {
   try {
     if (d['trabajo'] != null) p.trabajo = rt.parsearRespaldo(d['trabajo']);
   } catch (_) {}
+  if (d['trabajo'] != null && p.trabajo == null) p.fallidas.add('Registro de Trabajo');
   try {
     if (d['gastos'] != null) p.gastos = rg.parsearRespaldo(d['gastos']).respaldo;
   } catch (_) {}
+  if (d['gastos'] != null && p.gastos == null) p.fallidas.add('Registro de Gastos');
   p.presupuestos = leerBase(d['presupuestos']);
+  if (d['presupuestos'] != null && p.presupuestos == null) p.fallidas.add('Presupuestos');
   return p;
 }
 
@@ -338,6 +344,9 @@ class RespaldoSerie {
       modo = m;
     }
     final hecho = <String>[];
+    // (NUNCA SE BORRA POR UN RESPALDO VACÍO: si una parte no trae nada de lo principal y acá sí
+    // hay, esa sección SUMA en vez de reemplazar —un respaldo con una sección vacía o mal
+    // armada no puede dejarte sin tus jornadas o presupuestos—. Gastos ya lo hacía.)
     // Registro de Trabajo
     final t = p.trabajo;
     if (t != null) {
@@ -345,7 +354,8 @@ class RespaldoSerie {
       try {
         registro.almacen?.copiaAntesDeImportar();
       } catch (_) {}
-      registro.aplicarRespaldo(t, t.legacy ? 'merge' : modo);
+      final vacio = t.jobs.isEmpty && registro.jornadas.isNotEmpty;
+      registro.aplicarRespaldo(t, (t.legacy || vacio) ? 'merge' : modo);
       await registro.guardarAhora();
       hecho.add('Registro de Trabajo: ${_n(t.jobs.length, 'jornada', 'jornadas')}');
     }
@@ -365,12 +375,13 @@ class RespaldoSerie {
     // Presupuestos (importarBase ya guarda una copia interna antes)
     final b = p.presupuestos;
     if (b != null) {
-      editor.importarBase(b, reemplazar: modo == 'replace');
+      editor.importarBase(b, reemplazar: modo == 'replace' && !(b.lista.isEmpty && editor.lista.isNotEmpty));
       await editor.guardarAhora();
       hecho.add('Presupuestos: ${_n(b.lista.length, 'presupuesto', 'presupuestos')}');
     }
     if (!context.mounted) return true;
-    await _dialogo(context, 'Importación exitosa', '${modo == 'replace' ? 'Se restauró' : 'Se sumó'} el respaldo de Serie JB:\n\n${hecho.join('\n')}\n\nYa quedó guardado en la aplicación.');
+    final aviso = p.fallidas.isEmpty ? '' : '\n\nOJO: en el archivo, ${p.fallidas.join(' y ')} no se pudo leer (está dañado). Esa parte quedó como estaba, sin tocar.';
+    await _dialogo(context, 'Importación exitosa', '${modo == 'replace' ? 'Se restauró' : 'Se sumó'} el respaldo de Serie JB:\n\n${hecho.join('\n')}$aviso\n\nYa quedó guardado en la aplicación.');
     return true;
   }
 }

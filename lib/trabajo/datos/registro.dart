@@ -998,7 +998,13 @@ class Registro extends ChangeNotifier {
       gruposL.putIfAbsent(claveL(l), () => []).add(l);
     }
     for (final g in gruposL.values.where((g) => g.length > 1)) {
-      g.sort((a, b) => claveLugar(a).compareTo(claveLugar(b)));
+      // (orden fijo: por nombre y, si es el mismo, el que ya estaba primero)
+      final pos = {for (final (i, l) in lugares.indexed) identityHashCode(l): i};
+      int orden(Map a, Map b) {
+        final c = claveLugar(a).compareTo(claveLugar(b));
+        return c != 0 ? c : pos[identityHashCode(a)]!.compareTo(pos[identityHashCode(b)]!);
+      }
+      g.sort(orden);
       final q = g.first;
       for (final o in g.skip(1)) {
         if ((q['link'] ?? '').toString().isEmpty && (o['link'] ?? '').toString().isNotEmpty) q['link'] = o['link'];
@@ -1017,7 +1023,11 @@ class Registro extends ChangeNotifier {
       gruposC.putIfAbsent(n, () => []).add(c);
     }
     for (final g in gruposC.values.where((g) => g.length > 1)) {
-      g.sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+      final pos = {for (final (i, c) in contactos.indexed) identityHashCode(c): i};
+      g.sort((a, b) {
+        final c = '${a['name']}'.compareTo('${b['name']}');
+        return c != 0 ? c : pos[identityHashCode(a)]!.compareTo(pos[identityHashCode(b)]!);
+      });
       final q = g.first;
       final nombre = '${q['name']}';
       final dirs = [...direccionesDe(q, lugares)];
@@ -1128,19 +1138,11 @@ class Registro extends ChangeNotifier {
         _iaGuardado = true;
       }
     } else {
-      if (snap.locations != null) {
-        String key(Map l) => [l['name'], l['name2'] ?? '', l['altura'] ?? ''].join('|').toLowerCase();
-        final have = lugares.map(key).toSet();
-        for (final l in snap.locations!) {
-          if (have.add(key(l))) lugares.add(l);
-        }
-      }
-      if (snap.contacts != null) {
-        final have = contactos.map((c) => c['name'].toString().toLowerCase()).toSet();
-        for (final c in snap.contacts!) {
-          if (have.add(c['name'].toString().toLowerCase())) contactos.add(_conDirecciones(c));
-        }
-      }
+      // (los del respaldo se AGREGAN todos y después unirRepetidos —abajo— junta cada uno con
+      // el que ya estaba: lo que ya tenías manda y el respaldo completa lo que te faltaba —un
+      // teléfono, el link del mapa, una dirección—, en vez de ignorarlo)
+      if (snap.locations != null) lugares.addAll(snap.locations!);
+      if (snap.contacts != null) contactos.addAll([for (final c in snap.contacts!) _conDirecciones(c)]);
       if (snap.profiles != null) {
         snap.profiles!.forEach((p, c) {
           if (!entornos.containsKey(p)) {

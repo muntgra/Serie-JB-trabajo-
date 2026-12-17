@@ -105,6 +105,44 @@ void main() {
     expect(p!.vacio, isTrue);
   });
 
+  test('respaldo automático: si desaparece más de la mitad, deja aparte una copia de lo que había', () {
+    final dir = Directory.systemTemp.createTempSync('auto_grande_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final a = RespaldoAuto(registro: _trabajo(), gastos: gastosInventados(), editor: presupuestosInventados(), carpeta: dir.path);
+    expect(a.guardarYa(), isTrue);
+    bool hayCopia() => dir.listSync().any((x) => x.path.contains('Antes de un cambio grande'));
+    expect(hayCopia(), isFalse);
+    // (la app «se vacía»: otra sesión, sin nada)
+    final b = RespaldoAuto(registro: Registro(), gastos: Gastos(), editor: Editor(), carpeta: dir.path);
+    expect(b.guardarYa(), isTrue);
+    expect(hayCopia(), isTrue);
+    final copia = dir.listSync().whereType<File>().firstWhere((x) => x.path.contains('Antes de un cambio grande'));
+    expect(leerRespaldoSerie(jsonDecode(copia.readAsStringSync()))!.trabajo!.jobs.length, 4, reason: 'la copia tiene lo de antes');
+  });
+
+  test('importar el respaldo de Trabajo SUMANDO completa lo que le faltaba a un contacto o lugar', () {
+    final r = Registro()
+      ..cargar({
+        'type': 'boccanera_backup_v2',
+        'jobs': [],
+        'locations': [{'name': 'Calle Ficticia', 'altura': '10', 'link': '', 'description': '', 'profiles': []}],
+        'contacts': [{'name': 'Contacto Inventado', 'phone': '', 'description': '', 'addresses': []}],
+      });
+    final snap = rt.parsearRespaldo({
+      'type': 'boccanera_backup_v2',
+      'jobs': [],
+      'locations': [{'name': 'calle ficticia', 'altura': '10', 'link': 'https://maps.app.goo.gl/inventado', 'description': '', 'profiles': []}],
+      'contacts': [{'name': 'contacto inventado', 'phone': '11 0000-0099', 'description': '', 'addresses': [{'street': 'Calle Ficticia', 'altura': '10'}]}],
+    });
+    r.aplicarRespaldo(snap, 'merge');
+    expect(r.contactos, hasLength(1));
+    expect(r.contactos.single['name'], 'Contacto Inventado', reason: 'lo que ya tenías manda');
+    expect(r.contactos.single['phone'], '11 0000-0099');
+    expect(r.direccionesContacto(r.contactos.single).single['street'], 'Calle Ficticia');
+    expect(r.lugares, hasLength(1));
+    expect(r.lugares.single['link'], 'https://maps.app.goo.gl/inventado');
+  });
+
   test('respaldo automático: escribe todo, uno por día, un LEEME, y no reescribe si nada cambió', () {
     final dir = Directory.systemTemp.createTempSync('auto_');
     final r = _trabajo(), g = gastosInventados(), e = presupuestosInventados();
