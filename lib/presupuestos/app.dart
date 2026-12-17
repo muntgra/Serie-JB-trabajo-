@@ -25,7 +25,10 @@ import 'ui/intro.dart';
 import 'ui/navegacion.dart';
 
 class SeccionPresupuestos extends StatefulWidget {
-  const SeccionPresupuestos({super.key, required this.editor, this.sincro, required this.nav, this.intro = false, this.alTema});
+  const SeccionPresupuestos({super.key, required this.editor, this.sincro, required this.nav, this.inicio, this.intro = false, this.alTema});
+  /// La pantalla principal de la sección (Serie JB la usa para «Ver sus presupuestos» desde la
+  /// pantalla general).
+  final GlobalKey<InicioState>? inicio;
   final Editor editor;
   final Sincronizador? sincro;
   /// El Navigator de la sección (Serie JB lo usa para el «atrás» del celular y para saber si hay
@@ -96,7 +99,7 @@ class _SeccionPresupuestosState extends State<SeccionPresupuestos> {
               child: BotonesMouse(
                 child: Navigator(
                   key: widget.nav,
-                  onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => Inicio(editor: widget.editor, sincro: widget.sincro)),
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => Inicio(key: widget.inicio, editor: widget.editor, sincro: widget.sincro)),
                 ),
               ),
             ),

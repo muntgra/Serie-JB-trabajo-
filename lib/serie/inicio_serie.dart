@@ -26,9 +26,10 @@ import 'package:flutter/material.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/util.dart' as ug show money, moneyShort;
 import '../presupuestos/datos/editor.dart';
-import '../presupuestos/ui/frecuentes_ui.dart' show abrirContactos, abrirLugares;
+import '../presupuestos/ui/frecuentes_ui.dart' show TrabajosFrecuentes, abrirContactos, abrirLugares;
 import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
+import '../trabajo/datos/util.dart' show normalizar;
 import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'respaldo_auto.dart';
@@ -75,7 +76,7 @@ String fechaCorta(String iso) {
 }
 
 class InicioSerie extends StatelessWidget {
-  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, this.sincro, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto});
+  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, this.sincro, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto, this.alVerTrabajos, this.alVerPresupuestos});
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
@@ -88,6 +89,19 @@ class InicioSerie extends StatelessWidget {
   /// Los botones de los avisos (los hace el marco: pueden preguntar la fuente o abrir una sección).
   final Future<void> Function(BuildContext, Aviso) alAnotar;
   final Future<void> Function(BuildContext, Aviso) alPresupuesto;
+  /// Contactos / Lugares → «Ver sus trabajos» (texto, ¿es un contacto?) y «Ver sus presupuestos».
+  final Future<void> Function(String texto, bool contacto)? alVerTrabajos;
+  final Future<void> Function(String texto)? alVerPresupuestos;
+
+  /// Los trabajos de Registro de Trabajo de cada contacto / lugar (para sus ventanas).
+  TrabajosFrecuentes _trabajos({required bool contacto}) => TrabajosFrecuentes(
+        deContacto: registro.trabajosDeContacto,
+        enLugar: (calle, altura) {
+          final c = normalizar(calle), a = altura.trim();
+          return registro.jornadas.values.where((j) => Registro.destinosDe(j).any((d) => normalizar('${d['location'] ?? ''}') == c && '${d['altura'] ?? ''}'.trim() == a)).length;
+        },
+        alVer: (t) => alVerTrabajos?.call(t, contacto),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +234,7 @@ class InicioSerie extends StatelessWidget {
                             titulo: 'Contactos',
                             sub: '${_plural(editor.contactos.length, 'contacto', 'contactos')} · Trabajo y Presupuestos',
                             angosto: angosto,
-                            alTocar: () => abrirContactos(context, editor),
+                            alTocar: () => abrirContactos(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: true)),
                           ),
                           _Mosaico(
                             icono: Ic.pin,
@@ -228,7 +242,7 @@ class InicioSerie extends StatelessWidget {
                             titulo: 'Lugares frecuentes',
                             sub: '${_plural(editor.lugares.length, 'lugar', 'lugares')} · Trabajo y Presupuestos',
                             angosto: angosto,
-                            alTocar: () => abrirLugares(context, editor),
+                            alTocar: () => abrirLugares(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: false)),
                           ),
                         ];
                         if (angosto) {

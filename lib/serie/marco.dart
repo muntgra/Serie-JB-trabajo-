@@ -48,6 +48,7 @@ import '../gastos/ui/estilo.dart' as eg show elegir;
 import '../presupuestos/app.dart';
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/datos/red.dart' as rp;
+import '../presupuestos/ui/inicio.dart' as pi show InicioState;
 import '../presupuestos/ui/navegacion.dart' as np;
 import '../trabajo/app.dart';
 import '../trabajo/datos/red.dart' as rt;
@@ -187,6 +188,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   final _navs = {for (final s in Seccion.values) s: GlobalKey<NavigatorState>()};
   final _scopes = {for (final s in Seccion.values) s: FocusScopeNode(debugLabel: 'serie-${s.clave}')};
   final _inicioTrabajo = GlobalKey<it.InicioState>();
+  final _inicioPresupuestos = GlobalKey<pi.InicioState>();
   /// Secciones ya armadas (se arman la primera vez que se muestran).
   final _armadas = <Seccion>{};
   /// Si el tema de cada sección quedó oscuro (para el cartel de avisos y la barra de Windows).
@@ -480,6 +482,27 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       widget.gastos.borrarMovimiento(id);
       _cerrarToast();
     });
+  }
+
+  /// Contactos / Lugares de la pantalla general → «Ver sus trabajos»: va a Registro de Trabajo con
+  /// el historial de ese contacto o las jornadas de esa dirección.
+  Future<void> _verTrabajos(String texto, bool contacto) async {
+    final c = await _contextoDe(Seccion.trabajo);
+    if (c == null || !mounted) return;
+    for (var i = 0; i < 3 && _inicioTrabajo.currentState == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    _inicioTrabajo.currentState?.verTrabajosDe(texto, contacto: contacto);
+  }
+
+  /// … → «Ver sus presupuestos»: va a Presupuestos con ese contacto o esa dirección buscados.
+  Future<void> _verPresupuestos(String texto) async {
+    final c = await _contextoDe(Seccion.presupuestos);
+    if (c == null || !mounted) return;
+    for (var i = 0; i < 3 && _inicioPresupuestos.currentState == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    _inicioPresupuestos.currentState?.verPresupuestos(texto);
   }
 
   void _hacerPresupuesto(Aviso a) {
@@ -919,7 +942,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       Seccion.inicio => const SizedBox.shrink(),
       Seccion.trabajo => SeccionTrabajo(registro: widget.registro, sincro: widget.sincroTrabajo, nav: _navs[s]!, inicio: _inicioTrabajo, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
       Seccion.gastos => SeccionGastos(gastos: widget.gastos, sincro: widget.sincroGastos, nav: _navs[s]!, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
-      Seccion.presupuestos => SeccionPresupuestos(editor: widget.editor, sincro: widget.sincroPresupuestos, nav: _navs[s]!, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
+      Seccion.presupuestos => SeccionPresupuestos(editor: widget.editor, sincro: widget.sincroPresupuestos, nav: _navs[s]!, inicio: _inicioPresupuestos, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
     };
   }
 
@@ -959,6 +982,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           sincro: _sincro,
           alAnotar: (c, a) => a.tipo == TipoAviso.trabajo ? _anotarEnTrabajo(a) : _anotarEnGastos(a),
           alPresupuesto: (c, a) async => _hacerPresupuesto(a),
+          alVerTrabajos: _verTrabajos,
+          alVerPresupuestos: _verPresupuestos,
         ),
       ),
       // letra del sistema muy grande: se respeta hasta un 20 % más (más que eso desarma las pantallas)

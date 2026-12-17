@@ -7,6 +7,9 @@
 //   abrirImprimir     «Imprimir / PDF»: filtros, resumen y cuadro de impresión.
 //   abrirLugares      Lugares Frecuentes: agregar / editar, entornos (puntos), buscar, borrar.
 //   abrirContactos    Contactos: agregar / editar, edificio, notas, trabajos, ver historial.
+//                     (dic 2026: el teléfono se toca → WhatsApp / llamar / copiar, y cada dirección
+//                     → Google Maps, con el link del lugar o buscando la dirección; lo mismo en
+//                     Lugares. Las acciones están en lib/serie/enlaces.dart.)
 //   abrirPromptIA     Prompt para la IA: pasos, qué lleva, vista previa y copiar.
 //   abrirPegarIA      Pegar el código de la IA: cómo se entendió, avisos y nuevos de la base.
 //   pedirNombreEntorno / borrarEntorno / elegirColorEntorno   entornos de trabajo.
@@ -29,6 +32,7 @@ import 'estilo.dart';
 import 'iconos.dart';
 import 'nota_vista.dart';
 import '../../serie/compartir.dart';
+import '../../serie/enlaces.dart';
 import '../../serie/secciones.dart' show esCelular;
 
 // =====================================================================================
@@ -614,11 +618,25 @@ class _LugaresState extends State<_Lugares> {
         // calle (y debajo, sus contactos) · la altura aparte, en su recuadro
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(nombreLugar(l), style: ts(14, w: w7, c: p.fuerte)),
+            // (la calle se toca: Google Maps —con su link o buscando la dirección— o copiar)
+            Tocable(
+              tooltip: (l['link'] ?? '').toString().isNotEmpty ? 'Abrir en Google Maps' : 'Buscar en Google Maps',
+              alTocar: (pos) => menuDireccion(context, nombreLugar(l), (l['altura'] ?? '').toString(), link: (l['link'] ?? '').toString(), donde: pos),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(nombreLugar(l), style: ts(14, w: w7, c: p.fuerte))),
+                const SizedBox(width: 6),
+                Icono(Ic.pin, size: 13, color: p.azul),
+              ]),
+            ),
             if (contactosAca.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Wrap(spacing: 6, runSpacing: 4, children: [for (final c in contactosAca) ChipPersona(c['name'].toString(), tooltip: (c['phone'] ?? '').toString().isEmpty ? null : c['phone'].toString())]),
+                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                  for (final c in contactosAca)
+                    (c['phone'] ?? '').toString().isEmpty
+                        ? ChipPersona(c['name'].toString())
+                        : Tocable(tooltip: '${c['phone']}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c['phone'].toString(), donde: d), child: ChipPersona(c['name'].toString())),
+                ]),
               ),
           ]),
         ),
@@ -904,12 +922,24 @@ class _ContactosState extends State<_Contactos> {
                   const SizedBox(height: 6),
                   Wrap(spacing: 8, runSpacing: 6, children: [
                     chip(const SizedBox.shrink(), '$n ${n == 1 ? 'Trabajo' : 'Trabajos'}', p.oscuro ? Z.z400 : Z.z600, p.oscuro ? Z.z800 : Z.z100, p.oscuro ? Z.z700 : Z.z200),
-                    if (tel.isNotEmpty) chip(Icono(Ic.telefono, size: 14, color: p.oscuro ? const Color(0xFF34D399) : const Color(0xFF059669)), tel, p.oscuro ? const Color(0xFF34D399) : const Color(0xFF059669), p.oscuro ? const Color(0x1A10B981) : const Color(0xFFECFDF5), p.oscuro ? const Color(0x3310B981) : const Color(0xFFA7F3D0)),
+                    if (tel.isNotEmpty)
+                      Tocable(
+                        tooltip: 'WhatsApp, llamar o copiar',
+                        alTocar: (d) => menuTelefono(context, tel, donde: d),
+                        child: chip(Icono(Ic.telefono, size: 14, color: p.oscuro ? const Color(0xFF34D399) : const Color(0xFF059669)), tel, p.oscuro ? const Color(0xFF34D399) : const Color(0xFF059669), p.oscuro ? const Color(0x1A10B981) : const Color(0xFFECFDF5), p.oscuro ? const Color(0x3310B981) : const Color(0xFFA7F3D0)),
+                      ),
                   ]),
                   // sus direcciones: la calle y, aparte, la altura
                   if (dirs.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 6, children: [for (final d in dirs) ChipDireccion(d)]),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      for (final d in dirs)
+                        Tocable(
+                          tooltip: 'Abrir en Google Maps',
+                          alTocar: (pos) => menuDireccion(context, d['street'] ?? '', d['altura'] ?? '', link: (r.lugarDe(d['street'] ?? '', d['altura'] ?? '')?['link'] ?? '').toString(), donde: pos),
+                          child: ChipDireccion(d),
+                        ),
+                    ]),
                   ],
                 ]),
               ),
@@ -951,7 +981,8 @@ class _ContactosState extends State<_Contactos> {
                             RecuadroAltura(d['altura']!),
                             if (l != null) ...[const SizedBox(width: 8), Tooltip(message: 'Está en tus Lugares Frecuentes', child: Text('★ Frecuente', style: ts(11, w: w7, c: p.tenue)))],
                             const Spacer(),
-                            if (link.isNotEmpty) Pulsable(onTap: () => abrirLink(link), builder: (_, h) => Text('Abrir mapa', style: ts(12, w: w7, c: p.azul, deco: TextDecoration.underline))),
+                            // (sin link guardado, Maps busca la dirección)
+                            Pulsable(onTap: () => abrirMapa(d['street']!, d['altura']!, link: link), builder: (_, h) => Text(link.isNotEmpty ? 'Abrir mapa' : 'Buscar en el mapa', style: ts(12, w: w7, c: p.azul, deco: TextDecoration.underline))),
                           ]),
                         );
                       }),
@@ -1386,10 +1417,11 @@ class _PegarIAState extends State<_PegarIA> {
     final addC = [for (final i in _marcadosC) l.contactosNuevos[i]].where((c) => !r.contactos.any((x) => normalizar(x['name']) == normalizar(c['name']))).toList();
     final addL = [for (final i in _marcadosL) l.lugaresNuevos[i]].where((x) => iaBuscarLugar(r, x['name'].toString(), x['altura'].toString()) == null).toList();
     for (final c in addC) {
-      r.contactos.add({'name': c['name'], 'phone': c['phone'], 'description': '', if ((c['place'] ?? '').toString().isNotEmpty) 'place': c['place'], if (c['addresses'] is List) 'addresses': c['addresses']});
+      // (con su teléfono, su dirección y su nota, como los dictaste)
+      r.contactos.add({'name': c['name'], 'phone': c['phone'], 'description': (c['description'] ?? '').toString(), if ((c['place'] ?? '').toString().isNotEmpty) 'place': c['place'], if (c['addresses'] is List) 'addresses': c['addresses']});
     }
     for (final x in addL) {
-      r.lugares.add({'name': x['name'], 'name2': '', 'altura': x['altura'], 'link': x['link'], 'description': '', 'profiles': r.entornos.keys.where((e) => (x['profiles'] as List).contains(e)).toList()});
+      r.lugares.add({'name': x['name'], 'name2': '', 'altura': x['altura'], 'link': x['link'], 'description': (x['description'] ?? '').toString(), 'profiles': r.entornos.keys.where((e) => (x['profiles'] as List).contains(e)).toList()});
     }
     if (addC.isNotEmpty || addL.isNotEmpty) {
       r.marcarCambio();
@@ -1410,7 +1442,7 @@ class _PegarIAState extends State<_PegarIA> {
       colorIcono: const Color(0xFF8B5CF6),
       ancho: 576,
       cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Pegá el bloque de código que te dio la IA cuando le dijiste «terminé el día».', style: ts(14, c: p.suave)),
+        Text('Pegá el bloque de código que te dio la IA cuando le dijiste «terminé el día» (o «agendame este contacto / este lugar»).', style: ts(14, c: p.suave)),
         const SizedBox(height: 12),
         Campo(
           controller: _codigo,
@@ -1468,9 +1500,12 @@ class _PegarIAState extends State<_PegarIA> {
           flex: 2,
           child: BotonCaja(
             // (en el celular, más corto para que entre)
-            MediaQuery.sizeOf(context).width < 600
-                ? (ok && l.jornadas.length > 1 ? 'Completar 1 de ${l.jornadas.length}' : 'Completar')
-                : (ok && l.jornadas.length > 1 ? 'Completar la jornada 1 de ${l.jornadas.length}' : 'Completar la jornada'),
+            // (código solo con contactos / lugares: los agrega y listo)
+            ok && l.jornadas.isEmpty
+                ? 'Agregar a tu base'
+                : MediaQuery.sizeOf(context).width < 600
+                    ? (ok && l.jornadas.length > 1 ? 'Completar 1 de ${l.jornadas.length}' : 'Completar')
+                    : (ok && l.jornadas.length > 1 ? 'Completar la jornada 1 de ${l.jornadas.length}' : 'Completar la jornada'),
             tipo: 'violeta',
             enabled: ok,
             onTap: _aplicar,
@@ -1487,7 +1522,7 @@ class _PegarIAState extends State<_PegarIA> {
       return medio == null ? base : '$base (${medio.toLowerCase()})';
     }
     final w = <Widget>[
-      Padding(padding: const EdgeInsets.only(bottom: 8), child: Text((l.jornadas.length == 1 ? 'Se entiende así' : 'Trae ${l.jornadas.length} jornadas: se completan de a una').toUpperCase(), style: ts(12, w: w7, c: p.suave, ls: 0.6))),
+      if (l.jornadas.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text((l.jornadas.length == 1 ? 'Se entiende así' : 'Trae ${l.jornadas.length} jornadas: se completan de a una').toUpperCase(), style: ts(12, w: w7, c: p.suave, ls: 0.6))),
     ];
     for (var i = 0; i < l.jornadas.length; i++) {
       final j = l.jornadas[i];
@@ -1574,18 +1609,20 @@ class _PegarIAState extends State<_PegarIA> {
         decoration: BoxDecoration(color: p.oscuro ? Z.b(0.05) : Z.z50, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.borde)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text((nNuevos == 1 ? 'Nuevo: no está en tu base' : 'Nuevos: no están en tu base').toUpperCase(), style: ts(12, w: w7, c: p.suave, ls: 0.6)),
-          Text('Los marcados se agregan a $destino. Los desmarcados quedan solo escritos en la jornada.', style: ts(12, c: p.suave)),
+          Text(l.jornadas.isEmpty ? 'Los marcados se agregan a $destino.' : 'Los marcados se agregan a $destino. Los desmarcados quedan solo escritos en la jornada.', style: ts(12, c: p.suave)),
           for (var i = 0; i < l.contactosNuevos.length; i++)
             fila(_marcadosC.contains(i), () => setState(() => _marcadosC.contains(i) ? _marcadosC.remove(i) : _marcadosC.add(i)), '👤 ${l.contactosNuevos[i]['name']}', [
               'Contacto',
               if ((l.contactosNuevos[i]['place'] ?? '').toString().isNotEmpty) 'dirección: ${l.contactosNuevos[i]['place']}',
               if ((l.contactosNuevos[i]['phone'] ?? '').toString().isNotEmpty) l.contactosNuevos[i]['phone'].toString(),
+              if (notaConTexto(l.contactosNuevos[i]['description']?.toString())) 'con nota',
             ].join(' · ')),
           for (var i = 0; i < l.lugaresNuevos.length; i++)
             fila(_marcadosL.contains(i), () => setState(() => _marcadosL.contains(i) ? _marcadosL.remove(i) : _marcadosL.add(i)), '📍 ${'${l.lugaresNuevos[i]['name']} ${l.lugaresNuevos[i]['altura']}'.trim()}', [
               'Lugar frecuente',
               if ((l.lugaresNuevos[i]['profiles'] as List).isNotEmpty) 'entorno: ${(l.lugaresNuevos[i]['profiles'] as List).join(', ')}',
               (l.lugaresNuevos[i]['link'] ?? '').toString().isNotEmpty ? 'con link de mapa' : 'sin link de mapa (lo agregás después)',
+              if (notaConTexto(l.lugaresNuevos[i]['description']?.toString())) 'con nota',
             ].join(' · ')),
         ]),
       ));

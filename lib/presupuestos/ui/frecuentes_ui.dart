@@ -10,41 +10,69 @@
 //      muestra los contactos que están ahí y cuántos presupuestos se hicieron ahí.
 //  Eliminar pide confirmación y no se vuelve a aprender solo (queda anotado en la base).
 //  Los datos y la lógica están en lib/datos/frecuentes.dart y lib/datos/editor.dart.
+//
+//  AUDITORÍA dic 2026 (Javier: «en contactos ves la dirección pero no podés ir a Google Maps; el
+//  número tendría que abrir WhatsApp»). Ahora, en PC y celular (lib/serie/enlaces.dart):
+//    · el TELÉFONO se toca → WhatsApp / Llamar (celular) / Copiar;
+//    · el MAIL se toca → escribir / copiar;
+//    · cada DIRECCIÓN se toca → Google Maps (con el link del lugar si está guardado; si no, Maps
+//      busca la dirección) / copiar; los lugares sin link también abren el mapa;
+//    · en el formulario del lugar: «Probar» abre el link pegado, y si es un link largo de Maps
+//      completa solo la calle y la altura;
+//    · en Serie JB, desde la pantalla general: cuántos TRABAJOS tiene cada contacto / lugar en
+//      Registro de Trabajo, con «Ver sus trabajos» y «Ver sus presupuestos» (llevan a cada
+//      sección ya filtrada).
 // =====================================================================================
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../datos/editor.dart';
 import '../datos/frecuentes.dart';
-import '../datos/presupuesto.dart' show linkSeguro;
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/enlaces.dart';
 import '../../serie/secciones.dart' show serie;
 
 const _violeta = Color(0xFFA855F7);
 
-Future<void> abrirContactos(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos}) async {
-  final buscar = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Contactos(editor: ed));
-  if (buscar != null) alVerPresupuestos?.call(buscar);
+/// Lo que Serie JB le agrega a estas ventanas desde la pantalla general: los trabajos de
+/// Registro de Trabajo de cada contacto / lugar y cómo ir a verlos.
+class TrabajosFrecuentes {
+  const TrabajosFrecuentes({required this.deContacto, required this.enLugar, required this.alVer});
+  final int Function(String nombre) deContacto;
+  final int Function(String calle, String altura) enLugar;
+  /// Va a Registro de Trabajo con ese contacto (o esa dirección) buscado.
+  final void Function(String buscar) alVer;
 }
 
-Future<void> abrirLugares(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos}) async {
-  final buscar = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Lugares(editor: ed));
-  if (buscar != null) alVerPresupuestos?.call(buscar);
+/// Qué se eligió al cerrar: ver presupuestos ('p:…') o trabajos ('t:…').
+Future<void> abrirContactos(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos, TrabajosFrecuentes? trabajos}) async {
+  final r = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Contactos(editor: ed, trabajos: trabajos, conPresupuestos: alVerPresupuestos != null));
+  _despues(r, alVerPresupuestos, trabajos);
 }
+
+Future<void> abrirLugares(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos, TrabajosFrecuentes? trabajos}) async {
+  final r = await abrirVentana<String>(context, cerrarAfuera: true, builder: (c) => _Lugares(editor: ed, trabajos: trabajos, conPresupuestos: alVerPresupuestos != null));
+  _despues(r, alVerPresupuestos, trabajos);
+}
+
+void _despues(String? r, void Function(String)? alVerPresupuestos, TrabajosFrecuentes? trabajos) {
+  if (r == null) return;
+  if (r.startsWith('t:')) {
+    trabajos?.alVer(r.substring(2));
+  } else {
+    alVerPresupuestos?.call(r.startsWith('p:') ? r.substring(2) : r);
+  }
+}
+
+/// Enlace de texto azul («Ver sus presupuestos», «Abrir mapa»).
+Widget _enlace(Pal p, String texto, VoidCallback alTocar) => Pulsable(onTap: alTocar, builder: (bc, h) => Text(texto, style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null)));
 
 bool _coincide(String q, List<String> partes) {
   final ps = normalFrec(q).split(' ').where((w) => w.isNotEmpty).toList();
   if (ps.isEmpty) return true;
   final t = normalFrec(partes.join(' '));
   return ps.every(t.contains);
-}
-
-Future<void> _abrirLink(String l) async {
-  try {
-    await launchUrl(Uri.parse(linkSeguro(l)), mode: LaunchMode.externalApplication);
-  } catch (_) {}
 }
 
 /// Etiqueta + campo.
@@ -90,8 +118,10 @@ class _Chip extends StatelessWidget {
 // =====================================================================================
 
 class _Contactos extends StatefulWidget {
-  const _Contactos({required this.editor});
+  const _Contactos({required this.editor, this.trabajos, this.conPresupuestos = true});
   final Editor editor;
+  final TrabajosFrecuentes? trabajos;
+  final bool conPresupuestos;
   @override
   State<_Contactos> createState() => _ContactosState();
 }
@@ -240,7 +270,7 @@ class _ContactosState extends State<_Contactos> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(_editando == '' ? 'Nuevo contacto' : 'Editar contacto', style: ts(14, w: w7, c: p.medio)),
         const SizedBox(height: 12),
-        par(_conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Marta Gómez', autofocus: _editando == '')), _conEtiqueta('Teléfono / WhatsApp', Campo(controller: _tel, teclado: TextInputType.phone))),
+        par(_conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Marta Gómez', autofocus: _editando == '')), _conEtiqueta('Teléfono / WhatsApp', Campo(controller: _tel, hint: 'Ej: 11 5555-1234', teclado: TextInputType.phone))),
         const SizedBox(height: 10),
         par(_conEtiqueta('Email', Campo(controller: _email, teclado: TextInputType.emailAddress)), _conEtiqueta('CUIT / DNI', Campo(controller: _cuit))),
         const SizedBox(height: 10),
@@ -258,6 +288,8 @@ class _ContactosState extends State<_Contactos> {
               SizedBox(width: cel ? 64 : 86, child: Campo(controller: d.$2, hint: 'Altura', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
               const SizedBox(width: 6),
               SizedBox(width: cel ? 64 : 92, child: Campo(controller: d.$3, hint: 'Depto', alineacion: TextAlign.center, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11))),
+              // (para comprobar que la dirección está bien: la abre en Google Maps)
+              BotonIcono(Ic.pin, size: 16, padding: 6, radius: 8, color: p.azul, tooltip: 'Ver en Google Maps', onTap: () => abrirMapa(d.$1.text, d.$2.text, link: ed.lugarDe(d.$1.text.trim(), d.$2.text.trim())?.link ?? '')),
               BotonIcono(IcG.x, size: 16, padding: 6, radius: 8, tooltip: 'Quitar esta dirección', onTap: () => setState(() {
                     final x = _dirs.removeAt(i);
                     x.$1.dispose();
@@ -288,6 +320,7 @@ class _ContactosState extends State<_Contactos> {
 
   Widget _tarjeta(Pal p, Contacto c) {
     final n = ed.presupuestosDe(c).length;
+    final nt = widget.trabajos?.deContacto(c.nombre) ?? 0;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
       decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
@@ -298,29 +331,42 @@ class _ContactosState extends State<_Contactos> {
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
               _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
-              if (c.telefono.isNotEmpty) _Chip(c.telefono, icono: Ic.telefono, color: p.verde),
+              if (widget.trabajos != null) _Chip('$nt ${nt == 1 ? 'trabajo' : 'trabajos'}'),
+              // (se tocan: WhatsApp / llamar / copiar, y escribir un mail)
+              if (c.telefono.isNotEmpty)
+                Tocable(tooltip: 'WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(c.telefono, icono: Ic.telefono, color: p.verde)),
+              if (c.email.isNotEmpty)
+                Tocable(tooltip: 'Escribir o copiar el mail', alTocar: (d) => menuMail(context, c.email, donde: d), child: _Chip(c.email, color: p.azul)),
               if (c.contacto.isNotEmpty) _Chip(c.contacto, icono: Ic.persona, color: _violeta),
+              if (c.cuit.isNotEmpty) _Chip('CUIT/DNI ${c.cuit}'),
             ]),
             for (final d in c.direcciones)
               Padding(
                 padding: const EdgeInsets.only(top: 7),
-                child: Row(children: [
-                  Icono(Ic.pin, size: 14, color: p.tenue),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
-                  const SizedBox(width: 6),
-                  _Altura(d.altura),
-                  if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
-                ]),
+                // (la dirección se toca: Google Maps —con el link del lugar si está guardado— o copiar)
+                child: Tocable(
+                  tooltip: 'Abrir en Google Maps',
+                  alTocar: (pos) => menuDireccion(context, d.calle, d.altura, link: ed.lugarDe(d.calle, d.altura)?.link ?? '', donde: pos),
+                  child: Row(children: [
+                    Icono(Ic.pin, size: 14, color: p.azul),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
+                    const SizedBox(width: 6),
+                    _Altura(d.altura),
+                    if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
+                    const SizedBox(width: 8),
+                    Text('Mapa', style: ts(12, w: w7, c: p.azul)),
+                  ]),
+                ),
               ),
             if (c.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
-            if (n > 0)
+            if ((n > 0 && widget.conPresupuestos) || nt > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Pulsable(
-                  onTap: () => Navigator.of(context).pop(c.nombre),
-                  builder: (bc, h) => Text('Ver sus presupuestos', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null)),
-                ),
+                child: Wrap(spacing: 16, runSpacing: 4, children: [
+                  if (n > 0 && widget.conPresupuestos) _enlace(p, 'Ver sus presupuestos', () => Navigator.of(context).pop('p:${c.nombre}')),
+                  if (nt > 0) _enlace(p, 'Ver sus trabajos', () => Navigator.of(context).pop('t:${c.nombre}')),
+                ]),
               ),
           ]),
         ),
@@ -338,8 +384,10 @@ class _ContactosState extends State<_Contactos> {
 // =====================================================================================
 
 class _Lugares extends StatefulWidget {
-  const _Lugares({required this.editor});
+  const _Lugares({required this.editor, this.trabajos, this.conPresupuestos = true});
   final Editor editor;
+  final TrabajosFrecuentes? trabajos;
+  final bool conPresupuestos;
   @override
   State<_Lugares> createState() => _LugaresState();
 }
@@ -431,7 +479,29 @@ class _LugaresState extends State<_Lugares> {
                       SizedBox(width: cel ? 90 : 120, child: _conEtiqueta('Altura', Campo(controller: _altura, hint: '1460', alineacion: TextAlign.center))),
                     ]),
                     const SizedBox(height: 10),
-                    _conEtiqueta('Link de Google Maps (opcional)', Campo(controller: _link, hint: 'Pegá el enlace acá', teclado: TextInputType.url)),
+                    _conEtiqueta(
+                      'Link de Google Maps (opcional)',
+                      Row(children: [
+                        Expanded(
+                          child: Campo(
+                            controller: _link,
+                            hint: 'Pegá el enlace acá',
+                            teclado: TextInputType.url,
+                            // (un link largo de Maps trae la dirección: completa la calle y la altura si faltan)
+                            onChanged: (v) {
+                              final d = direccionDeLinkMapa(v);
+                              if (d != null && _calle.text.trim().isEmpty && _altura.text.trim().isEmpty) {
+                                _calle.text = d.$1;
+                                _altura.text = d.$2;
+                              }
+                              setState(() {});
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        BotonCaja('Probar', tipo: 'secundario', onTap: () => abrirMapa(_calle.text, _altura.text, link: _link.text)),
+                      ]),
+                    ),
                     const SizedBox(height: 10),
                     _conEtiqueta('Notas (opcional)', Campo(controller: _notas, hint: 'Ej: portero eléctrico, el tablero está en el sótano', lineas: 2, maxLineas: 8, teclado: TextInputType.multiline)),
                     const SizedBox(height: 14),
@@ -471,28 +541,40 @@ class _LugaresState extends State<_Lugares> {
   Widget _tarjeta(Pal p, Lugar l) {
     final quienes = ed.contactosEn(l);
     final n = ed.presupuestosEn(l).length;
+    final nt = widget.trabajos?.enLugar(l.calle, l.altura) ?? 0;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
       decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
-              const SizedBox(width: 8),
-              _Altura(l.altura),
-            ]),
+            Tocable(
+              tooltip: l.link.isNotEmpty ? 'Abrir en Google Maps' : 'Buscar en Google Maps',
+              alTocar: (pos) => menuDireccion(context, l.calle, l.altura, link: l.link, donde: pos),
+              child: Row(children: [
+                Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
+                const SizedBox(width: 8),
+                _Altura(l.altura),
+              ]),
+            ),
             const SizedBox(height: 7),
             Wrap(spacing: 6, runSpacing: 6, children: [
               _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
-              for (final c in quienes) _Chip(c.nombre, icono: Ic.persona, color: _violeta),
+              if (widget.trabajos != null) _Chip('$nt ${nt == 1 ? 'trabajo' : 'trabajos'}'),
+              // (los contactos de ahí: un toque a su teléfono)
+              for (final c in quienes)
+                c.telefono.isEmpty
+                    ? _Chip(c.nombre, icono: Ic.persona, color: _violeta)
+                    : Tocable(tooltip: '${c.telefono}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(c.nombre, icono: Ic.telefono, color: _violeta)),
             ]),
             if (l.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Wrap(spacing: 16, children: [
-                if (l.link.isNotEmpty) Pulsable(onTap: () => _abrirLink(l.link), builder: (bc, h) => Text('Abrir mapa', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
-                if (n > 0) Pulsable(onTap: () => Navigator.of(context).pop(l.texto), builder: (bc, h) => Text('Ver sus presupuestos', style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null))),
+              child: Wrap(spacing: 16, runSpacing: 4, children: [
+                // (sin link guardado, Maps busca la dirección)
+                _enlace(p, l.link.isNotEmpty ? 'Abrir mapa' : 'Buscar en el mapa', () => abrirMapa(l.calle, l.altura, link: l.link)),
+                if (n > 0 && widget.conPresupuestos) _enlace(p, 'Ver sus presupuestos', () => Navigator.of(context).pop('p:${l.texto}')),
+                if (nt > 0) _enlace(p, 'Ver sus trabajos', () => Navigator.of(context).pop('t:${l.calle} ${l.altura}'.trim())),
               ]),
             ),
           ]),

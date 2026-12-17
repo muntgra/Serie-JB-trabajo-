@@ -446,6 +446,23 @@ class InicioState extends State<Inicio> {
     );
   }
 
+  /// Serie JB (pantalla general → Contactos / Lugares → «Ver sus trabajos»): muestra las jornadas
+  /// de un contacto (su historial) o de una dirección (la búsqueda, en todos los meses y años).
+  void verTrabajosDe(String texto, {bool contacto = false}) {
+    cerrarPaneles();
+    if (contacto) {
+      r.verHistorialContacto(texto);
+    } else {
+      r.filtroContacto = null;
+      r.entornoActual = 'Todos';
+      r.anioActual = 'Todos';
+      r.mesActual = 'Todos';
+      _busqueda.text = texto;
+      r.cambiarBusqueda(texto);
+    }
+    irArriba();
+  }
+
   void irArriba() {
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }

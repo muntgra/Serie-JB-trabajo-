@@ -13,6 +13,13 @@
 //    telefono }], tareas: [], nota } ] } ] }  — lo describe la PARTE 6 del prompt.
 //  · parsearCodigoIA() NO modifica nada: devuelve las jornadas ya normalizadas al formato del
 //    registro, los avisos para revisar y los contactos / lugares que todavía no están en la base.
+//  · CONTACTOS Y LUGARES NUEVOS COMPLETOS (dic 2026): un contacto nuevo puede traer
+//    { nombre, telefono, nota } y un destino nuevo "mapa" (el link de Google Maps que le pasé) y
+//    "nota_lugar" (lo fijo del lugar: «portero 3B», «el tablero está en el sótano»). Y el código
+//    puede traer, además de (o EN VEZ de) las jornadas, "contactos": [{ nombre, telefono, lugar,
+//    altura, nota }] y "lugares": [{ lugar, altura, mapa, entorno, nota }] para cuando le digo
+//    «agendame este contacto / este lugar» sin que haya trabajo. Así el contacto entra con su
+//    número, su dirección y su nota, y el lugar con su link.
 //    Es tolerante con lo que agregan los chats y WhatsApp al copiar (texto alrededor, ```, comillas
 //    tipográficas, comas de más, espacios duros, horas "8.30" o "6 p. m.", fechas DD/MM, "$50.000").
 //
@@ -240,9 +247,13 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
     throw const FormatException('Eso es un respaldo completo del registro (.json), no el código de la IA. Los respaldos se cargan con «Importar Respaldo», en el menú ☰ → Respaldo (.json).');
   }
   final List? lista = data is List ? data : (data is Map && data['jornadas'] is List ? data['jornadas'] as List : ((data is Map && (_v(data['destinos']) || _v(data['fecha']) || _v(data['entorno']))) ? [data] : null));
-  if (lista == null) throw const FormatException('El código no trae ninguna jornada. Pedile a la IA: «pasame el código del día de nuevo, con el formato del prompt».');
-  final items = lista.whereType<Map>().take(iaMaxJornadas).toList();
-  if (items.isEmpty) throw const FormatException('El código no trae ninguna jornada válida.');
+  // contactos / lugares sueltos (sin jornada): «agendame este contacto»
+  final sueltosC = data is Map && data['contactos'] is List ? (data['contactos'] as List).whereType<Map>().take(60).toList() : const <Map>[];
+  final sueltosL = data is Map && data['lugares'] is List ? (data['lugares'] as List).whereType<Map>().take(60).toList() : const <Map>[];
+  final haySueltos = sueltosC.isNotEmpty || sueltosL.isNotEmpty;
+  if (lista == null && !haySueltos) throw const FormatException('El código no trae ninguna jornada. Pedile a la IA: «pasame el código del día de nuevo, con el formato del prompt».');
+  final items = (lista ?? const []).whereType<Map>().take(iaMaxJornadas).toList();
+  if (items.isEmpty && !haySueltos) throw const FormatException('El código no trae ninguna jornada válida.');
   final fallback = (entornoFormulario != null && r.entornos.containsKey(entornoFormulario))
       ? entornoFormulario
       : ((r.entornoActual != 'Todos' && r.entornos.containsKey(r.entornoActual)) ? r.entornoActual : r.entornos.keys.first);
@@ -295,7 +306,7 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
           final ps = prev['profiles'] as List<String>;
           if (!ps.contains(profile)) ps.add(profile);
         } else {
-          nuevosL[key] = {'name': name, 'name2': '', 'altura': alt, 'link': mapLink, 'description': '', 'profiles': <String>[profile]};
+          nuevosL[key] = {'name': name, 'name2': '', 'altura': alt, 'link': mapLink, 'description': _parrafos(iaTexto(d['nota_lugar'], 2000)), 'profiles': <String>[profile]};
         }
       }
       final here = '$name $alt'.trim();
@@ -305,15 +316,17 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
         final nm = iaTexto(c is Map ? (_v(c['nombre']) ? c['nombre'] : c['name']) : c, 120).replaceAll(';', ',');
         if (nm.isEmpty || esNA(nm)) continue;
         final phone = c is Map ? iaTexto(_v(c['telefono']) ? c['telefono'] : c['phone'], 40) : '';
+        final nota = c is Map ? iaTexto(c['nota'], 2000) : '';
         final found = iaBuscarContacto(r, nm);
         final finalName = found != null ? found['name'].toString() : nm;
         if (found == null) {
           final k = normalizar(nm);
           final prev = nuevosC[k];
           if (prev == null) {
-            nuevosC[k] = {'name': nm, 'phone': phone, 'description': '', if (here.isNotEmpty) 'place': here, if (name.isNotEmpty) 'addresses': [{'street': name, 'altura': alt}]};
-          } else if ((prev['phone'] as String).isEmpty && phone.isNotEmpty) {
-            prev['phone'] = phone;
+            nuevosC[k] = {'name': nm, 'phone': phone, 'description': _parrafos(nota), if (here.isNotEmpty) 'place': here, if (name.isNotEmpty) 'addresses': [{'street': name, 'altura': alt}]};
+          } else {
+            if ((prev['phone'] as String).isEmpty && phone.isNotEmpty) prev['phone'] = phone;
+            if ((prev['description'] as String).isEmpty && nota.isNotEmpty) prev['description'] = _parrafos(nota);
           }
         }
         if (!nombres.any((n) => normalizar(n) == normalizar(finalName))) nombres.add(finalName);
@@ -420,6 +433,63 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
       'destinations': dests,
       'warns': w,
     });
+  }
+  // ── contactos / lugares sueltos (sin jornada) ──
+  for (final x in sueltosL) {
+    var name = iaTexto(_v(x['lugar']) ? x['lugar'] : x['calle'], 200);
+    var alt = iaTexto(x['altura'], 20).replaceAll(RegExp(r'[^0-9]'), '');
+    if (alt.isEmpty) {
+      final m = RegExp(r'^(.*?)\s+(\d{1,5})$').firstMatch(name);
+      if (m != null) {
+        name = m[1]!.trim();
+        alt = m[2]!;
+      }
+    }
+    if (name.isEmpty || esNA(name) || iaBuscarLugar(r, name, alt) != null) continue;
+    final key = '${normalizar(name)}|${normalizar(alt)}';
+    final ent = iaEntorno(r, x['entorno']);
+    final prev = nuevosL[key];
+    final link = linkSeguro(iaTexto(_v(x['mapa']) ? x['mapa'] : x['link'], 600));
+    final nota = _parrafos(iaTexto(x['nota'], 2000));
+    if (prev == null) {
+      nuevosL[key] = {'name': name, 'name2': '', 'altura': alt, 'link': link, 'description': nota, 'profiles': <String>[?ent]};
+    } else {
+      if ((prev['link'] as String).isEmpty) prev['link'] = link;
+      if ((prev['description'] as String).isEmpty) prev['description'] = nota;
+    }
+  }
+  for (final x in sueltosC) {
+    final nm = iaTexto(_v(x['nombre']) ? x['nombre'] : x['name'], 120).replaceAll(';', ',');
+    if (nm.isEmpty || esNA(nm) || iaBuscarContacto(r, nm) != null) continue;
+    var calle = iaTexto(_v(x['lugar']) ? x['lugar'] : (_v(x['calle']) ? x['calle'] : x['direccion']), 200);
+    var alt = iaTexto(x['altura'], 20).replaceAll(RegExp(r'[^0-9]'), '');
+    if (alt.isEmpty) {
+      final m = RegExp(r'^(.*?)\s+(\d{1,5})$').firstMatch(calle);
+      if (m != null) {
+        calle = m[1]!.trim();
+        alt = m[2]!;
+      }
+    }
+    // (si la dirección ya es un lugar guardado, con su nombre exacto)
+    final loc = calle.isNotEmpty ? iaBuscarLugar(r, calle, alt) : null;
+    if (loc != null) {
+      calle = nombreLugar(loc);
+      alt = (loc['altura'] ?? '').toString();
+    }
+    final k = normalizar(nm);
+    final here = '$calle $alt'.trim();
+    nuevosC[k] = {
+      ...?nuevosC[k],
+      'name': nm,
+      'phone': iaTexto(_v(x['telefono']) ? x['telefono'] : x['phone'], 40),
+      'description': _parrafos(iaTexto(x['nota'], 2000)),
+      if (here.isNotEmpty) 'place': here,
+      if (calle.isNotEmpty) 'addresses': [{'street': calle, 'altura': alt}],
+    };
+    // (su dirección, si es nueva, también como lugar frecuente)
+    if (calle.isNotEmpty && loc == null && !esNA(calle)) {
+      nuevosL.putIfAbsent('${normalizar(calle)}|${normalizar(alt)}', () => {'name': calle, 'name2': '', 'altura': alt, 'link': '', 'description': '', 'profiles': <String>[]});
+    }
   }
   return LecturaIA(jornadas, avisos, nuevosC.values.toList(), nuevosL.values.toList());
 }

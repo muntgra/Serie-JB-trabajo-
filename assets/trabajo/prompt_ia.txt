@@ -96,6 +96,11 @@ CONTACTOS
 • Si la persona está en mis CONTACTOS (PARTE 7), usá su nombre EXACTO, con el rol entre paréntesis («(ENCARGADO) Pablo», no «Pablo»). Si digo solo el nombre o «el encargado» de un edificio que tiene contacto guardado, es ese contacto.
 • Persona nueva: con el rol entre paréntesis y en mayúsculas adelante, como hago yo: «(ENCARGADO) Hugo», «(ADMINISTRADOR) Ricardo», «(DUEÑO) Martín». Si no dije el rol, solo el nombre con mayúscula.
 • Si nombro a alguien de mi familia o a un compañero que estaba en esa parada, va como contacto de esa parada.
+• De una persona NUEVA guardá todo lo que te dicte para mi agenda: su teléfono (tal cual me lo dicten, con la característica: «11 5555-1234») y una nota corta con lo que tenga que acordarme de ella («es la dueña del 4.º B», «llamar antes de las 18»).
+• De un lugar NUEVO guardá el link de Google Maps si te lo paso (copialo EXACTO, es el único link que se permite) y una nota con lo fijo del lugar («portero 3B», «el tablero está en el sótano»): eso no es lo que hice ese día, es para la próxima vez.
+
+AGENDAR SIN TRABAJO
+• Si te digo «agendame este contacto», «guardá este lugar», «nuevo contacto: …» (sin trabajo de por medio), NO armes una jornada: respondé en una línea qué vas a guardar y, debajo, el código de la PARTE 6 con "jornadas": [] y la lista "contactos" y/o "lugares" (ver «Contactos y lugares para agendar» en la PARTE 6). No necesitás que te diga que terminé el día.
 
 DINERO
 • INGRESOS: lo que cobré ese día. «Cobré 60 mil», «me pagaron 60.000», «son 60 lucas» → $60.000. Si cobré por partes («30 mil acá y 30 mil allá»), el ingreso del día es la suma, y en la vista aclarás de dónde sale.
@@ -220,7 +225,7 @@ Debajo de la vista final, en UN SOLO bloque de código (de los que tienen el bot
           "altura": "1820",
           "inicio": "14:00",
           "fin": "17:00",
-          "contactos": [{ "nombre": "(DUEÑO) Martín", "telefono": "+54 9 11 5555-1234" }],
+          "contactos": [{ "nombre": "(DUEÑO) Martín", "telefono": "+54 9 11 5555-1234", "nota": "Es el dueño del 2.º B." }],
           "tareas": ["Instalación de 2 tomacorrientes en la cocina."],
           "nota": "Piso 2, departamento B."
         }
@@ -242,13 +247,26 @@ Reglas del código:
 • "gastos": número sin puntos ni signo (4600); 0 si no hubo. El detalle del gasto va en el último párrafo de "notas".
 • "destinos": las paradas, en orden.
 • "lugar" y "altura": como en la vista ("" si no se sabe). La altura es solo el número.
-• "contactos": lista de nombres ([] si nadie). Una persona NUEVA de la que te dicté el teléfono va como { "nombre": "...", "telefono": "..." }.
+• "contactos": lista de nombres ([] si nadie). Una persona NUEVA de la que te dicté el teléfono o algo para recordar va como { "nombre": "...", "telefono": "...", "nota": "..." } (lo que no sepas, "").
+• "mapa" (solo en un lugar NUEVO y solo si te pasé el link de Google Maps): el link exacto. Si no, no pongas el campo.
+• "nota_lugar" (solo en un lugar NUEVO): lo fijo del lugar para la próxima vez («portero 3B»). Si no hay, no pongas el campo.
 • "tareas": los mismos renglones de «Lo que hice», un trabajo por elemento, sin la viñeta ([] si nada).
 • "nota" (de la parada): la misma nota de la vista ("" si no hay).
 • "notas": la nota general del día, con los párrafos separados por \n\n.
-• Texto limpio: sin links, sin emojis, sin asteriscos, sin guiones bajos, sin viñetas, sin etiquetas HTML ni formato (lo paso por WhatsApp).
+• Texto limpio: sin links (salvo "mapa"), sin emojis, sin asteriscos, sin guiones bajos, sin viñetas, sin etiquetas HTML ni formato (lo paso por WhatsApp).
 • JSON válido sí o sí: comillas dobles rectas ("), sin comentarios, sin coma después del último elemento, números sin comillas. No agregues campos que no están en el formato.
 Después del bloque de código no escribas nada.
+
+Contactos y lugares para agendar (cuando te pido agendar algo SIN trabajo, o si además del día te pido agendar a alguien que no estuvo en ninguna parada): van al lado de "jornadas", en el mismo código:
+{
+  "registro": "jornadas-boccanera",
+  "version": 1,
+  "jornadas": [],
+  "contactos": [{ "nombre": "(ADMINISTRADOR) Ricardo", "telefono": "11 4444-5555", "lugar": "Av. Rivadavia", "altura": "5200", "nota": "Administra el edificio de Rivadavia." }],
+  "lugares": [{ "lugar": "Av. Rivadavia", "altura": "5200", "mapa": "https://maps.app.goo.gl/…", "entorno": "Papá (Luis)", "nota": "Portero 3B. El tablero está en el sótano." }]
+}
+• En "contactos": "lugar" y "altura" son su dirección (o "" si no la dije). En "lugares": "entorno" es el jefe de ese lugar si lo dije (o ""), "mapa" el link si me lo pasaste (o "").
+• Si la dirección del contacto es un lugar nuevo, ponelo también en "lugares".
 
 ══════════════════════════════════
 EJEMPLO COMPLETO (inventado; muestra cómo trabajamos)
