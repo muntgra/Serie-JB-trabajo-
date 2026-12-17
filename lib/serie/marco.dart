@@ -58,8 +58,10 @@ import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
+import 'frecuentes_serie.dart';
 import 'respaldo_serie.dart';
 import 'rutas.dart';
+import 'sincro_serie.dart';
 import 'secciones.dart';
 import 'timbre.dart';
 
@@ -224,6 +226,12 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       _abrirTimbre();
     }
     _escucharLinks();
+    final pendiente = linkPendiente;
+    if (esLinkSerie(pendiente)) {
+      linkPendiente = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _conectarConLink(pendiente!));
+    }
+    _frecuentes.iniciar();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bordesDelSistema());
   }
 
@@ -241,6 +249,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     widget.registro.removeListener(_cambioJornadas);
     _tToast?.cancel();
     _avisos.dispose();
+    _sincro.dispose();
+    _frecuentes.dispose();
     if (Platform.isWindows) _canalBandeja.setMethodCallHandler(null);
     HardwareKeyboard.instance.removeHandler(_teclasNav);
     for (final f in _scopes.values) {
@@ -377,6 +387,18 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     nav.irA(Seccion.presupuestos);
   }
 
+  // ── Sincronización única y contactos / lugares compartidos ─────────────────────
+  late final SincroSerie _sincro = SincroSerie(trabajo: widget.sincroTrabajo, gastos: widget.sincroGastos, presupuestos: widget.sincroPresupuestos);
+  late final FrecuentesSerie _frecuentes = FrecuentesSerie(registro: widget.registro, editor: widget.editor);
+
+  /// El QR único de la PC abrió la app (o llegó con la app abierta): conecta las tres.
+  Future<void> _conectarConLink(Uri u) async {
+    nav.irA(Seccion.inicio);
+    final error = await _sincro.conectarConLink(u);
+    if (!mounted) return;
+    _toastListo(error == null ? 'Conectado con la PC: las tres secciones se sincronizan solas.' : 'No se pudo conectar: $error');
+  }
+
   /// Lleva a la sección [s] (armándola si hace falta) y devuelve el contexto de su navegador.
   Future<BuildContext?> _contextoDe(Seccion s) async {
     if (!mounted) return null;
@@ -433,6 +455,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (!Platform.isAndroid) return;
     try {
       _links = AppLinks().uriLinkStream.listen((u) {
+        if (esLinkSerie(u)) {
+          _conectarConLink(u);
+          return;
+        }
         final s = seccionDeLink(u);
         if (s == null) return;
         if (!_armadas.contains(s)) linkPendiente = u;
@@ -740,6 +766,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           avisos: _avisos,
           modoTema: _modoTema,
           alCambiarTema: _cambiarTema,
+          sincro: _sincro,
           alAnotar: (c, a) => _anotarEnGastos(a),
           alPresupuesto: (c, a) async => _hacerPresupuesto(a),
         ),

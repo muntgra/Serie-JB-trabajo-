@@ -155,7 +155,8 @@ class PanelGestion extends StatelessWidget {
                   }),
                 ),
                 const SizedBox(height: 32),
-                if (sincro != null) ...[
+                // Serie JB: la sincronización es una sola, en la pantalla general (lib/serie/sincro_serie.dart)
+                if (sincro != null && serie == null) ...[
                   // ── Sincronización ──
                   Padding(padding: const EdgeInsets.only(left: 8, bottom: 16), child: const TituloSeccion('Sincronización')),
                   ListenableBuilder(

@@ -96,7 +96,10 @@ Future<void> main(List<String> args) async {
     } catch (_) {}
     // …o si la abrió el QR de la PC (link de la sincronización de una sección)
     try {
-      inicial = seccionDeLink(await AppLinks().getInitialLink()) ?? inicial;
+      final l = await AppLinks().getInitialLink();
+      inicial = seccionDeLink(l) ?? inicial;
+      // (el QR único de Serie JB: lo toma el marco al arrancar)
+      if (l != null && l.host == 'serie') linkPendiente = l;
     } catch (_) {}
   }
 

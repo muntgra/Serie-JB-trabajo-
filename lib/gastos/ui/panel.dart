@@ -151,7 +151,8 @@ class PanelLateral extends StatelessWidget {
               return tarjeta(Ic.tacho, gris.$1, gris.$2, 'Papelera', n == 0 ? 'Vacía' : '$n ${n == 1 ? 'movimiento borrado' : 'movimientos borrados'} (se pueden restaurar)', () => accion(() => abrirPapelera(context, gastos)));
             }),
             entre,
-            if (sincro != null) ...[
+            // Serie JB: la sincronización es una sola, en la pantalla general (lib/serie/sincro_serie.dart)
+            if (sincro != null && serie == null) ...[
               seccion('Sincronización', 'La PC y el celular con los mismos datos, solo por el Wi-Fi de tu casa.'),
               ListenableBuilder(
                 listenable: sincro!,

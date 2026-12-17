@@ -10,6 +10,9 @@
 //    · SALUDO y el resumen del mes, en una línea.
 //    · LAS TRES SECCIONES: una tarjeta cada una, con su número del mes bien grande (jornadas,
 //      saldo, presupuestos esperando respuesta). Tocarla lleva a esa sección.
+//    · COMPARTIDO POR LAS TRES: la sincronización con el celular (UNA para las tres:
+//      lib/serie/sincro_serie.dart), los contactos y los lugares frecuentes (los mismos en Trabajo
+//      y Presupuestos: lib/serie/frecuentes_serie.dart; se editan acá, con las ventanas completas).
 //    · PARA REVISAR: los avisos entre secciones (cobros de Trabajo sin anotar en Gastos, trabajos
 //      propios cobrados sin presupuesto: lib/serie/avisos_serie.dart), con sus botones. Si no
 //      hay nada, una sola línea tranquila.
@@ -23,11 +26,13 @@ import 'package:flutter/material.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/util.dart' as ug show money, moneyShort;
 import '../presupuestos/datos/editor.dart';
+import '../presupuestos/ui/frecuentes_ui.dart' show abrirContactos, abrirLugares;
 import '../presupuestos/ui/iconos.dart' show Icono, Ic, IcG;
 import '../trabajo/datos/registro.dart';
 import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'respaldo_serie.dart';
+import 'sincro_serie.dart';
 import 'secciones.dart';
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -69,11 +74,13 @@ String fechaCorta(String iso) {
 }
 
 class InicioSerie extends StatelessWidget {
-  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto});
+  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, this.sincro, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto});
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
   final AvisosSerie avisos;
+  /// La sincronización única (null en las pruebas sin red).
+  final SincroSerie? sincro;
   /// 'auto', 'light' o 'dark' (solo de esta pantalla).
   final String modoTema;
   final ValueChanged<String> alCambiarTema;
@@ -87,7 +94,7 @@ class InicioSerie extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.fondo,
       body: ListenableBuilder(
-        listenable: Listenable.merge([registro, gastos, editor, avisos]),
+        listenable: Listenable.merge([registro, gastos, editor, avisos, ?sincro]),
         builder: (c, _) => LayoutBuilder(builder: (c, cons) {
           final angosto = cons.maxWidth < 720;
           final hoy = DateTime.now();
@@ -187,7 +194,60 @@ class InicioSerie extends StatelessWidget {
                             ],
                           ]),
                         ),
-                      SizedBox(height: angosto ? 26 : 40),
+                      SizedBox(height: angosto ? 26 : 36),
+                      // ── Lo compartido por las tres ──
+                      Text('Compartido por las tres', style: _ts(angosto ? 16 : 17, w: FontWeight.w800, c: p.fuerte, ls: -0.2)),
+                      const SizedBox(height: 12),
+                      Builder(builder: (c) {
+                        final s = sincro;
+                        final mosaicos = [
+                          if (s != null && s.disponible)
+                            _Mosaico(
+                              icono: Ic.wifi,
+                              color: const Color(0xFF3B82F6),
+                              titulo: s.esServidor ? 'Sincronizar con el celular' : 'Sincronizar con la PC',
+                              sub: textoEstadoSerie(s),
+                              punto: s.ocupado ? p.azul : colorEstadoSerie(s.estado),
+                              angosto: angosto,
+                              alTocar: () => abrirSincroSerie(context, s),
+                            ),
+                          _Mosaico(
+                            icono: Ic.grupo,
+                            color: const Color(0xFFA855F7),
+                            titulo: 'Contactos',
+                            sub: '${_plural(editor.contactos.length, 'contacto', 'contactos')} · Trabajo y Presupuestos',
+                            angosto: angosto,
+                            alTocar: () => abrirContactos(context, editor),
+                          ),
+                          _Mosaico(
+                            icono: Ic.pin,
+                            color: const Color(0xFF10B981),
+                            titulo: 'Lugares frecuentes',
+                            sub: '${_plural(editor.lugares.length, 'lugar', 'lugares')} · Trabajo y Presupuestos',
+                            angosto: angosto,
+                            alTocar: () => abrirLugares(context, editor),
+                          ),
+                        ];
+                        if (angosto) {
+                          return Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(18), border: Border.all(color: p.borde)),
+                            child: Column(children: [
+                              for (var i = 0; i < mosaicos.length; i++) ...[
+                                if (i > 0) Container(height: 1, color: p.borde, margin: const EdgeInsets.only(left: 64)),
+                                mosaicos[i],
+                              ],
+                            ]),
+                          );
+                        }
+                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          for (var i = 0; i < mosaicos.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 16),
+                            Expanded(child: mosaicos[i]),
+                          ],
+                        ]);
+                      }),
+                      SizedBox(height: angosto ? 26 : 36),
                       // ── Para revisar ──
                       _ParaRevisar(avisos: avisos, lista: lista, enEspera: enEspera, angosto: angosto, alAnotar: alAnotar, alPresupuesto: alPresupuesto),
                       SizedBox(height: angosto ? 28 : 40),
@@ -305,6 +365,74 @@ class _TarjetaState extends State<_Tarjeta> {
               ],
             ),
             child: contenido,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Mosaico de «Compartido por las tres» ─────────────────────────────────────────────
+
+class _Mosaico extends StatefulWidget {
+  const _Mosaico({required this.icono, required this.color, required this.titulo, required this.sub, required this.angosto, required this.alTocar, this.punto});
+  final List<String> icono;
+  final Color color;
+  final String titulo, sub;
+  final bool angosto;
+  final VoidCallback alTocar;
+  /// Puntito de estado (sincronización: verde al día, ámbar esperando, gris apagada).
+  final Color? punto;
+  @override
+  State<_Mosaico> createState() => _MosaicoState();
+}
+
+class _MosaicoState extends State<_Mosaico> {
+  bool _h = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    final icono = Stack(clipBehavior: Clip.none, children: [
+      Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: widget.color.withValues(alpha: p.oscuro ? 0.16 : 0.1), borderRadius: BorderRadius.circular(12)),
+        child: Center(child: Icono(widget.icono, size: 20, color: widget.color)),
+      ),
+      if (widget.punto != null)
+        Positioned(right: -2, top: -2, child: Container(width: 12, height: 12, decoration: BoxDecoration(color: widget.punto, shape: BoxShape.circle, border: Border.all(color: p.tarjeta, width: 2)))),
+    ]);
+    final textos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(widget.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(14.5, w: FontWeight.w700, c: p.fuerte)),
+      const SizedBox(height: 2),
+      Text(widget.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue)),
+    ]);
+    return Semantics(
+      button: true,
+      label: widget.titulo,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _h = true),
+        onExit: (_) => setState(() => _h = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.alTocar,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: EdgeInsets.all(widget.angosto ? 12 : 16),
+            decoration: widget.angosto
+                ? BoxDecoration(color: _h ? p.tarjetaHover : Colors.transparent)
+                : BoxDecoration(
+                    color: _h ? p.tarjetaHover : p.tarjeta,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: _h ? p.azul.withValues(alpha: 0.5) : p.borde),
+                  ),
+            child: Row(children: [
+              icono,
+              const SizedBox(width: 12),
+              Expanded(child: textos),
+              Icono(IcG.right, size: 18, color: _h ? p.azul : p.tenue),
+            ]),
           ),
         ),
       ),

@@ -167,7 +167,8 @@ class PanelMenu extends StatelessWidget {
             seccion('Contactos y lugares', 'Se arman solos con tus presupuestos. Al escribir el nombre o la dirección del cliente, te completan el resto.'),
             tarjeta(Ic.grupo, violeta, 'Contactos frecuentes', '${editor.contactos.length} ${editor.contactos.length == 1 ? 'contacto' : 'contactos'}: teléfono, direcciones y sus presupuestos', () => accion(() => abrirContactos(pantalla, editor, alVerPresupuestos: alBuscar))),
             tarjeta(Ic.pin, azul, 'Lugares frecuentes', '${editor.lugares.length} ${editor.lugares.length == 1 ? 'lugar' : 'lugares'}: calle, altura, link de Google Maps y quién está ahí', () => accion(() => abrirLugares(pantalla, editor, alVerPresupuestos: alBuscar))),
-            if (sincro != null) ...[
+            // Serie JB: la sincronización es una sola, en la pantalla general (lib/serie/sincro_serie.dart)
+            if (sincro != null && serie == null) ...[
               entre,
               seccion('Sincronización', 'La PC y el celular con los mismos presupuestos, solo por el Wi-Fi de tu casa.'),
               tarjeta(Ic.wifi, azul, sincro!.esServidor ? 'Sincronizar con el celular' : 'Sincronizar con la PC', _subSincro(sincro!), () => accion(() => abrirSincronizacion(pantalla, sincro!)), punto: colorSincro(sincro!.estado)),

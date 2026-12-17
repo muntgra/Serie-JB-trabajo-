@@ -77,9 +77,13 @@ acceso directo por sección**.
 - **Arranca vacía** y guarda todo **en tus aparatos**: en la PC, en
   `%APPDATA%\Serie JB (Trabajo)` (cada sección en su carpeta); en el celular, en la carpeta privada
   de la app. Nunca lee ni toca los datos de las apps sueltas, que pueden seguir instaladas.
-- **Sin nubes ni cuentas.** La PC y el celular se sincronizan **solo por el Wi-Fi de tu casa**
-  (se activa desde el menú de cada sección) y mientras las dos están abiertas (en la PC, también
-  escondida junto al reloj).
+- **Sin nubes ni cuentas.** La PC y el celular se sincronizan **solo por el Wi-Fi de tu casa**,
+  **una sola vez para las tres secciones**: en la pantalla general, «Sincronización» muestra un QR
+  (y un código) y el celular lo escanea. Funciona mientras las dos están abiertas (en la PC,
+  también escondida junto al reloj).
+- **Contactos y lugares frecuentes compartidos.** Son los mismos en Trabajo y en Presupuestos: lo
+  que agregás, corregís o borrás en uno aparece en el otro. Se editan cómodos desde la pantalla
+  general.
 - **Respaldos en dos niveles.** El menú ☰ de cada sección exporta e importa el `.json` **de esa
   sección**, como en su app suelta. El botón **«Respaldo»** de la pantalla general guarda **un único
   `.json` con las tres**, llamado `Serie JB - Respaldo AAAA-MM.json`: la app **se acuerda de la
