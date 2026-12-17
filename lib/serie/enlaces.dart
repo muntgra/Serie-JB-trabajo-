@@ -120,7 +120,7 @@ Future<void> menuEnlace(BuildContext context, String titulo, List<OpcionEnlace> 
     position: RelativeRect.fromRect(donde & const Size(1, 1), Offset.zero & caja.size),
     items: [
       for (final (i, o) in opciones.indexed)
-        PopupMenuItem<int>(value: i, child: Row(children: [Icon(o.$1, size: 18), const SizedBox(width: 12), Text(o.$2)])),
+        PopupMenuItem<int>(value: i, child: Row(children: [Icon(o.$1, size: 18), const SizedBox(width: 12), Flexible(child: Text(o.$2, overflow: TextOverflow.ellipsis))])),
     ],
   );
   if (elegida != null) await opciones[elegida].$3();

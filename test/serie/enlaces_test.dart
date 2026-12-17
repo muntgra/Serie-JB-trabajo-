@@ -3,7 +3,6 @@
 // contactos y lugares con su número, su dirección, su link y su nota. Datos INVENTADOS.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:serie_jb/presupuestos/datos/editor.dart';
 import 'package:serie_jb/presupuestos/datos/frecuentes.dart';
 import 'package:serie_jb/serie/enlaces.dart';
 import 'package:serie_jb/serie/secciones.dart';
