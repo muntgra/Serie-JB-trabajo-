@@ -90,6 +90,14 @@ acceso directo por sección**.
   carpeta** (en la PC: *Guardar* → *Reemplazar* y listo; en el celular ofrece **reemplazar el del
   mes**), y cada mes nuevo queda un archivo nuevo al lado. «Importar» carga todo de una
   (*Sumar* o *Reemplazar todo*) y también acepta los respaldos de cada sección.
+- **Respaldo automático, a la vista.** Además del que exportás a mano, Serie JB guarda sola una
+  copia de todo a cada cambio en la carpeta **«Respaldo automático»**: en la PC,
+  `%APPDATA%\Serie JB (Trabajo)\Respaldo automático` (con acceso directo en el menú Inicio →
+  Serie JB → *Respaldo automático*, y en la pantalla general → Respaldo); en el celular,
+  `Documentos/Serie JB/Respaldo automático`. Adentro está el último y uno por día (30 días).
+- **El celular sincroniza aunque la app no esté abierta:** Android la despierta cada ~15 minutos
+  en el Wi-Fi de casa, hace una vuelta extra al dejarla, y si la PC cambió de dirección la busca
+  recorriendo la red.
 - **Las secciones se miran entre sí.** Si anotás una jornada cobrada en Trabajo y ese ingreso no
   está en Gastos, Serie JB te lo pregunta en el momento (*Anotar en Gastos* / *Todavía no me
   pagaron*), entendiendo los pagos juntos de varias jornadas y los pagos a medias. Y si un
