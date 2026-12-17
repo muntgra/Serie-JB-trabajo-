@@ -244,7 +244,8 @@ class _TarjetaState extends State<_Tarjeta> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Flexible(child: Text(s.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(15, w: FontWeight.w700, c: p.fuerte))),
+                  // (con el cartel de avisos, el nombre corto: «Gastos», para que entre entero)
+                  Flexible(child: Text(badge != null ? s.corto : s.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(15, w: FontWeight.w700, c: p.fuerte))),
                   if (badge != null) ...[const SizedBox(width: 8), badge],
                 ]),
                 const SizedBox(height: 3),
