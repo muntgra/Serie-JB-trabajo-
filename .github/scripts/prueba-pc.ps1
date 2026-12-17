@@ -81,7 +81,10 @@ foreach ($c in @($menu, $escritorio)) {
 
 # 2. Abrir la pantalla general (vacía)
 $datos = "$env:APPDATA\Serie JB (Trabajo)"
-if (Test-Path $datos) { throw "Antes de abrirla ya había datos de Serie JB (tiene que arrancar vacía)" }
+# (el instalador solo deja creada, vacía, la carpeta «Respaldo automático», para que esté a la vista)
+if (!(Test-Path (Join-Path $datos 'Respaldo automático'))) { throw "El instalador no creó la carpeta «Respaldo automático»" }
+$antes = @(Get-ChildItem $datos -Recurse -Force | Where-Object { $_.FullName -ne (Join-Path $datos 'Respaldo automático') })
+if ($antes.Count -gt 0) { throw "Antes de abrirla ya había datos de Serie JB (tiene que arrancar vacía): $($antes.FullName -join ', ')" }
 $viejas = @("$env:APPDATA\Registro de Trabajo", "$env:APPDATA\Registro de Gastos", "$env:APPDATA\Presupuestos JB")
 $viejasAntes = @{}; foreach ($v in $viejas) { $viejasAntes[$v] = Test-Path $v }
 $p = Start-Process $exe -PassThru
