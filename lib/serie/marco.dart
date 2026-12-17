@@ -603,11 +603,19 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     LogicalKeyboardKey.numpad4: Seccion.presupuestos,
   };
 
+  static final _teclasFisicas = {
+    PhysicalKeyboardKey.digit1: Seccion.inicio,
+    PhysicalKeyboardKey.digit2: Seccion.trabajo,
+    PhysicalKeyboardKey.digit3: Seccion.gastos,
+    PhysicalKeyboardKey.digit4: Seccion.presupuestos,
+  };
+
   bool _teclasNav(KeyEvent e) {
     if (e is! KeyDownEvent || _intro) return false;
     final hk = HardwareKeyboard.instance;
     if (hk.isControlPressed && !hk.isAltPressed && !hk.isShiftPressed) {
-      final s = _teclasSeccion[e.logicalKey];
+      // (por la tecla escrita o por su lugar en el teclado: en algunos teclados el «2» no es «2»)
+      final s = _teclasSeccion[e.logicalKey] ?? _teclasFisicas[e.physicalKey];
       if (s != null) {
         if (s != nav.actual) nav.irA(s);
         return true;

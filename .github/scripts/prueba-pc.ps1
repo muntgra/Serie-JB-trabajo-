@@ -115,14 +115,18 @@ foreach ($v in $viejas) { if (Test-Path $v) { "(en esta PC ya había una carpeta
 
 # 3. Las tres secciones con Ctrl + 2 / 3 / 4 (ya no hay pestañas arriba: en la PC, igual que en
 # el celular, se pasa con la fila «Serie JB» del menú ☰ o con Ctrl + número; ver marco.dart)
-$teclas = @{ inicio = '^1'; trabajo = '^2'; gastos = '^3'; presupuestos = '^4' }
+# (con W.Key, que manda también el código de la tecla: Flutter lo necesita; SendKeys no lo manda)
+$teclas = @{ inicio = 0x31; trabajo = 0x32; gastos = 0x33; presupuestos = 0x34 }
 # un clic en un lugar vacío de la pantalla general (entre el encabezado y el saludo) para que la
 # ventana tenga el teclado (Windows no se lo da a una ventana abierta desde otro programa)
 [W]::Click([int](($r.Left + $r.Right) / 2), [int]($r.Top + ($r.Bottom - $r.Top) * 0.12))
 Start-Sleep -Milliseconds 800
 $antes = (Get-FileHash "capturas\01-general.png").Hash
 foreach ($s in @('trabajo', 'gastos', 'presupuestos')) {
-  [System.Windows.Forms.SendKeys]::SendWait($teclas[$s])
+  [W]::Key(0x11, $false); Start-Sleep -Milliseconds 80
+  [W]::Key([byte]$teclas[$s], $false); Start-Sleep -Milliseconds 80
+  [W]::Key([byte]$teclas[$s], $true); Start-Sleep -Milliseconds 80
+  [W]::Key(0x11, $true)
   Start-Sleep -Seconds 3
   [W]::SetCursorPos(900, 600) | Out-Null
   Shot "02-$s"
