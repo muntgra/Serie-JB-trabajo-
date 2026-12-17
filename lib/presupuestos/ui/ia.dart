@@ -20,6 +20,7 @@ import '../datos/presupuesto.dart';
 import 'estilo.dart';
 import 'iconos.dart';
 import '../../serie/compartir.dart';
+import '../../serie/secciones.dart' show esCelular;
 
 const _violeta = Color(0xFF8B5CF6);
 
@@ -187,7 +188,7 @@ class _PegarIAState extends State<_PegarIA> {
         const SizedBox(height: 12),
         Campo(
           controller: _codigo,
-          hint: 'Pegá acá el código (Ctrl+V)',
+          hint: esCelular ? 'Mantené apretado acá y elegí «Pegar»' : 'Pegá acá el código (Ctrl+V)',
           lineas: 4,
           maxLineas: 8,
           monoespaciada: true,

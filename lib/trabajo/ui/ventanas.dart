@@ -29,6 +29,7 @@ import 'estilo.dart';
 import 'iconos.dart';
 import 'nota_vista.dart';
 import '../../serie/compartir.dart';
+import '../../serie/secciones.dart' show esCelular;
 
 // =====================================================================================
 //  BUSCADOR GLOBAL
@@ -1413,7 +1414,7 @@ class _PegarIAState extends State<_PegarIA> {
         const SizedBox(height: 12),
         Campo(
           controller: _codigo,
-          hint: 'Pegá acá el código (Ctrl+V)',
+          hint: esCelular ? 'Mantené apretado acá y elegí «Pegar»' : 'Pegá acá el código (Ctrl+V)',
           lineas: 5,
           maxLineas: 10,
           monoespaciada: true,
@@ -1433,7 +1434,7 @@ class _PegarIAState extends State<_PegarIA> {
                 _codigo.text = d.text!;
                 _leer();
               } else if (context.mounted) {
-                aviso(context, 'Pegalo con Ctrl+V', 'warn');
+                aviso(context, esCelular ? 'Mantené apretado el recuadro y elegí «Pegar»' : 'Pegalo con Ctrl+V', 'warn');
               }
             },
             color: p.oscuro ? Z.b(0.05) : Z.z100,

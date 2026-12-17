@@ -122,11 +122,14 @@ void main() {
       for (final (i, item) in ['Contactos frecuentes', 'Lugares frecuentes', 'Prompt para la IA'].indexed) {
         await t.tapAt(const Offset(26, 28));
         await asentar(t);
-        if (find.text(item).evaluate().isEmpty) {
+        final f = find.text(item, skipOffstage: false);
+        if (f.evaluate().isEmpty) {
           errores.add('presupuestos $modo: no está «$item» en el menú');
           continue;
         }
-        await t.tap(find.text(item).first);
+        await t.ensureVisible(f.first);
+        await asentar(t);
+        await t.tap(f.first);
         await asentar(t);
         await foto(t, 'P${(8 + i).toString().padLeft(2, '0')}-$m-${['contactos', 'lugares', 'prompt'][i]}');
         await t.binding.handlePopRoute();

@@ -35,6 +35,7 @@ import '../datos/presupuesto.dart';
 import 'destinos.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/secciones.dart' show esCelular;
 
 /// La página de costos sugeridos de mano de obra (AAIERIC), la misma del HTML.
 const linkCostos = 'https://www.aaieric.org.ar/costos-mano-de-obra';
@@ -246,7 +247,7 @@ class FormularioState extends State<Formulario> {
           tooltip: linkCostos,
           builder: (c, h) => Text.rich(
             TextSpan(children: [
-              TextSpan(text: 'Costos sugeridos de mano de obra ', style: ts(12, w: w7, c: p0.azul, deco: h ? TextDecoration.underline : null)),
+              TextSpan(text: esCelular ? 'Costos de mano de obra ' : 'Costos sugeridos de mano de obra ', style: ts(12, w: w7, c: p0.azul, deco: h ? TextDecoration.underline : null)),
               WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icono(const ['M7 17L17 7M8 7h9v9'], size: 13, color: p0.azul)),
             ]),
             textAlign: TextAlign.right,
