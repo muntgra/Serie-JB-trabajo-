@@ -305,10 +305,13 @@ class AvisosSerie extends ChangeNotifier {
       if (altura.isEmpty) altura = RegExp(r'\d{2,5}').firstMatch('${dj['location'] ?? ''}')?.group(0) ?? '';
       if (calle.isNotEmpty && alturaP.isNotEmpty && altura == alturaP && calle.intersection(calleP).isNotEmpty) return true;
     }
-    final cliente = _palabras('${x.client['name'] ?? ''} ${x.client['contact'] ?? ''}');
+    // por cliente: dos palabras en común («Juan Pérez» ≠ «Juan Gómez»), o la única que tenga
+    final cliente = _palabras('${x.client['name'] ?? ''}');
     if (cliente.isEmpty) return false;
+    final hacen = cliente.length < 2 ? 1 : 2;
     for (final dj in dests) {
-      if (_palabras('${dj['contact'] ?? ''}').intersection(cliente).isNotEmpty) return true;
+      final c = _palabras('${dj['contact'] ?? ''}');
+      if (c.intersection(cliente).length >= (c.length < 2 ? 1 : hacen)) return true;
     }
     return false;
   }

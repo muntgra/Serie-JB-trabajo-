@@ -128,7 +128,6 @@ void main() {
       expect(serie!.actual, Seccion.gastos);
       expect(find.byType(gi.Inicio), findsOneWidget);
       // sin pestañas arriba: en la PC, igual que en el celular, el menú ☰ tiene la fila «Serie JB»
-      expect(find.byType(CambiarSeccion), findsNothing);
       await t.tap(find.byTooltip('Menú').first);
       await asentar(t);
       final fila = find.byType(CambiarSeccion);

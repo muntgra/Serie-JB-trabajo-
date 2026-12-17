@@ -96,8 +96,8 @@ void main() {
     final mal = await otro.emparejar('127.0.0.1', codigo == '111111' ? '222222' : '111111');
     expect(mal, isNotNull);
     expect(otro.conectada, isFalse);
-    // 5 equivocados: la PC arma OTRO código (el anterior no se vuelve a poner)
-    for (var i = 0; i < 5; i++) {
+    // 5 equivocados (el de arriba y 4 más): la PC arma OTRO código (el anterior no se vuelve a poner)
+    for (var i = 0; i < 4; i++) {
       expect(pc.codigoComun(), codigo, reason: 'hasta el 5.º intento sigue el mismo');
       await otro.emparejar('127.0.0.1', codigo == '111111' ? '222222' : '111111');
     }

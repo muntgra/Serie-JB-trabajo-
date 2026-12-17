@@ -158,7 +158,7 @@ void main() {
   // ── Presupuesto aceptado → Trabajo → Gastos (la cadena de un trabajo propio) ──
   Presupuesto aceptado(Editor e, {String fecha = '2026-03-18', String estado = 'aceptado'}) {
     final x = Presupuesto.nuevo();
-    x.client['name'] = 'Cliente Prueba';
+    x.client['name'] = 'Rodolfo Prueba';
     x.client['address'] = 'Av. Inventada 742';
     x.client['mapLink'] = 'https://maps.example/inventado';
     x.job['title'] = 'Trabajo de luces';
@@ -188,7 +188,7 @@ void main() {
     final dest = (j['destinations'] as List).single as Map;
     expect(dest['location'], 'Av. Inventada');
     expect(dest['altura'], '742');
-    expect(dest['contact'], 'Cliente Prueba');
+    expect(dest['contact'], 'Rodolfo Prueba');
     expect(dest['mapLink'], 'https://maps.example/inventado');
     expect('${j['description']}', contains('Trabajo de luces'));
     expect('${j['origen']}', contains('Trabajo de luces'));
@@ -209,7 +209,7 @@ void main() {
     final a = d.av.lista(hoy: hoy).firstWhere((a) => a.tipo == TipoAviso.trabajo);
     // lo que guardaría el formulario (con la hora puesta a mano)
     d.r.guardarJornada({
-      ..._j('luces', 'Trabajos Propios', '2026-03-18', 300000, calle: 'Av. Inventada', altura: '742', contacto: 'Cliente Prueba'),
+      ..._j('luces', 'Trabajos Propios', '2026-03-18', 300000, calle: 'Av. Inventada', altura: '742', contacto: 'Rodolfo Prueba'),
       'destinations': a.jornada['destinations'],
     });
     final l = d.av.lista(hoy: hoy);
