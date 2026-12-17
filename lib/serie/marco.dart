@@ -785,7 +785,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                 if (!esCelular)
                   ListenableBuilder(
                     listenable: Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos]),
-                    builder: (_, __) {
+                    builder: (_, _) {
                       final l = _avisos.lista();
                       return _Barra(
                         actual: nav.actual,

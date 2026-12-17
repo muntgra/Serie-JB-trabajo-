@@ -8,6 +8,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:serie_jb/gastos/datos/gastos.dart';
+import 'package:serie_jb/gastos/datos/red.dart' as rg;
+import 'package:serie_jb/presupuestos/datos/red.dart' as rp;
+import 'package:serie_jb/trabajo/datos/red.dart' as rt;
 import 'package:serie_jb/presupuestos/datos/editor.dart';
 import 'package:serie_jb/serie/marco.dart';
 import 'package:serie_jb/serie/secciones.dart';
@@ -76,16 +79,22 @@ Gastos gastosInventados([String modo = 'dark']) {
 
 Editor presupuestosInventados([String modo = 'dark']) => baseDeEjemplo(modo);
 
-/// Serie JB armada como en main.dart (sin sincronización), con datos inventados.
+/// Serie JB armada como en main.dart, con datos inventados. La sincronización está (para ver su
+/// tarjeta en la pantalla general) pero apagada y sin arrancar: no abre la red.
 Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro? registro, Gastos? gastos, Editor? editor}) {
   final carpeta = Directory.systemTemp.createTempSync('serie_prefs_');
   final prefs = PrefsSerie(carpeta.path)..tema = modo;
+  final r = registro ?? registroInventado(modo), g = gastos ?? gastosInventados(modo), e = editor ?? presupuestosInventados(modo);
+  final pc = forzarCelular != true;
   return SerieApp(
-    registro: registro ?? registroInventado(modo),
-    gastos: gastos ?? gastosInventados(modo),
-    editor: editor ?? presupuestosInventados(modo),
+    registro: r,
+    gastos: g,
+    editor: e,
     prefs: prefs,
     inicial: inicial,
     introGeneral: false,
+    sincroTrabajo: rt.Sincronizador(r, esServidor: pc),
+    sincroGastos: rg.Sincronizador(g, esServidor: pc),
+    sincroPresupuestos: rp.Sincronizador(e, esServidor: pc),
   );
 }
