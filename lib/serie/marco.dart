@@ -931,8 +931,9 @@ class _PestanaState extends State<_Pestana> {
             child: Row(children: [
               IconoSeccion(s, size: 22),
               const SizedBox(width: 8),
-              Expanded(child: Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto))),
-              if (widget.marca > 0)
+              Flexible(child: Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto))),
+              if (widget.marca > 0) ...[
+                const SizedBox(width: 7),
                 Container(
                   constraints: const BoxConstraints(minWidth: 18),
                   height: 18,
@@ -940,6 +941,7 @@ class _PestanaState extends State<_Pestana> {
                   decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9)),
                   child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
                 ),
+              ],
             ]),
           ),
         ),
