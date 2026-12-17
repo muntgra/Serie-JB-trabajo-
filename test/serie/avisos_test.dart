@@ -155,6 +155,87 @@ void main() {
     expect(av.lista(hoy: hoy).any((y) => y.tipo == TipoAviso.presupuesto), isFalse);
   });
 
+  // ── Presupuesto aceptado → Trabajo → Gastos (la cadena de un trabajo propio) ──
+  Presupuesto aceptado(Editor e, {String fecha = '2026-03-18', String estado = 'aceptado'}) {
+    final x = Presupuesto.nuevo();
+    x.client['name'] = 'Cliente Prueba';
+    x.client['address'] = 'Av. Inventada 742';
+    x.client['mapLink'] = 'https://maps.example/inventado';
+    x.job['title'] = 'Trabajo de luces';
+    x.job['date'] = fecha;
+    x.items
+      ..clear()
+      ..add(Item(desc: 'Luces inventadas', qty: '2', price: '150.000'));
+    x.estado = estado;
+    e.lista.add(x);
+    return x;
+  }
+
+  test('presupuesto aceptado sin jornada: avisa y arma la jornada con todo puesto', () {
+    final d = armar();
+    final x = aceptado(d.e);
+    final l = d.av.lista(hoy: hoy).where((a) => a.tipo == TipoAviso.trabajo).toList();
+    expect(l.map((a) => a.id), [x.id]);
+    final a = l.single;
+    expect(a.clave, 't:${x.id}');
+    expect(a.falta, 300000);
+    expect(a.titulo, 'Trabajo de luces');
+    final j = a.jornada;
+    expect(j['profile'], 'Trabajos Propios', reason: 'el entorno propio');
+    expect(j['date'], '2026-03-18');
+    expect(j['status'], 'Finalizado');
+    expect(j['income'], 300000);
+    final dest = (j['destinations'] as List).single as Map;
+    expect(dest['location'], 'Av. Inventada');
+    expect(dest['altura'], '742');
+    expect(dest['contact'], 'Cliente Prueba');
+    expect(dest['mapLink'], 'https://maps.example/inventado');
+    expect('${j['description']}', contains('Trabajo de luces'));
+    expect('${j['origen']}', contains('Trabajo de luces'));
+    // un borrador, o un aceptado sin importe, no avisan
+    final b = aceptado(d.e, estado: 'borrador');
+    final sinPlata = aceptado(d.e)..items.clear();
+    final ids = d.av.lista(hoy: hoy).map((a) => a.id).toSet();
+    expect(ids.contains(b.id), isFalse);
+    expect(ids.contains(sinPlata.id), isFalse);
+    // con fecha más adelante: la jornada queda «Pendiente»
+    final futuro = aceptado(d.e, fecha: '2026-04-02');
+    expect(d.av.jornadaDesdePresupuesto(futuro, hoy: hoy)['status'], 'Pendiente');
+  });
+
+  test('al guardar la jornada se va el aviso, y el ingreso en Gastos lleva el título del presupuesto', () {
+    final d = armar();
+    final x = aceptado(d.e);
+    final a = d.av.lista(hoy: hoy).firstWhere((a) => a.tipo == TipoAviso.trabajo);
+    // lo que guardaría el formulario (con la hora puesta a mano)
+    d.r.guardarJornada({
+      ..._j('luces', 'Trabajos Propios', '2026-03-18', 300000, calle: 'Av. Inventada', altura: '742', contacto: 'Cliente Prueba'),
+      'destinations': a.jornada['destinations'],
+    });
+    final l = d.av.lista(hoy: hoy);
+    expect(l.any((y) => y.tipo == TipoAviso.trabajo), isFalse, reason: 'ya tiene su jornada');
+    expect(l.any((y) => y.tipo == TipoAviso.presupuesto && y.id == 'luces'), isFalse, reason: 'y la jornada tiene su presupuesto');
+    final g = l.firstWhere((y) => y.tipo == TipoAviso.gastos && y.id == 'luces');
+    expect(d.av.fuenteDe(g.perfil), 's2', reason: 'trabajos propios → MIS TRABAJOS');
+    final id = d.av.anotarEnGastos(g, fuente: 's2');
+    final m = d.g.entries.firstWhere((e) => e['id'] == id);
+    expect(m['k'], 'i');
+    expect(m['a'], 300000);
+    expect(m['d'], '2026-03-18');
+    expect(m['c'], 's2');
+    expect('${m['t']}', startsWith('Cobro por trabajo propio: Trabajo de luces'));
+    expect('${m['t']}', contains('Av. Inventada 742'));
+    expect(x.estado, 'aceptado', reason: 'los avisos no cambian el presupuesto');
+  });
+
+  test('«Ya está» en un presupuesto aceptado no vuelve a avisar', () {
+    final d = armar();
+    aceptado(d.e);
+    final a = d.av.lista(hoy: hoy).firstWhere((a) => a.tipo == TipoAviso.trabajo);
+    d.av.descartar(a);
+    expect(d.av.lista(hoy: hoy).any((y) => y.tipo == TipoAviso.trabajo), isFalse);
+  });
+
   group('en la app', () {
     setUpAll(cargarFuentes);
     tearDown(() => forzarCelular = null);
@@ -187,6 +268,39 @@ void main() {
       await t.tap(find.text('Deshacer'));
       await asentar(t);
       expect(g.entries.length, antes);
+      await t.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('al marcar un presupuesto «Aceptado» ofrece anotarlo en Trabajo y abre la jornada llena', (t) async {
+      forzarCelular = false;
+      t.view.physicalSize = const Size(1600, 950);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final e = presupuestosInventados();
+      final r = registroInventado();
+      await t.pumpWidget(serieInventada(inicial: Seccion.presupuestos, editor: e, registro: r));
+      await asentar(t);
+      final x = Presupuesto.nuevo();
+      x.client['name'] = 'Cliente Prueba';
+      x.client['address'] = 'Calle Nunca Usada 9876';
+      x.job['title'] = 'Trabajo de luces';
+      x.job['date'] = isoDiaSerie(DateTime.now());
+      x.items
+        ..clear()
+        ..add(Item(desc: 'Luces', price: '300.000'));
+      e.lista.add(x);
+      e.cambiarEstado(x, 'enviado');
+      await asentar(t);
+      expect(find.text('Presupuesto aceptado'), findsNothing, reason: 'uno enviado (sin aceptar) no avisa');
+      e.cambiarEstado(x, 'aceptado');
+      await asentar(t);
+      expect(find.text('Presupuesto aceptado'), findsOneWidget);
+      expect(marcasSerie.value[Seccion.trabajo], greaterThanOrEqualTo(1));
+      await t.tap(find.text('Anotar en Trabajo'));
+      await asentar(t);
+      expect(serie!.actual, Seccion.trabajo);
+      expect(find.textContaining('Completada con el presupuesto «Trabajo de luces»'), findsOneWidget);
+      expect(find.text('Guardar Jornada'), findsWidgets);
       await t.pump(const Duration(seconds: 8));
     });
 

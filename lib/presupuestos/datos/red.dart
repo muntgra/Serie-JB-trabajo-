@@ -370,6 +370,18 @@ class Sincronizador extends ChangeNotifier {
 
   Map<String, dynamic> _hola() => {'app': _app, 'protocolo': protocoloSincro, 'version': versionApp, 'id': miId, 'nombre': miNombre, 'puerto': puertoSincro};
 
+  /// Serie JB (lib/serie/sincro_serie.dart): pone el código ÚNICO de la pantalla general (el
+  /// mismo en las tres secciones) y arranca de cero la cuenta de intentos equivocados.
+  void ponerCodigo(String c, DateTime vence) {
+    codigo = c;
+    codigoVence = vence;
+    _intentosMal = 0;
+  }
+
+  /// ¿Se equivocaron 5 veces con el código? (entonces Serie JB arma uno nuevo: el anterior no
+  /// se vuelve a poner, así no se puede seguir probando números)
+  bool get demasiadosIntentos => _intentosMal >= 5;
+
   /// El código vigente para emparejar (si no hay o está por vencer, uno nuevo). Dura 10
   /// minutos y sirve una sola vez.
   String asegurarCodigo() {

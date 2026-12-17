@@ -1,6 +1,6 @@
 // CAPTURAS DE PANTALLA DE SERIE JB (para revisar a ojo): la pantalla general y las tres secciones
-// adentro del marco, en la PC (con las pestañas de arriba) y en el celular (con la fila «Serie
-// JB» arriba del menú ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
+// adentro del marco, en la PC y en el celular (las dos con la fila «Serie JB» arriba del menú
+// ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
 // --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +53,24 @@ void main() {
         serie!.irA(s);
         await asentar(t);
         await foto(t, 'S0${i + 2}-$m-pc-${s.clave}');
+        // el menú ☰ de la sección en la PC: arriba de todo, la fila «Serie JB» (como en el celular)
+        final menu = find.byTooltip(s == Seccion.trabajo ? 'Gestión y Entornos' : s == Seccion.gastos ? 'Menú' : 'Menú (también arrastrando desde el borde izquierdo)');
+        if (menu.evaluate().isEmpty) {
+          errores.add('${s.clave} PC $modo: no encontré el botón ☰');
+          continue;
+        }
+        await t.tap(menu.first);
+        await asentar(t);
+        await foto(t, 'S0${i + 2}b-$m-pc-${s.clave}-menu');
+        final fila = find.byType(CambiarSeccion);
+        if (fila.evaluate().isEmpty) {
+          errores.add('${s.clave} PC $modo: el menú no tiene la fila «Serie JB»');
+          continue;
+        }
+        final destino = s == Seccion.presupuestos ? Seccion.trabajo : Seccion.values[s.index + 1];
+        await t.tap(find.descendant(of: fila, matching: find.text(destino.corto)));
+        await asentar(t);
+        if (serie!.actual != destino) errores.add('${s.clave} PC $modo: la fila del menú no llevó a ${destino.clave}');
       }
       // ventana más chica (laptop)
       await tam(t, const Size(1280, 720));

@@ -1,9 +1,21 @@
 // =====================================================================================
 //  AVISOS DE SERIE JB — las tres secciones se miran entre sí
 // =====================================================================================
-//  La gracia de tener las tres juntas: lo que anotás en una lo «ven» las otras. Por ahora hay dos
-//  avisos, los dos a partir de las jornadas de Registro de Trabajo (solo se LEEN las secciones;
-//  nada se cambia sin que toques un botón):
+//  La gracia de tener las tres juntas: lo que anotás en una lo «ven» las otras. Hay tres avisos
+//  (solo se LEEN las secciones; nada se cambia sin que toques un botón). Juntos arman la cadena
+//  de un trabajo propio, de punta a punta:
+//
+//     PRESUPUESTO aceptado ──(3)──► JORNADA en Trabajo ──(1)──► INGRESO en Gastos
+//            ▲                                │
+//            └─────────────(2)────────────────┘ (cobrado sin presupuesto: hacerlo)
+//
+//  Ejemplo: hacés «Trabajo de luces» por $300.000 y lo marcás «Aceptado» → (3) «¿Lo anoto en
+//  Trabajo?» → se abre una jornada nueva con el cliente, la dirección, la fecha, el importe y el
+//  título ya puestos (la revisás: horario, forma de pago) y la guardás → (1) «¿Lo anoto en
+//  Gastos?» → se agrega el ingreso en la fuente de tus trabajos propios («MIS TRABAJOS»), con la
+//  fecha y hora de fin, «Cobro por trabajo propio: Trabajo de luces», la dirección y la forma de
+//  pago. Cada paso lo confirmás vos; si lo hacés más tarde, queda en «Para revisar» (pantalla
+//  general) y el número ámbar del menú.
 //
 //  1. «COBRO SIN ANOTAR EN GASTOS»: una jornada FINALIZADA con cobro (no «sin cargo») de los
 //     últimos [diasAviso] días que en Registro de Gastos no tiene su ingreso.
@@ -26,13 +38,23 @@
 //     uno en Presupuestos con el cliente, la dirección, la fecha y el título ya puestos, y lo
 //     abre) y «No hacía falta».
 //
+//  3. «PRESUPUESTO ACEPTADO SIN JORNADA»: un presupuesto en estado «Aceptado» o «Terminado», con
+//     importe, de los últimos [diasAviso] días (o con fecha de trabajo más adelante), para el que
+//     en Trabajo no hay una jornada que coincida (misma calle y altura, o mismo cliente; desde un
+//     mes antes de la fecha del presupuesto hasta 6 meses después). Botones: «Anotar en Trabajo»
+//     (va a Trabajo y abre «Nueva Jornada» llena con [jornadaDesdePresupuesto]: entorno propio,
+//     fecha del presupuesto —si es más adelante, queda «Pendiente»—, importe = total, cliente,
+//     dirección separada en calle y altura, link del mapa, y el título en las notas; no se guarda
+//     sola) y «Ya está». Al cambiar un presupuesto a «Aceptado», el marco lo pregunta en el
+//     momento (cartel de abajo).
+//
 //  ADEMÁS, al GUARDAR una jornada con cobro (o al llegar desde el celular), si le falta su
 //  ingreso en Gastos, el marco lo pregunta en el momento (lib/serie/marco.dart, «Aviso al
 //  guardar»): así no se olvida.
 //
 //  Qué se guarda (en las preferencias de Serie JB, nunca en los datos de las secciones):
 //  {descartados: [clave], esperando: [clave], fuentes: {entorno: idFuente}}. Clave: «g:<id de la
-//  jornada>» (Gastos) o «p:<id>» (Presupuestos).
+//  jornada>» (Gastos), «p:<id de la jornada>» (Presupuestos) o «t:<id del presupuesto>» (Trabajo).
 // =====================================================================================
 
 import 'package:flutter/foundation.dart';
@@ -47,17 +69,25 @@ import 'marco.dart' show PrefsSerie;
 /// Hasta cuántos días atrás se avisa.
 const diasAviso = 45;
 
-enum TipoAviso { gastos, presupuesto }
+/// gastos: cobro de Trabajo sin anotar en Gastos · presupuesto: trabajo propio cobrado sin
+/// presupuesto · trabajo: presupuesto aceptado sin jornada en Trabajo.
+enum TipoAviso { gastos, presupuesto, trabajo }
 
 class Aviso {
-  Aviso({required this.tipo, required this.jornada, required this.falta});
+  Aviso({required this.tipo, required this.jornada, required this.falta, this.presupuesto});
   final TipoAviso tipo;
+  /// La jornada de Trabajo (avisos gastos / presupuesto). En el aviso «trabajo» es la jornada que
+  /// se ARMARÍA con el presupuesto ([AvisosSerie.jornadaDesdePresupuesto]), sin guardar.
   final Map<String, dynamic> jornada;
-  /// Gastos: lo que falta anotar (puede ser una parte del cobro). Presupuesto: el cobro.
+  /// Gastos: lo que falta anotar (puede ser una parte del cobro). Presupuesto / trabajo: el cobro.
   final int falta;
+  /// Aviso «trabajo»: el presupuesto aceptado.
+  final Presupuesto? presupuesto;
 
-  String get id => '${jornada['id']}';
-  String get clave => '${tipo == TipoAviso.gastos ? 'g' : 'p'}:$id';
+  String get id => tipo == TipoAviso.trabajo ? presupuesto!.id : '${jornada['id']}';
+  String get clave => '${switch (tipo) { TipoAviso.gastos => 'g', TipoAviso.presupuesto => 'p', TipoAviso.trabajo => 't' }}:$id';
+  /// Título del trabajo del presupuesto («Trabajo de luces»), si hay.
+  String get titulo => '${presupuesto?.job['title'] ?? ''}'.trim();
   int get cobro => _num(jornada['income']);
   String get perfil => '${jornada['profile'] ?? ''}';
   String get fecha => '${jornada['date'] ?? ''}';
@@ -86,11 +116,26 @@ Set<String> _palabras(String s) {
 }
 
 class AvisosSerie extends ChangeNotifier {
-  AvisosSerie({required this.registro, required this.gastos, required this.editor, required this.prefs});
+  AvisosSerie({required this.registro, required this.gastos, required this.editor, required this.prefs}) {
+    _modelos.addListener(_olvidar);
+  }
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
   final PrefsSerie prefs;
+
+  // RENDIMIENTO: [lista] la piden a la vez la pantalla general, el número del menú ☰ y el cartel;
+  // se calcula UNA vez y se guarda hasta que cambie algo en una sección o en lo guardado acá
+  // (o cambie el día). Sin esto se recalculaba varias veces por cada letra escrita.
+  late final Listenable _modelos = Listenable.merge([registro, gastos, editor]);
+  final _cache = <String, List<Aviso>>{};
+  void _olvidar() => _cache.clear();
+
+  @override
+  void dispose() {
+    _modelos.removeListener(_olvidar);
+    super.dispose();
+  }
 
   // ── lo guardado ──
   Map<String, dynamic> get _datos => prefs.avisos;
@@ -100,6 +145,7 @@ class AvisosSerie extends ChangeNotifier {
 
   void _guardar(Map<String, dynamic> cambios) {
     prefs.avisos = {..._datos, ...cambios};
+    _olvidar();
     notifyListeners();
   }
 
@@ -217,9 +263,14 @@ class AvisosSerie extends ChangeNotifier {
 
   /// ¿Hay un presupuesto para esta jornada? (misma dirección o mismo cliente, hecho hasta 6 meses
   /// antes o una semana después)
-  bool tienePresupuesto(Map<String, dynamic> j) {
+  bool tienePresupuesto(Map<String, dynamic> j) => _dia(j['date']) == null || presupuestoDe(j) != null;
+
+  /// El presupuesto de esta jornada (el más cercano en fecha; los aceptados / terminados primero).
+  Presupuesto? presupuestoDe(Map<String, dynamic> j) {
     final d = _dia(j['date']);
-    if (d == null) return true;
+    if (d == null) return null;
+    Presupuesto? mejor;
+    var puntos = -1 << 30;
     final calle = _palabras('${j['location'] ?? ''}');
     var altura = '${j['altura'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
     if (altura.isEmpty) altura = RegExp(r'\d{2,5}').firstMatch('${j['location'] ?? ''}')?.group(0) ?? '';
@@ -232,15 +283,137 @@ class AvisosSerie extends ChangeNotifier {
       // por dirección: la misma calle Y la misma altura (sin altura, solo cuenta el nombre)
       final porCalle = calle.isNotEmpty && altura.isNotEmpty && _palabras(dir).intersection(calle).isNotEmpty && RegExp('(^|[^0-9])$altura([^0-9]|\$)').hasMatch(dir);
       final porNombre = nombre.isNotEmpty && _palabras('${x.client['name'] ?? ''} ${x.client['contact'] ?? ''}').intersection(nombre).isNotEmpty;
-      if (porCalle || porNombre) return true;
+      if (!porCalle && !porNombre) continue;
+      final p = (x.estado == 'aceptado' || x.estado == 'terminado' ? 1000 : 0) + (porCalle ? 500 : 0) - dias.abs();
+      if (p > puntos) {
+        puntos = p;
+        mejor = x;
+      }
+    }
+    return mejor;
+  }
+
+  /// ¿Coinciden la dirección («Calle 1234») o el cliente de un presupuesto con una jornada?
+  bool _coincide(Presupuesto x, Map<String, dynamic> j) {
+    final dir = '${x.client['address'] ?? ''}';
+    final calleP = _palabras(dir.replaceAll(RegExp(r'\d'), ' '));
+    final alturaP = RegExp(r'\d{2,5}').firstMatch(dir)?.group(0) ?? '';
+    final dests = [j, ...((j['destinations'] as List?) ?? const []).whereType<Map>()];
+    for (final dj in dests) {
+      final calle = _palabras('${dj['location'] ?? ''}'.replaceAll(RegExp(r'\d'), ' '));
+      var altura = '${dj['altura'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+      if (altura.isEmpty) altura = RegExp(r'\d{2,5}').firstMatch('${dj['location'] ?? ''}')?.group(0) ?? '';
+      if (calle.isNotEmpty && alturaP.isNotEmpty && altura == alturaP && calle.intersection(calleP).isNotEmpty) return true;
+    }
+    final cliente = _palabras('${x.client['name'] ?? ''} ${x.client['contact'] ?? ''}');
+    if (cliente.isEmpty) return false;
+    for (final dj in dests) {
+      if (_palabras('${dj['contact'] ?? ''}').intersection(cliente).isNotEmpty) return true;
     }
     return false;
+  }
+
+  /// ¿Ya hay en Trabajo una jornada para este presupuesto? (desde un mes antes de su fecha hasta
+  /// 6 meses después; cualquier entorno)
+  bool tieneJornada(Presupuesto x) {
+    final f = fechaDe(x);
+    for (final j in registro.jornadas.values) {
+      final d = _dia(j['date']);
+      if (d == null) continue;
+      final dias = d.difference(f).inDays;
+      if (dias < -31 || dias > 183) continue;
+      if (_coincide(x, j)) return true;
+    }
+    return false;
+  }
+
+  /// Fecha de un presupuesto: la del trabajo, o el día en que se hizo.
+  DateTime fechaDe(Presupuesto x) {
+    final c = DateTime.fromMillisecondsSinceEpoch(x.creado);
+    return _dia(x.job['date']) ?? DateTime(c.year, c.month, c.day);
+  }
+
+  /// ¿Cuenta como aceptado? (Aceptado o Terminado, con importe)
+  static bool aceptado(Presupuesto x) => (x.estado == 'aceptado' || x.estado == 'terminado') && x.total.round() > 0;
+
+  /// El entorno de Trabajo para lo propio: el primero con «propio» en el nombre (o el primero).
+  String get entornoPropio => registro.entornos.keys.firstWhere(esPropio, orElse: () => registro.entornos.keys.isEmpty ? 'Trabajos Propios' : registro.entornos.keys.first);
+
+  /// La jornada que se arma con un presupuesto aceptado (para abrir «Nueva Jornada» ya llena; el
+  /// formato es el mismo que el de la IA de Trabajo, así lo llena el mismo código). La dirección
+  /// «Calle 1234» se separa en calle y altura; el título va en las notas (la jornada no tiene
+  /// título). La hora y la forma de pago quedan para completar.
+  Map<String, dynamic> jornadaDesdePresupuesto(Presupuesto x, {DateTime? hoy}) {
+    final h = _dia(isoDiaSerie(hoy ?? DateTime.now()))!;
+    final f = fechaDe(x);
+    final dir = '${x.client['address'] ?? ''}'.trim();
+    final m = RegExp(r'^(.*?)[\s,]+(\d{1,5})\b(.*)$').firstMatch(dir);
+    final calle = m == null ? dir : '${m.group(1)}${m.group(3)!.trim().isEmpty ? '' : ' ${m.group(3)!.trim()}'}'.trim();
+    final altura = m?.group(2) ?? '';
+    final cliente = '${x.client['name'] ?? ''}'.trim();
+    final titulo = '${x.job['title'] ?? ''}'.trim();
+    String esc(String t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    final nota = [
+      if (titulo.isNotEmpty) '<p><b>${esc(titulo)}</b></p>',
+      '<p>Presupuesto aceptado por ${esc(_plata(x.total.round()))}.</p>',
+    ].join();
+    return {
+      'profile': entornoPropio,
+      'date': isoDiaSerie(f),
+      'status': f.isAfter(h) ? 'Pendiente' : 'Finalizado',
+      'startTime': '',
+      'endTime': '',
+      'income': x.total.round(),
+      'expense': 0,
+      'noCharge': false,
+      'description': nota,
+      'location': calle,
+      'altura': altura,
+      'contact': cliente,
+      'destinations': [
+        {
+          'location': calle,
+          'altura': altura,
+          'mapLink': '${x.client['mapLink'] ?? ''}'.trim(),
+          'contact': cliente,
+          'type': '',
+          'startTime': '',
+          'endTime': '',
+          'description': '',
+        },
+      ],
+      'warns': const <String>[],
+      // (el cartel de arriba del formulario: de dónde salió)
+      'origen': 'Completada con el presupuesto${titulo.isEmpty ? '' : ' «$titulo»'}. Revisá el horario y la forma de pago, y apretá «Guardar Jornada».',
+    };
+  }
+
+  /// Avisos «presupuesto aceptado sin jornada» (los más nuevos primero).
+  List<Aviso> aceptadosSinJornada({DateTime? hoy}) {
+    final h = _dia(isoDiaSerie(hoy ?? DateTime.now()))!;
+    final desde = h.subtract(const Duration(days: diasAviso));
+    final out = <(DateTime, Aviso)>[];
+    for (final x in editor.lista) {
+      if (!aceptado(x)) continue;
+      final f = fechaDe(x);
+      final mod = DateTime.fromMillisecondsSinceEpoch(x.modificado);
+      if (f.isBefore(desde) && mod.isBefore(desde)) continue;
+      if (tieneJornada(x)) continue;
+      out.add((f, Aviso(tipo: TipoAviso.trabajo, jornada: jornadaDesdePresupuesto(x, hoy: h), falta: x.total.round(), presupuesto: x)));
+    }
+    out.sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final e in out) e.$2];
   }
 
   /// Los avisos de ahora (sin los descartados), los más nuevos primero. [conEsperando]: también
   /// los cobros que dijiste que todavía no te pagaron.
   List<Aviso> lista({DateTime? hoy, bool conEsperando = false}) {
     final h = _dia(isoDiaSerie(hoy ?? DateTime.now()))!;
+    final k = '${isoDiaSerie(h)}|$conEsperando';
+    return _cache[k] ??= List.unmodifiable(_calcular(h, conEsperando));
+  }
+
+  List<Aviso> _calcular(DateTime h, bool conEsperando) {
     final desde = h.subtract(const Duration(days: diasAviso));
     final fuera = descartados, espera = esperando;
     final out = <Aviso>[];
@@ -256,6 +429,9 @@ class AvisosSerie extends ChangeNotifier {
     for (final j in cobradas.reversed) {
       if (!esPropio('${j['profile']}') || tienePresupuesto(j)) continue;
       final a = Aviso(tipo: TipoAviso.presupuesto, jornada: j, falta: _num(j['income']));
+      if (!fuera.contains(a.clave)) out.add(a);
+    }
+    for (final a in aceptadosSinJornada(hoy: h)) {
       if (!fuera.contains(a.clave)) out.add(a);
     }
     return out;
@@ -278,12 +454,15 @@ class AvisosSerie extends ChangeNotifier {
       if (pago.isNotEmpty) 'Pago recibido mediante ${pago.toLowerCase()}.',
     ].join('. ').replaceAll('..', '.');
     final hr = '${a.jornada['endTime'] ?? ''}';
+    // trabajo propio con su presupuesto: el título del presupuesto en la descripción
+    // («Cobro por trabajo propio: Trabajo de luces»)
+    final titulo = propio ? '${presupuestoDe(a.jornada)?.job['title'] ?? ''}'.trim() : '';
     final id = gastos.guardarMovimiento({
       'k': 'i',
       'd': a.fecha,
       if (RegExp(r'^\d{1,2}:\d{2}$').hasMatch(hr)) 'hr': hr,
       'a': a.falta,
-      't': '${propio ? 'Cobro por trabajo propio' : 'Cobro por trabajo (${a.perfil})'}${detalle.isEmpty ? '' : '\n$detalle'}',
+      't': '${propio ? 'Cobro por trabajo propio${titulo.isEmpty ? '' : ': $titulo'}' : 'Cobro por trabajo (${a.perfil})'}${detalle.isEmpty ? '' : '\n$detalle'}',
       'c': fuente,
     });
     if (fuentesElegidas[a.perfil] != fuente) elegirFuente(a.perfil, fuente);
@@ -306,3 +485,6 @@ class AvisosSerie extends ChangeNotifier {
     return x;
   }
 }
+
+/// «$300.000»
+String _plata(int n) => '\$${n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')}';

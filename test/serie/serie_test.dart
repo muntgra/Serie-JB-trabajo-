@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serie_jb/gastos/ui/inicio.dart' as gi;
 import 'package:serie_jb/presupuestos/ui/inicio.dart' as pi;
+import 'package:serie_jb/serie/cambiar.dart';
 import 'package:serie_jb/serie/intro_serie.dart';
 import 'package:serie_jb/serie/marco.dart';
 import 'package:serie_jb/serie/rutas.dart';
@@ -126,15 +127,28 @@ void main() {
       await asentar(t);
       expect(serie!.actual, Seccion.gastos);
       expect(find.byType(gi.Inicio), findsOneWidget);
-      // la barra de la izquierda: a Presupuestos y a la pantalla general
-      await t.tap(find.text('Presupuestos').first);
+      // sin pestañas arriba: en la PC, igual que en el celular, el menú ☰ tiene la fila «Serie JB»
+      expect(find.byType(CambiarSeccion), findsNothing);
+      await t.tap(find.byTooltip('Menú').first);
+      await asentar(t);
+      final fila = find.byType(CambiarSeccion);
+      expect(fila, findsOneWidget);
+      await t.tap(find.descendant(of: fila, matching: find.text('Presupuestos')));
       await asentar(t);
       expect(serie!.actual, Seccion.presupuestos);
       expect(find.byType(pi.Inicio), findsOneWidget);
       // Gastos sigue viva (escondida), no se volvió a armar
       expect(find.byType(gi.Inicio, skipOffstage: false), findsOneWidget);
-      await t.tap(find.text('Inicio'));
-      await asentar(t);
+      // Ctrl + 1 / 2 / 3 / 4 (PC): Inicio / Trabajo / Gastos / Presupuestos
+      Future<void> ctrl(LogicalKeyboardKey k) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await t.sendKeyEvent(k);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await asentar(t);
+      }
+      await ctrl(LogicalKeyboardKey.digit3);
+      expect(serie!.actual, Seccion.gastos);
+      await ctrl(LogicalKeyboardKey.digit1);
       expect(serie!.actual, Seccion.inicio);
     });
 

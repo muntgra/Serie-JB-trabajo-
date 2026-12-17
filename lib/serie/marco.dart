@@ -4,7 +4,8 @@
 //  CÓMO ESTÁ ARMADO
 //    MaterialApp (tema de la pantalla general)
 //      └ builder → _Marco
-//            ├ pestañas de arriba (SOLO PC): Inicio (pantalla general) + las tres secciones
+//            (sin pestañas: en PC y celular se pasa de una a otra con la fila «Serie JB» del
+//             menú ☰ de cada sección, lib/serie/cambiar.dart; en la PC también Ctrl + 1…4)
 //            └ IndexedStack: [pantalla general, Trabajo, Gastos, Presupuestos]
 //    Cada sección tiene SU tema y SU Navigator (lib/<sección>/app.dart), y queda AL LADO del
 //    Navigator de la pantalla general (no adentro). Por eso las ventanitas y diálogos de una
@@ -25,7 +26,7 @@
 //      directo en esa sección y no se pasó por la general).
 //    · La barra de título de Windows y los íconos de arriba del celular siguen al tema de lo que
 //      está a la vista.
-//    · El QR de la sincronización (link seriejbtrabajo:// …) lleva a su sección.
+//    · El QR de la sincronización (link seriejb://conectar …) lleva a la pantalla general.
 // =====================================================================================
 
 import 'dart:async';
@@ -188,7 +189,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   final _inicioTrabajo = GlobalKey<it.InicioState>();
   /// Secciones ya armadas (se arman la primera vez que se muestran).
   final _armadas = <Seccion>{};
-  /// Si el tema de cada sección quedó oscuro (para las pestañas de arriba y la de Windows).
+  /// Si el tema de cada sección quedó oscuro (para el cartel de avisos y la barra de Windows).
   final _oscuro = <Seccion, bool>{};
   late String _modoTema = widget.prefs.tema;
   late bool _oscuroGeneral = temaOscuroSerie(_modoTema);
@@ -206,6 +207,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   @override
   void initState() {
     super.initState();
+    // (los avisos se crean PRIMERO: escuchan a las secciones para tirar su lista guardada, y eso
+    // tiene que pasar antes que los «avisos al guardar» de abajo, que la vuelven a pedir)
+    _avisos.hashCode;
     _armadas.add(nav.actual);
     nav.addListener(_cambioSeccion);
     np.navegacionActiva = () => nav.actual == Seccion.presupuestos;
@@ -222,6 +226,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     // aviso al guardar: lo que ya estaba no avisa
     _firmas.addAll(_firmasDeJornadas());
     widget.registro.addListener(_cambioJornadas);
+    // aviso al marcar un presupuesto «Aceptado»: los que ya estaban no avisan
+    _estados.addAll(_estadosDePresupuestos());
+    widget.editor.addListener(_cambioPresupuestos);
     _tHora = Timer.periodic(const Duration(minutes: 1), (_) => _cambioHora());
     WidgetsBinding.instance.addObserver(this);
     canalSerie.setMethodCallHandler(_delNativo);
@@ -237,6 +244,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       WidgetsBinding.instance.addPostFrameCallback((_) => _conectarConLink(pendiente!));
     }
     _frecuentes.iniciar();
+    // el número de avisos de la fila «Serie JB» del menú ☰ (lib/serie/cambiar.dart)
+    _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos])..addListener(_marcas);
+    _marcasYa();
     // el respaldo automático de todo, en la carpeta «Respaldo automático» (lib/serie/respaldo_auto.dart)
     respaldoAutoSerie = _respaldoAuto..iniciar();
     if (Platform.isAndroid) {
@@ -259,6 +269,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _canalNav.setMethodCallHandler(null);
     respaldoSerie = null;
     widget.registro.removeListener(_cambioJornadas);
+    widget.editor.removeListener(_cambioPresupuestos);
     _tToast?.cancel();
     _avisos.dispose();
     _enUso?.cancel();
@@ -266,6 +277,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _sincro.removeListener(_revisarSegundoPlano);
     _sincro.dispose();
     _frecuentes.dispose();
+    _cambiosMarcas?.removeListener(_marcas);
+    _tMarcas?.cancel();
     _respaldoAuto.dispose();
     if (identical(respaldoAutoSerie, _respaldoAuto)) respaldoAutoSerie = null;
     if (Platform.isWindows) _canalBandeja.setMethodCallHandler(null);
@@ -274,6 +287,29 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       f.dispose();
     }
     super.dispose();
+  }
+
+  Listenable? _cambiosMarcas;
+
+  Timer? _tMarcas;
+
+  /// Avisos pendientes por sección → [marcasSerie] (solo avisa si cambió el número). Espera un
+  /// momento a que se termine de escribir (no recalcula a cada letra).
+  void _marcas() {
+    _tMarcas?.cancel();
+    _tMarcas = Timer(const Duration(milliseconds: 400), _marcasYa);
+  }
+
+  void _marcasYa() {
+    if (!mounted) return;
+    final l = _avisos.lista();
+    final m = {
+      Seccion.trabajo: l.where((a) => a.tipo == TipoAviso.trabajo).length,
+      Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos).length,
+      Seccion.presupuestos: l.where((a) => a.tipo == TipoAviso.presupuesto).length,
+    };
+    final antes = marcasSerie.value;
+    if (m.length != antes.length || m.entries.any((e) => antes[e.key] != e.value)) marcasSerie.value = m;
   }
 
   // ── Pasar de una sección a otra ───────────────────────────────────────────────
@@ -348,6 +384,54 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       _tToast?.cancel();
       _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
     });
+  }
+
+  /// «id → estado» de cada presupuesto, para darse cuenta de cuál pasó a «Aceptado» / «Terminado»
+  /// (a mano o desde el celular).
+  final _estados = <String, String>{};
+  Map<String, String> _estadosDePresupuestos() => {for (final x in widget.editor.lista) x.id: x.estado};
+
+  void _cambioPresupuestos() {
+    final ahora = _estadosDePresupuestos();
+    final nuevos = [
+      for (final e in ahora.entries)
+        if (_estados[e.key] != e.value && (e.value == 'aceptado' || e.value == 'terminado') && _estados[e.key] != 'aceptado' && _estados[e.key] != 'terminado') e.key,
+    ];
+    _estados
+      ..clear()
+      ..addAll(ahora);
+    if (nuevos.isEmpty) return;
+    final a = _avisos.aceptadosSinJornada().where((x) => nuevos.contains(x.id) && !_avisos.descartados.contains(x.clave)).firstOrNull;
+    if (a == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _toastAviso = a;
+        _toastPresupuesto = false;
+        _toastHecho = null;
+      });
+      _tToast?.cancel();
+      _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
+    });
+  }
+
+  /// «Anotar en Trabajo» (presupuesto aceptado): va a Trabajo y abre «Nueva Jornada» ya llena con
+  /// el presupuesto (no la guarda: se revisa el horario y la forma de pago y se guarda a mano; al
+  /// guardarla, el aviso de Gastos ofrece anotar el ingreso).
+  Future<void> _anotarEnTrabajo(Aviso a) async {
+    _cerrarToast();
+    final c = await _contextoDe(Seccion.trabajo);
+    if (c == null || !mounted) return;
+    for (var i = 0; i < 3 && _inicioTrabajo.currentState == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final t = _inicioTrabajo.currentState;
+    if (t == null || !mounted) return;
+    if (t.formularioSucio) {
+      _toastListo('Tenés una jornada sin guardar en Trabajo: guardala o descartala y volvé a tocar «Anotar en Trabajo».');
+      return;
+    }
+    t.abrirFormulario(deIA: a.jornada);
   }
 
   void _cerrarToast() {
@@ -506,8 +590,30 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   bool? _ultimoDir;
   static const _canalNav = MethodChannel('seriejb/nav');
 
+  // PC: Ctrl + 1 / 2 / 3 / 4 → Inicio / Trabajo / Gastos / Presupuestos (lo mismo que la fila
+  // «Serie JB» del menú ☰, sin abrirlo). Ninguna sección usa Ctrl + número para otra cosa.
+  static final _teclasSeccion = {
+    LogicalKeyboardKey.digit1: Seccion.inicio,
+    LogicalKeyboardKey.digit2: Seccion.trabajo,
+    LogicalKeyboardKey.digit3: Seccion.gastos,
+    LogicalKeyboardKey.digit4: Seccion.presupuestos,
+    LogicalKeyboardKey.numpad1: Seccion.inicio,
+    LogicalKeyboardKey.numpad2: Seccion.trabajo,
+    LogicalKeyboardKey.numpad3: Seccion.gastos,
+    LogicalKeyboardKey.numpad4: Seccion.presupuestos,
+  };
+
   bool _teclasNav(KeyEvent e) {
-    if (e is! KeyDownEvent || !HardwareKeyboard.instance.isAltPressed || _intro) return false;
+    if (e is! KeyDownEvent || _intro) return false;
+    final hk = HardwareKeyboard.instance;
+    if (hk.isControlPressed && !hk.isAltPressed && !hk.isShiftPressed) {
+      final s = _teclasSeccion[e.logicalKey];
+      if (s != null) {
+        if (s != nav.actual) nav.irA(s);
+        return true;
+      }
+    }
+    if (!hk.isAltPressed) return false;
     if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
       botonMouse(false);
       return true;
@@ -843,7 +949,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           modoTema: _modoTema,
           alCambiarTema: _cambiarTema,
           sincro: _sincro,
-          alAnotar: (c, a) => _anotarEnGastos(a),
+          alAnotar: (c, a) => a.tipo == TipoAviso.trabajo ? _anotarEnTrabajo(a) : _anotarEnGastos(a),
           alPresupuesto: (c, a) async => _hacerPresupuesto(a),
         ),
       ),
@@ -858,22 +964,6 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
             child: Material(
               type: MaterialType.transparency,
               child: Column(children: [
-                if (!esCelular)
-                  ListenableBuilder(
-                    listenable: Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos]),
-                    builder: (_, _) {
-                      final l = _avisos.lista();
-                      return _Pestanas(
-                        actual: nav.actual,
-                        oscuro: _oscuroAlaVista,
-                        alElegir: nav.irA,
-                        marcas: {
-                          Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos).length,
-                          Seccion.presupuestos: l.where((a) => a.tipo == TipoAviso.presupuesto).length,
-                        },
-                      );
-                    },
-                  ),
                 Expanded(
                   // Lo que no está a la vista queda vivo pero escondido: sin dibujarse, sin recibir
                   // toques ni teclado, y con sus animaciones quietas (TickerMode apagado: por eso
@@ -910,8 +1000,12 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                       fuente: _toastAviso == null ? null : _avisos.nombreFuente(_avisos.fuenteDe(_toastAviso!.perfil)),
                       sinPresupuesto: _toastPresupuesto,
                       hecho: _toastHecho,
-                      alAnotar: () => _anotarEnGastos(_toastAviso!),
+                      alAnotar: () => _toastAviso!.tipo == TipoAviso.trabajo ? _anotarEnTrabajo(_toastAviso!) : _anotarEnGastos(_toastAviso!),
                       alEsperar: () {
+                        if (_toastAviso!.tipo == TipoAviso.trabajo) {
+                          _toastListo('Queda en «Para revisar» (pantalla general).');
+                          return;
+                        }
                         _avisos.esperarCobro(_toastAviso!);
                         _toastListo('Queda en «Esperando cobro» (pantalla general).');
                       },
@@ -926,100 +1020,6 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           // la intro de Serie JB, encima de todo mientras dura (se adelanta tocando)
           if (_intro) Positioned.fill(child: IntroSerie(oscuro: _oscuroGeneral, alTerminar: () => setState(() => _intro = false))),
         ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Las PESTAÑAS de arriba (PC): Inicio, Trabajo, Gastos y Presupuestos, como las del navegador.
-/// (Antes era una barra a la izquierda, pero tapaba el borde desde donde se arrastra para abrir
-/// el panel ☰ de cada sección; arriba queda libre, como en las apps sueltas.) Siguen el tema de lo
-/// que está a la vista; el número ámbar son los avisos pendientes de esa sección.
-/// Medidas fijas (las usa la prueba de Windows, .github/scripts/prueba-pc.ps1, para tocarlas):
-/// alto [altoPestanas]; cada pestaña [anchoPestana] de ancho, separadas 4 px, desde x = 8.
-const altoPestanas = 46.0, anchoPestana = 150.0;
-
-class _Pestanas extends StatelessWidget {
-  const _Pestanas({required this.actual, required this.oscuro, required this.alElegir, this.marcas = const {}});
-  final Seccion actual;
-  final bool oscuro;
-  final ValueChanged<Seccion> alElegir;
-  final Map<Seccion, int> marcas;
-
-  @override
-  Widget build(BuildContext context) {
-    final fondo = oscuro ? const Color(0xFF0C0C0E) : const Color(0xFFFFFFFF);
-    final borde = oscuro ? const Color(0x14FFFFFF) : const Color(0x14000000);
-    return Container(
-      height: altoPestanas,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      decoration: BoxDecoration(color: fondo, border: Border(bottom: BorderSide(color: borde))),
-      child: Row(children: [
-        for (final s in Seccion.values) ...[
-          if (s != Seccion.inicio) const SizedBox(width: 4),
-          _Pestana(seccion: s, on: actual == s, oscuro: oscuro, alElegir: alElegir, marca: marcas[s] ?? 0),
-        ],
-        const Spacer(),
-      ]),
-    );
-  }
-}
-
-class _Pestana extends StatefulWidget {
-  const _Pestana({required this.seccion, required this.on, required this.oscuro, required this.alElegir, this.marca = 0});
-  final Seccion seccion;
-  final bool on, oscuro;
-  final ValueChanged<Seccion> alElegir;
-  final int marca;
-  @override
-  State<_Pestana> createState() => _PestanaState();
-}
-
-class _PestanaState extends State<_Pestana> {
-  bool _h = false;
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.seccion;
-    final on = widget.on;
-    final o = widget.oscuro;
-    final azul = o ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
-    final texto = on ? azul : (_h ? (o ? const Color(0xFFFAFAFA) : const Color(0xFF18181B)) : (o ? const Color(0xFFA1A1AA) : const Color(0xFF52525B)));
-    final fondo = on ? (o ? const Color(0x263B82F6) : const Color(0xFFEFF6FF)) : (_h ? (o ? const Color(0x0FFFFFFF) : const Color(0x0A000000)) : Colors.transparent);
-    // (sin cartel al pasar el mouse: las pestañas quedan afuera de los Navigator, donde no hay
-    // dónde dibujar carteles; el nombre ya está escrito)
-    return Semantics(
-      button: true,
-      selected: on,
-      label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _h = true),
-        onExit: (_) => setState(() => _h = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.alElegir(s),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: anchoPestana,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(10)),
-            child: Row(children: [
-              IconoSeccion(s, size: 22),
-              const SizedBox(width: 8),
-              Flexible(child: Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: texto))),
-              if (widget.marca > 0) ...[
-                const SizedBox(width: 7),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 18),
-                  height: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9)),
-                  child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
-                ),
-              ],
-            ]),
-          ),
         ),
       ),
     );
@@ -1070,7 +1070,35 @@ class _CartelAviso extends StatelessWidget {
             const SizedBox(width: 4),
             IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue)),
           ])
-        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        : a.tipo == TipoAviso.trabajo
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Image.asset(imagenDe(Seccion.trabajo), width: 30, height: 30),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Presupuesto aceptado', style: ts(14.5, w: FontWeight.w800, c: fuerte)),
+                      const SizedBox(height: 2),
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: a.titulo.isEmpty ? 'El presupuesto' : '«${a.titulo}»'),
+                          const TextSpan(text: ' por '),
+                          TextSpan(text: _plataSerie(a.falta), style: TextStyle(fontWeight: FontWeight.w800, color: oscuro ? const Color(0xFF34D399) : const Color(0xFF047857))),
+                          TextSpan(text: '${a.contacto.isEmpty ? '' : ' (${a.contacto})'} todavía no está en Trabajo. ¿Lo anoto? Se abre la jornada con la fecha, el importe, el cliente y la dirección ya puestos.'),
+                        ]),
+                        style: ts(13, c: tenue),
+                      ),
+                    ]),
+                  ),
+                  IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
+                ]),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  boton('Anotar en Trabajo', alAnotar, principal: true),
+                  boton('Después', alEsperar),
+                ]),
+              ])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Image.asset(imagenDe(Seccion.gastos), width: 30, height: 30),
               const SizedBox(width: 12),

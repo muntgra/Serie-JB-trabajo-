@@ -209,7 +209,10 @@ class FormularioJornadaState extends State<FormularioJornada> {
     }
     _prevIni = job['startTime'].toString();
     _prevFin = job['endTime'].toString();
-    _iaTexto = 'Completada con el código de la IA${widget.iaTotal > 1 ? ' · jornada ${widget.iaN} de ${widget.iaTotal}' : ''}. Revisala y apretá «Guardar Jornada».';
+    // (Serie JB: una jornada armada con un presupuesto aceptado trae su propio cartel en 'origen';
+    // ver jornadaDesdePresupuesto en lib/serie/avisos_serie.dart)
+    final origen = job['origen'];
+    _iaTexto = origen is String && origen.isNotEmpty ? origen : 'Completada con el código de la IA${widget.iaTotal > 1 ? ' · jornada ${widget.iaN} de ${widget.iaTotal}' : ''}. Revisala y apretá «Guardar Jornada».';
     _iaAvisos = [for (final w in (job['warns'] as List? ?? const [])) w.toString()];
   }
 

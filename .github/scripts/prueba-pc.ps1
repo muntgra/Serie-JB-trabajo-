@@ -109,18 +109,16 @@ if ($h -eq [IntPtr]::Zero) { throw "No hay una ventana «Serie JB (Trabajo)»" }
 [W]::SetForegroundWindow($h) | Out-Null
 $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "Ventana: $($r.Left),$($r.Top) - $($r.Right),$($r.Bottom)"
-# (las pestañas de arriba: 46 px de alto, cada una de 150 px de ancho, separadas 4 px, desde x = 8;
-# ver _Pestanas en lib/serie/marco.dart)
-$xb0 = $r.Left + 8 + 8 + 75
-$y0 = [Math]::Max($r.Top, 0) + 31 + 23
 [W]::SetCursorPos(900, 600) | Out-Null
 Shot "01-general"
 foreach ($v in $viejas) { if (Test-Path $v) { "(en esta PC ya había una carpeta de app suelta: $v, que Serie JB no toca)" } }
 
-# 3. Las tres secciones con las pestañas de arriba
-$cols = @{ inicio = 0; trabajo = 1; gastos = 2; presupuestos = 3 }
+# 3. Las tres secciones con Ctrl + 2 / 3 / 4 (ya no hay pestañas arriba: en la PC, igual que en
+# el celular, se pasa con la fila «Serie JB» del menú ☰ o con Ctrl + número; ver marco.dart)
+$teclas = @{ inicio = '^1'; trabajo = '^2'; gastos = '^3'; presupuestos = '^4' }
 foreach ($s in @('trabajo', 'gastos', 'presupuestos')) {
-  [W]::Click($xb0 + 154 * $cols[$s], $y0)
+  [W]::SetForegroundWindow($h) | Out-Null
+  [System.Windows.Forms.SendKeys]::SendWait($teclas[$s])
   Start-Sleep -Seconds 3
   [W]::SetCursorPos(900, 600) | Out-Null
   Shot "02-$s"

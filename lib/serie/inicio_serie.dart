@@ -120,6 +120,8 @@ class InicioSerie extends StatelessWidget {
               numero: '${delMes.length}',
               unidad: delMes.length == 1 ? 'jornada' : 'jornadas',
               detalle: delMes.isEmpty ? 'Ninguna en $nombreMes todavía' : 'Cobrado ${ug.money(cobradoTrabajo)}',
+              // (presupuestos aceptados que todavía no tienen su jornada)
+              avisos: lista.where((a) => a.tipo == TipoAviso.trabajo).length,
             ),
             _Tarjeta(
               seccion: Seccion.gastos,
@@ -255,7 +257,7 @@ class InicioSerie extends StatelessWidget {
                       Text(
                         esCelular
                             ? 'Cada sección tiene además su propio ícono. Para pasar de una a otra: la fila «Serie JB» arriba de todo en el menú de cada sección.'
-                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: las pestañas de arriba, o los botones Atrás / Adelante del mouse.',
+                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: la fila «Serie JB» arriba del menú ☰ de cada sección, Ctrl + 1 · 2 · 3 · 4, o los botones Atrás / Adelante del mouse.',
                         textAlign: TextAlign.center,
                         style: _ts(11.5, c: p.tenue, h: 1.5),
                       ),
@@ -487,7 +489,7 @@ class _ParaRevisarState extends State<_ParaRevisar> {
               child: Row(children: [
                 Container(width: 34, height: 34, decoration: BoxDecoration(color: p.verde.withValues(alpha: 0.14), shape: BoxShape.circle), child: Center(child: Icono(IcG.check, size: 18, color: p.verde))),
                 const SizedBox(width: 14),
-                Expanded(child: Text('Todo en orden: los cobros de Trabajo están anotados en Gastos y tus trabajos propios tienen su presupuesto.', style: _ts(13.5, c: p.suave, h: 1.4))),
+                Expanded(child: Text('Todo en orden: los presupuestos aceptados tienen su jornada, los cobros de Trabajo están anotados en Gastos y tus trabajos propios tienen su presupuesto.', style: _ts(13.5, c: p.suave, h: 1.4))),
               ]),
             ),
           for (var i = 0; i < l.length; i++) ...[
@@ -531,9 +533,10 @@ class _FilaAviso extends StatelessWidget {
     final p = PalSerie.de(context);
     final a = aviso;
     final deGastos = a.tipo == TipoAviso.gastos;
+    final deTrabajo = a.tipo == TipoAviso.trabajo;
     final titulo = deGastos
         ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias en Gastos' : 'Cobro sin anotar en Gastos'))
-        : 'Trabajo cobrado sin presupuesto';
+        : (deTrabajo ? 'Presupuesto aceptado, sin jornada' : 'Trabajo cobrado sin presupuesto');
     final monto = deGastos && a.falta < a.cobro ? '${ug.money(a.falta)} de ${ug.money(a.cobro)}' : ug.money(a.cobro);
     final detalle = [fechaCorta(a.fecha), a.perfil, if (a.lugar.isNotEmpty) a.lugar].join(' · ');
     // (celular: una sola fila, con textos cortos; el título ya dice de qué se trata)
@@ -541,6 +544,9 @@ class _FilaAviso extends StatelessWidget {
       if (deGastos) ...[
         (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', enEspera ? 'Me pagaron' : 'Anotar', true, () => alAnotar(context, a)),
         if (!enEspera) ('Todavía no me pagaron', 'No cobré', false, () => avisos.esperarCobro(a)),
+        ('Ya está', 'Ya está', false, () => avisos.descartar(a)),
+      ] else if (deTrabajo) ...[
+        ('Anotar en Trabajo', 'Anotar', true, () => alAnotar(context, a)),
         ('Ya está', 'Ya está', false, () => avisos.descartar(a)),
       ] else ...[
         ('Hacer el presupuesto', 'Hacerlo', true, () => alPresupuesto(context, a)),
@@ -561,7 +567,7 @@ class _FilaAviso extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(color: deGastos ? p.ambarFondo : p.azulFondo, borderRadius: BorderRadius.circular(11)),
-      child: Center(child: IconoSeccion(deGastos ? Seccion.gastos : Seccion.presupuestos, size: 26)),
+      child: Center(child: IconoSeccion(deGastos ? Seccion.gastos : (deTrabajo ? Seccion.trabajo : Seccion.presupuestos), size: 26)),
     );
     final textos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -573,7 +579,9 @@ class _FilaAviso extends StatelessWidget {
       Text(
         deGastos
             ? 'En Trabajo: $detalle${avisos.fuenteDe(a.perfil) != null ? ' → ${avisos.nombreFuente(avisos.fuenteDe(a.perfil))}' : ''}'
-            : 'En Trabajo: $detalle${a.contacto.isNotEmpty ? ' · ${a.contacto}' : ''}',
+            : deTrabajo
+                ? 'En Presupuestos: ${[if (a.titulo.isNotEmpty) '«${a.titulo}»', fechaCorta(a.fecha), if (a.contacto.isNotEmpty) a.contacto, if (a.lugar.isNotEmpty) a.lugar].join(' · ')}'
+                : 'En Trabajo: $detalle${a.contacto.isNotEmpty ? ' · ${a.contacto}' : ''}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: _ts(12.5, c: p.tenue, h: 1.35),

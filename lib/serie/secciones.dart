@@ -8,8 +8,9 @@
 //    · presupuestos  Presupuestos             (lib/presupuestos/).
 //
 //  Se llega a una sección:
-//    · desde la pantalla general o las pestañas de arriba (PC);
-//    · desde la fila «Serie JB» arriba del menú ☰ de cada sección (celular);
+//    · desde la pantalla general;
+//    · desde la fila «Serie JB» arriba del menú ☰ de cada sección (celular y PC; en la PC
+//      también con Ctrl + 1 / 2 / 3 / 4 y los botones Atrás / Adelante del mouse);
 //    · desde su acceso directo (PC: escritorio / menú Inicio; celular: su ícono). El acceso
 //      directo abre la app con «--seccion=gastos» (PC) o por su alias (Android). Si Serie JB ya
 //      estaba abierta, la ventana que ya estaba se pasa a esa sección (nunca dos copias abiertas).
@@ -34,7 +35,7 @@ enum Seccion {
   final String clave;
   /// Nombre completo (tarjetas, avisos).
   final String nombre;
-  /// Nombre corto (pestañas de arriba, fila del menú).
+  /// Nombre corto (fila «Serie JB» del menú).
   final String corto;
 
   /// La sección de «gastos», «--seccion=gastos», «seriejb://gastos»... null si no es ninguna.
@@ -126,3 +127,7 @@ Uri? tomarLinkPendiente(String esquema) {
   linkPendiente = null;
   return u;
 }
+
+/// Avisos pendientes por sección (el número ámbar de la fila «Serie JB» del menú ☰ y de las
+/// tarjetas de la pantalla general). Lo mantiene al día el marco (marco.dart, _marcas).
+final marcasSerie = ValueNotifier<Map<Seccion, int>>(const {});

@@ -126,22 +126,25 @@ class SincroSerie extends ChangeNotifier {
   String codigoComun({bool nuevo = false}) {
     final ahora = DateTime.now();
     final v = _vence;
-    if (nuevo || _codigo == null || v == null || ahora.isAfter(v.subtract(const Duration(seconds: 30))) || _reposiciones > _maxReposiciones) {
+    // (5 intentos equivocados en cualquier sección: código nuevo para las tres; ver
+    // demasiadosIntentos en red.dart)
+    final bloqueado = (trabajo?.demasiadosIntentos ?? false) || (gastos?.demasiadosIntentos ?? false) || (presupuestos?.demasiadosIntentos ?? false);
+    if (nuevo || bloqueado || _codigo == null || v == null || ahora.isAfter(v.subtract(const Duration(seconds: 30))) || _reposiciones > _maxReposiciones) {
       _codigo = (Random.secure().nextInt(900000) + 100000).toString();
       _vence = ahora.add(const Duration(minutes: 10));
       _reposiciones = 0;
     }
     final c = _codigo!, vence = _vence!;
     void poner(String? actual, void Function() f) {
-      if (actual == c) return;
+      if (actual == c && !bloqueado) return;
       if (actual == null) _reposiciones++;
       f();
     }
 
     final t = trabajo, g = gastos, p = presupuestos;
-    if (t != null) poner(t.codigo, () => t..codigo = c..codigoVence = vence);
-    if (g != null) poner(g.codigo, () => g..codigo = c..codigoVence = vence);
-    if (p != null) poner(p.codigo, () => p..codigo = c..codigoVence = vence);
+    if (t != null) poner(t.codigo, () => t.ponerCodigo(c, vence));
+    if (g != null) poner(g.codigo, () => g.ponerCodigo(c, vence));
+    if (p != null) poner(p.codigo, () => p.ponerCodigo(c, vence));
     return c;
   }
 
