@@ -107,14 +107,14 @@ class _PromptIAState extends State<_PromptIA> {
             final entero = await copiarEntero(txt);
             if (!context.mounted) return;
             aviso(context, entero
-                ? 'Prompt copiado entero (${milesSerie(txt.length)} caracteres): pegalo en un chat nuevo de la IA${puedeCompartir ? '. Si al pegar sale cortado, pegalo manteniendo apretado el cuadro del chat → «Pegar», o usá «Mandar a la IA»' : ''}'
-                : 'El portapapeles lo cortó. Usá «Mandar a la IA»: va entero, directo a la app.');
+                ? 'Prompt copiado entero (${milesSerie(txt.length)} caracteres): pegalo en un chat nuevo de la IA${puedeCompartir ? '. Si al pegar sale cortado, pegalo manteniendo apretado el cuadro del chat → «Pegar» (no con la sugerencia del teclado), o usá «Mandar a la IA» → «Como archivo»' : ''}'
+                : 'El portapapeles lo cortó. Usá «Mandar a la IA» → «Como archivo»: llega siempre entero.');
           }),
         ),
         if (puedeCompartir) ...[
           const SizedBox(width: 8),
           Expanded(child: BotonCaja('Mandar a la IA', tipo: 'secundario', onTap: () async {
-            final ok = await compartirTexto(txt, titulo: 'Mandar el prompt a…');
+            final ok = await mandarALaIA(context, txt, nombreArchivo: 'Prompt Registro de Gastos.txt');
             if (!ok && context.mounted) aviso(context, 'No se pudo abrir «Compartir». Usá «Copiar prompt».');
           })),
         ],

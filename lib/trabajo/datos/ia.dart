@@ -159,15 +159,41 @@ String? iaFecha(Object? v) {
 }
 
 /// (iaMoney) número; 'nc' = no se cobra; 0 = vacío / a cobrar; null si no se entiende.
+///
+/// AUDITORÍA dic 2026 (Javier: «le dije que cobré por transferencia y la app no entendió el
+/// cobro, tuve que ponerlo a mano»). La IA a veces escribe el cobro con palabras alrededor:
+/// «Cobrado: $60.000», «60.000 por transferencia», «$60.000 (transferencia)», «60 mil», «60k»,
+/// «60 lucas», «$ 60.000 ARS», «60.000 pesos». Ahora se toma el ÚNICO monto que haya en el
+/// texto, con lo que lo rodee; si hay dos montos distintos (no se sabe cuál es) no se adivina.
 Object? iaMonto(Object? v) {
   if (v is num) return (v.isFinite && v >= 0) ? limpiarNum((v * 100).round() / 100) : null;
   final t = normalizar(v);
-  if (t.isEmpty || RegExp(r'^a cobrar|^pendiente|^sin cobrar').hasMatch(t)) return 0;
+  if (t.isEmpty || RegExp(r'^a cobrar|^pendiente|^sin cobrar|^no cobrado|^falta cobrar|^por cobrar').hasMatch(t)) return 0;
   if (RegExp(r'no se cobra|sin cargo|no cobr|gratis|favor|presupuesto').hasMatch(t)) return 'nc';
-  final m = RegExp(r'^\$?\s*([\d.]+)(?:,(\d{1,2}))?$').firstMatch(t.replaceAll(RegExp(r'\s'), ''));
-  if (m == null) return null;
-  final n = double.tryParse(m[1]!.replaceAll('.', '') + (m[2] != null ? '.${m[2]}' : ''));
-  return (n != null && n.isFinite) ? limpiarNum(n) : null;
+  return iaLeerPlata(t);
+}
+
+/// El único monto de un texto («cobré 60.000 por transferencia» → 60000; «60 mil» → 60000), o
+/// null si no hay ninguno o hay varios distintos.
+num? iaLeerPlata(String texto) {
+  final t = normalizar(texto);
+  final montos = <num>{};
+  for (final m in RegExp(r'(\d[\d.]*(?:,\d{1,2})?)\s*(mil\b|k\b|lucas?\b)?').allMatches(t)) {
+    var cifra = m[1]!;
+    // «1.500» es mil quinientos; «1.5 mil» es mil quinientos también
+    num? n;
+    if (m[2] != null && RegExp(r'^\d+[.,]\d{1,2}$').hasMatch(cifra)) {
+      n = double.tryParse(cifra.replaceAll(',', '.'));
+    } else {
+      if (cifra.endsWith('.')) cifra = cifra.substring(0, cifra.length - 1);
+      final partes = cifra.split(',');
+      n = double.tryParse(partes[0].replaceAll('.', '') + (partes.length > 1 ? '.${partes[1]}' : ''));
+    }
+    if (n == null || !n.isFinite) continue;
+    if (m[2] != null) n *= 1000;
+    montos.add(limpiarNum((n * 100).round() / 100));
+  }
+  return montos.length == 1 ? montos.first : null;
 }
 
 /// Cómo se cobró: «Efectivo», «Transferencia» o null (no se dijo / no se entiende). Lo agregó la
@@ -390,24 +416,35 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
       }
       if ((s != null && s < 360) || (e != null && e < 360 && e > 0)) w.add('En $l hay una hora de madrugada (${s != null && s < 360 ? x['startTime'] : x['endTime']}): ¿no era de la tarde?');
     }
-    var money = iaMonto(j['cobro']);
-    // «50000 en efectivo», «60.000 por transferencia»: si no se entiende el monto por eso, se
-    // saca la forma de pago y se vuelve a leer (la forma de pago se anota aparte).
-    final pagoEnCobro = iaPago(j['cobro']);
-    if (money == null && pagoEnCobro != null && j['cobro'] is String) {
-      money = iaMonto((j['cobro'] as String).replaceAll(RegExp(r'(?:en|por|con|de|x)?\s*(efectivo|cash|en mano|transferencia|transf\.?|mercado ?pago|mp)\b', caseSensitive: false), '').trim());
-    }
+    // (el cobro, aunque la IA lo haya llamado de otra forma)
+    final cobroIA = j['cobro'] ?? j['ingresos'] ?? j['ingreso'] ?? j['monto'] ?? j['importe'] ?? j['cobrado'];
+    var money = iaMonto(cobroIA);
+    // «60.000 por transferencia», «Cobrado por transferencia»: la forma de pago se anota aparte
+    final pagoEnCobro = iaPago(cobroIA);
     num income = 0;
     var noCharge = false;
     if (money == 'nc') {
       noCharge = true;
     } else if (money == null) {
-      w.add('El cobro «${iaTexto(j['cobro'], 40)}» no se entiende: quedó «A cobrar».');
+      final dice = normalizar(cobroIA);
+      // «Cobrado» / «transferencia» sin número: el monto se busca en la nota del día («cobré
+      // $60.000 por transferencia»); si hay uno solo, se usa y se avisa
+      final cobrado = RegExp(r'cobrad|cobre|pagad|me pag|transf|efectivo|mercado ?pago').hasMatch(dice);
+      final enNota = cobrado ? _montoEnNota(j['notas']) : null;
+      if (enNota != null) {
+        income = enNota;
+        w.add('El cobro decía «${iaTexto(cobroIA, 40)}» sin el monto: tomé \$${_miles(enNota)} de la nota del día. Revisalo.');
+      } else if (cobrado) {
+        w.add('Dice que cobraste («${iaTexto(cobroIA, 40)}») pero no cuánto: quedó «A cobrar». Poné el monto.');
+      } else {
+        w.add('El cobro «${iaTexto(cobroIA, 40)}» no se entiende: quedó «A cobrar».');
+      }
     } else {
       income = money as num;
     }
-    final pago = noCharge ? null : (iaPago(j['pago']) ?? pagoEnCobro);
-    if (!noCharge && pago == null && _v(j['pago'])) w.add('La forma de pago «${iaTexto(j['pago'], 40)}» no se entiende: quedó sin anotar.');
+    final pagoIA = j['pago'] ?? j['forma_pago'] ?? j['formaPago'] ?? j['medio'];
+    final pago = noCharge ? null : (iaPago(pagoIA) ?? pagoEnCobro);
+    if (!noCharge && pago == null && _v(pagoIA) && !RegExp(r'^(-|—|ninguno|no|sin|nada)$').hasMatch(normalizar(pagoIA))) w.add('La forma de pago «${iaTexto(pagoIA, 40)}» no se entiende: quedó sin anotar.');
     var expense = iaMonto(j['gastos']);
     if (expense == null || expense == 'nc') {
       if (_v(j['gastos'])) w.add('Los gastos «${iaTexto(j['gastos'], 40)}» no se entienden: quedaron en 0.');
@@ -563,3 +600,18 @@ int _compararNumerico(String a, String b) {
   }
   return pa.length.compareTo(pb.length);
 }
+
+/// Un monto de dinero en la nota del día («cobré $60.000», «me pagaron 60 mil»), si hay UNO solo
+/// cerca de una palabra de cobro; si no, null.
+num? _montoEnNota(Object? notas) {
+  final t = normalizar(notas);
+  if (t.isEmpty) return null;
+  final montos = <num>{};
+  for (final m in RegExp(r'(cobr\w*|pag\w*|transfir\w*|ingres\w*)[^.\n]{0,40}?\$?\s*(\d[\d.]*(?:,\d{1,2})?\s*(?:mil\b|k\b|lucas?\b)?)').allMatches(t)) {
+    final n = iaLeerPlata(m[2]!);
+    if (n != null && n > 0) montos.add(n);
+  }
+  return montos.length == 1 ? montos.first : null;
+}
+
+String _miles(num n) => n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');

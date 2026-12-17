@@ -35,7 +35,8 @@ import io.flutter.plugin.common.MethodChannel
 //     · «reemplazar»: escribe directo sobre el respaldo del mes guardado antes (sin preguntar
 //       dónde). Si ya no existe o Android no deja, da error y Dart vuelve a «guardar».
 //
-//  4. «MANDAR A LA IA» (canal "seriejb/compartir"): el «Compartir» de Android con el prompt entero.
+//  4. «MANDAR A LA IA» (canal "seriejb/compartir"): el «Compartir» de Android con el prompt entero,
+//     como texto («texto») o como archivo .txt («archivo», ArchivoCompartido.kt: llega siempre entero).
 //  El resto de la app es Flutter.
 // =====================================================================================
 class MainActivity : FlutterActivity() {
@@ -82,6 +83,29 @@ class MainActivity : FlutterActivity() {
         }
         // «Mandar a la IA»: el prompt va directo a la app elegida (sin portapapeles: lib/serie/compartir.dart)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/compartir").setMethodCallHandler { call, result ->
+            if (call.method == "archivo") {
+                // el prompt como archivo .txt (llega siempre entero: ArchivoCompartido.kt)
+                try {
+                    val dir = java.io.File(cacheDir, "compartidos").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    val nombre = (call.argument<String>("nombre") ?: "Prompt.txt").replace(Regex("[^A-Za-z0-9ÁÉÍÓÚáéíóúÑñ ._()-]"), "")
+                    val f = java.io.File(dir, nombre)
+                    f.writeText(call.argument<String>("texto") ?: "", Charsets.UTF_8)
+                    val uri = Uri.parse("content://${packageName}.compartidos/" + Uri.encode(nombre))
+                    val enviar = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, call.argument<String>("mensaje") ?: "")
+                        clipData = android.content.ClipData.newUri(contentResolver, nombre, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(enviar, call.argument<String>("titulo") ?: "Mandar a…").apply { addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+                return@setMethodCallHandler
+            }
             if (call.method != "texto") {
                 result.notImplemented()
                 return@setMethodCallHandler

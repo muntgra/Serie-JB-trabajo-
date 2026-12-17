@@ -91,6 +91,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- «Mandar a la IA» → «Como archivo»: el prompt como .txt (ArchivoCompartido.kt). -->
+        <provider
+            android:name=".ArchivoCompartido"
+            android:authorities="${applicationId}.compartidos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 
     <!-- Para abrir los links (Google Maps, productos, mail, teléfono, WhatsApp) en la app que
