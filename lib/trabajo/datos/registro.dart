@@ -37,6 +37,7 @@ import 'almacen.dart';
 import 'notas.dart';
 import 'respaldo.dart';
 import 'util.dart';
+import '../../presupuestos/datos/frecuentes.dart' show normalFrec;
 
 const entornosPorDefecto = {'Trabajos Propios': '#3b82f6', 'Papá (Luis)': '#10b981', 'Tío José': '#f59e0b'};
 
@@ -100,6 +101,8 @@ class Registro extends ChangeNotifier {
     final (datos, aviso) = a.leer();
     avisoInicio = aviso;
     cargar(datos);
+    // (contactos / lugares repetidos de antes —«Admin. Bratter» y «admin bratter»—: uno solo)
+    unirRepetidos();
   }
 
   /// Carga un estado completo (lo que se lee de registro.json). null = registro virgen.
@@ -344,6 +347,7 @@ class Registro extends ChangeNotifier {
     filtroContacto = filtroC;
     filtroPendientes = filtroP;
     busqueda = q;
+    if (unirRepetidos(avisar: false)) refrescarMarcas();
     _cambios++;
     sucio = true;
     notifyListeners();
@@ -932,7 +936,8 @@ class Registro extends ChangeNotifier {
   String? guardarContacto(int indice, {required String nombre, required String telefono, required String descripcion, required List<Map<String, String>> direcciones}) {
     final name = nombre.trim();
     if (name.isEmpty) return 'El nombre es obligatorio.';
-    final existe = contactos.indexWhere((c) => c['name'].toString().toLowerCase() == name.toLowerCase());
+    // (el mismo nombre sin tildes, mayúsculas ni puntos es el mismo contacto: no se repite)
+    final existe = contactos.indexWhere((c) => normalFrec(c['name'].toString()) == normalFrec(name));
     final c = <String, dynamic>{'name': name, 'phone': telefono.trim(), 'description': descripcion};
     _ponerDirecciones(c, direccionesDe({'addresses': direcciones}));
     if (indice > -1) {
@@ -963,6 +968,104 @@ class Registro extends ChangeNotifier {
     }
     marcarCambio();
     return null;
+  }
+
+  /// Cuántas veces se importó un respaldo (lib/serie/frecuentes_serie.dart: después de importar
+  /// se UNEN los contactos de las secciones, en vez de tomar lo que faltó como borrado).
+  int importaciones = 0;
+
+  /// UN SOLO contacto por nombre (sin tildes, mayúsculas ni puntos: «Admin. Bratter» = «admin
+  /// bratter») y UN SOLO lugar por dirección. Los repetidos se juntan en uno —el primero en orden
+  /// alfabético, así la PC y el celular eligen el mismo—: lo vacío se completa con el otro, las
+  /// direcciones y los entornos se suman, un teléfono distinto pasa a la nota («Otro teléfono»)
+  /// y las jornadas que nombraban al que sobra pasan al que queda. Nada se pierde. Devuelve si
+  /// cambió algo ([avisar]: false cuando el que llama ya guarda y avisa).
+  bool unirRepetidos({bool avisar = true}) {
+    var cambio = false;
+    String juntarNota(Object? a, Object? b) {
+      final x = (a ?? '').toString(), y = (b ?? '').toString();
+      final tx = normalizar(notaATextoPlano(x)), ty = normalizar(notaATextoPlano(y));
+      if (ty.isEmpty || tx.contains(ty)) return x;
+      if (tx.isEmpty || ty.contains(tx)) return y;
+      return '$x<br>$y';
+    }
+
+    // lugares
+    String claveL(Map l) => '${normalFrec(nombreLugar(l))}|${(l['altura'] ?? '').toString().trim()}';
+    final gruposL = <String, List<Map<String, dynamic>>>{};
+    for (final l in lugares) {
+      if (nombreLugar(l).trim().isEmpty) continue;
+      gruposL.putIfAbsent(claveL(l), () => []).add(l);
+    }
+    for (final g in gruposL.values.where((g) => g.length > 1)) {
+      g.sort((a, b) => claveLugar(a).compareTo(claveLugar(b)));
+      final q = g.first;
+      for (final o in g.skip(1)) {
+        if ((q['link'] ?? '').toString().isEmpty && (o['link'] ?? '').toString().isNotEmpty) q['link'] = o['link'];
+        q['description'] = juntarNota(q['description'], o['description']);
+        final ps = <String>{...((q['profiles'] as List?) ?? const []).map((e) => '$e'), ...((o['profiles'] as List?) ?? const []).map((e) => '$e')};
+        q['profiles'] = ps.toList();
+        lugares.remove(o);
+      }
+      cambio = true;
+    }
+    // contactos
+    final gruposC = <String, List<Map<String, dynamic>>>{};
+    for (final c in contactos) {
+      final n = normalFrec((c['name'] ?? '').toString());
+      if (n.isEmpty) continue;
+      gruposC.putIfAbsent(n, () => []).add(c);
+    }
+    for (final g in gruposC.values.where((g) => g.length > 1)) {
+      g.sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+      final q = g.first;
+      final nombre = '${q['name']}';
+      final dirs = [...direccionesDe(q, lugares)];
+      for (final o in g.skip(1)) {
+        final tq = (q['phone'] ?? '').toString().trim(), to = (o['phone'] ?? '').toString().trim();
+        String dig(String t) => t.replaceAll(RegExp(r'\D'), '');
+        if (tq.isEmpty) {
+          q['phone'] = to;
+        } else if (dig(to).isNotEmpty && dig(to) != dig(tq) && !dig(notaATextoPlano('${q['description'] ?? ''}')).contains(dig(to))) {
+          q['description'] = juntarNota(q['description'], 'Otro teléfono: $to');
+        }
+        q['description'] = juntarNota(q['description'], o['description']);
+        for (final d in direccionesDe(o, lugares)) {
+          final i = dirs.indexWhere((x) => mismaDireccion(x['street'], x['altura'], d['street'], d['altura']));
+          if (i < 0) {
+            dirs.add(d);
+          } else if ((dirs[i]['label'] ?? '').isEmpty && (d['label'] ?? '').isNotEmpty) {
+            dirs[i] = {...dirs[i], 'label': d['label']!};
+          }
+        }
+        // las jornadas que lo nombraban pasan al que queda
+        final viejo = normalFrec('${o['name']}');
+        String cambiar(String? v) {
+          final l = listaContactos(v);
+          if (!l.any((n) => normalFrec(n) == viejo)) return v ?? '';
+          final out = <String>[];
+          for (final n in l) {
+            final m = normalFrec(n) == viejo ? nombre : n;
+            if (!out.any((x) => x.toLowerCase() == m.toLowerCase())) out.add(m);
+          }
+          return out.join('; ');
+        }
+        for (final j in jornadas.values) {
+          final ds = j['destinations'];
+          if (ds is List) {
+            for (final d in ds) {
+              if (d is Map && d['contact'] is String) d['contact'] = cambiar(d['contact'] as String);
+            }
+          }
+          if (j['contact'] is String) j['contact'] = cambiar(j['contact'] as String);
+        }
+        contactos.remove(o);
+      }
+      _ponerDirecciones(q, dirs);
+      cambio = true;
+    }
+    if (cambio && avisar) marcarCambio();
+    return cambio;
   }
 
   void borrarContacto(int i) {
@@ -1052,6 +1155,8 @@ class Registro extends ChangeNotifier {
         }
       }
     }
+    unirRepetidos(avisar: false);
+    importaciones++;
     if (entornoActual != 'Todos' && !entornos.containsKey(entornoActual)) entornoActual = 'Todos';
     filtroContacto = null;
     if (anioActual != 'Todos' && !opcionesAnios().contains(anioActual)) anioActual = DateTime.now().year.toString();

@@ -24,6 +24,14 @@
 //      diferencia a la otra: nuevo / cambiado → se guarda igual allá; borrado → se borra allá;
 //      uno solo que desaparece y uno solo que aparece a la vez → es un CAMBIO DE NOMBRE (en Trabajo
 //      se renombra también en sus jornadas, con la función de siempre).
+//    · NUNCA REPETIDOS (dic 2026): un contacto por nombre y un lugar por dirección, en las dos.
+//      Cada sección junta sus repetidos sola (unirRepetidos: al abrir, al importar y al
+//      sincronizar). Lo que se crea acá en Presupuestos lleva un id ESTABLE (el mismo en la PC y
+//      en el celular para el mismo nombre / dirección): al sincronizar los dos aparatos es UNO
+//      solo, no dos copias con ids distintos —eso era lo que duplicaba—.
+//    · DESPUÉS DE IMPORTAR un respaldo (de la app suelta o el de Serie JB) se vuelven a UNIR, en
+//      vez de pasar la diferencia: un respaldo de Presupuestos no trae los contactos que solo
+//      estaban en Trabajo, y eso no es «los borré» (antes se borraban de Trabajo).
 //    · Las escrituras usan las funciones de cada sección (guardarContacto, guardarLugar, borrar…):
 //      cada una guarda, marca para sincronizar y avisa a su pantalla como siempre.
 //  La pantalla general abre las ventanas de Contactos y Lugares (las de Presupuestos, que tienen
@@ -77,6 +85,7 @@ class FrecuentesSerie {
 
   bool _aplicando = false;
   bool _iniciado = false;
+  int _impT = 0, _impP = 0;
   String _crudoT = '', _crudoP = '';
   Map<String, String> _fcT = {}, _flT = {}, _fcP = {}, _flP = {};
 
@@ -127,6 +136,18 @@ class FrecuentesSerie {
   void iniciar() {
     if (_iniciado) return;
     _iniciado = true;
+    registro.unirRepetidos();
+    editor.unirRepetidos();
+    _unir();
+    _impT = registro.importaciones;
+    _impP = editor.importaciones;
+    registro.addListener(_cambioT);
+    editor.addListener(_cambioP);
+  }
+
+  /// Une las dos (al arrancar y después de importar): lo que falta en una se agrega en la otra y
+  /// lo que está en las dos se completa. Nunca borra.
+  void _unir() {
     _aplicando = true;
     try {
       final borradosC = _borradosP('c'), borradosL = _borradosP('l');
@@ -170,8 +191,6 @@ class FrecuentesSerie {
       _aplicando = false;
     }
     _tomarFirmas();
-    registro.addListener(_cambioT);
-    editor.addListener(_cambioP);
   }
 
   void dispose() {
@@ -182,6 +201,11 @@ class FrecuentesSerie {
 
   void _cambioT() {
     if (_aplicando) return;
+    if (registro.importaciones != _impT) {
+      _impT = registro.importaciones;
+      _unir();
+      return;
+    }
     final crudo = _crudoDeT();
     if (crudo == _crudoT) return;
     final cs = _contactosT(), ls = _lugaresT();
@@ -191,6 +215,11 @@ class FrecuentesSerie {
 
   void _cambioP() {
     if (_aplicando) return;
+    if (editor.importaciones != _impP) {
+      _impP = editor.importaciones;
+      _unir();
+      return;
+    }
     final crudo = _crudoDeP();
     if (crudo == _crudoP) return;
     final cs = _contactosP(), ls = _lugaresP();
@@ -299,7 +328,7 @@ class FrecuentesSerie {
         ..addAll([for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, depto: deptos[claveLugar(d.$1, d.$2)] ?? '', detalle: d.$3)]);
       editor.guardarContacto(x);
     } else {
-      editor.guardarContacto(Contacto(nombre: c.nombre, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, detalle: d.$3)]));
+      editor.guardarContacto(Contacto(id: _idLibre('c', 'contacto|${c.clave}', editor.contactos.map((x) => x.id)), nombre: c.nombre, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, detalle: d.$3)]));
     }
   }
 
@@ -321,7 +350,7 @@ class FrecuentesSerie {
         ..notas = l.notas;
       editor.guardarLugar(x, claveVieja: vieja);
     } else {
-      editor.guardarLugar(Lugar(calle: l.calle, altura: l.altura, link: l.link, notas: l.notas));
+      editor.guardarLugar(Lugar(id: _idLibre('l', l.clave, editor.lugares.map((x) => x.id)), calle: l.calle, altura: l.altura, link: l.link, notas: l.notas));
     }
   }
 
@@ -329,6 +358,13 @@ class FrecuentesSerie {
     final x = editor.lugares.where((y) => y.clave == clave).firstOrNull;
     if (x != null) editor.eliminarLugar(x);
   }
+}
+
+/// Id ESTABLE para lo que se crea en Presupuestos desde Trabajo: la PC y el celular le dan el
+/// mismo al mismo contacto / lugar, y al sincronizar quedan como uno (null si ya está usado).
+String? _idLibre(String prefijo, String texto, Iterable<String> usados) {
+  final id = idEstable(prefijo, texto);
+  return usados.contains(id) ? null : id;
 }
 
 /// Para las pruebas: cuántos contactos y lugares hay en cada lado.

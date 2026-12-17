@@ -327,6 +327,8 @@ class Editor extends ChangeNotifier {
       _cargar(base);
       // (un archivo de antes de los contactos y lugares frecuentes: se arman con lo que ya hay)
       if (!base.conFrecuentes && aprenderTodo()) guardarAhora();
+      // (contactos / lugares repetidos de versiones anteriores: quedan en uno solo)
+      if (unirRepetidos()) guardarAhora();
     } else {
       // migración desde la versión con «borrador» (un solo presupuesto)
       final viejo = leerPresupuesto(almacen?.leerBorradorViejo());
@@ -748,6 +750,8 @@ class Editor extends ChangeNotifier {
         borrados.putIfAbsent(e.key, () => e.value);
       }
       if (!b.conFrecuentes) aprenderTodo();
+      unirRepetidos();
+      importaciones++;
       actual = null;
       _recienCreado = null;
       numeroCambios++;
@@ -767,10 +771,12 @@ class Editor extends ChangeNotifier {
     }
     // contactos y lugares del respaldo: el mismo id → queda el más nuevo; si no, se suman (los que
     // ya están con el mismo nombre / la misma dirección se juntan al aprender)
+    // (el mismo NOMBRE es el mismo contacto: lo del respaldo se junta con el que ya está —
+    // unirRepetidos, abajo— en vez de quedar dos)
     for (final c in b.contactos) {
       final i = contactos.indexWhere((x) => x.id == c.id);
       if (i < 0) {
-        if (_contactoParecido(c.nombre, c.telefono, c.direcciones) == null) contactos.add(c);
+        contactos.add(c);
       } else if (c.modificado > contactos[i].modificado) {
         contactos[i] = c;
       }
@@ -783,6 +789,8 @@ class Editor extends ChangeNotifier {
         lugares[i] = l;
       }
     }
+    unirRepetidos();
+    importaciones++;
     final r = sumar(b.lista, null, true);
     numeroCambios++;
     _programarGuardado();
@@ -791,6 +799,89 @@ class Editor extends ChangeNotifier {
   }
 
   // ── Contactos y lugares frecuentes (ver frecuentes.dart) ─────────────────────
+
+  /// Cuántas veces se importó un respaldo (lib/serie/frecuentes_serie.dart: después de importar
+  /// se UNEN los contactos de las secciones, en vez de tomar lo que faltó como borrado).
+  int importaciones = 0;
+
+  /// UN SOLO contacto por nombre y UN SOLO lugar por dirección (dic 2026: al importar los
+  /// respaldos de las apps sueltas y sincronizar la PC con el celular, cada aparato había creado
+  /// su copia con otro id y quedaban repetidos). Los repetidos se juntan en uno —el de id menor,
+  /// así la PC y el celular eligen el MISMO—: los datos vacíos se completan con los del otro, las
+  /// direcciones se suman, un teléfono distinto pasa a las notas («Otro teléfono: …») y nada se
+  /// pierde. El que sobra queda como borrado SIN contenido (la sincronización lo saca también del
+  /// otro aparato, y no cuenta como «contacto olvidado»). Devuelve si cambió algo.
+  bool unirRepetidos() {
+    var cambio = false;
+    // lugares (por calle + altura)
+    final porClaveL = <String, List<Lugar>>{};
+    for (final l in lugares) {
+      porClaveL.putIfAbsent(l.clave, () => []).add(l);
+    }
+    for (final g in porClaveL.values.where((g) => g.length > 1)) {
+      g.sort((a, b) => a.id.compareTo(b.id));
+      final q = g.first;
+      var mod = q.modificado;
+      for (final o in g.skip(1)) {
+        if (q.link.isEmpty) q.link = o.link;
+        q.notas = _juntarTexto(q.notas, o.notas);
+        if (o.modificado > mod) mod = o.modificado;
+        lugares.remove(o);
+        borrados['l:${o.id}'] = {'t': _despues(o.modificado)};
+      }
+      q.modificado = _despues(mod);
+      cambio = true;
+    }
+    // contactos (por nombre, sin tildes ni mayúsculas)
+    final porNombre = <String, List<Contacto>>{};
+    for (final c in contactos) {
+      porNombre.putIfAbsent(normalFrec(c.nombre), () => []).add(c);
+    }
+    for (final g in porNombre.values.where((g) => g.length > 1)) {
+      g.sort((a, b) => a.id.compareTo(b.id));
+      final q = g.first;
+      var mod = q.modificado;
+      for (final o in g.skip(1)) {
+        if (q.telefono.trim().isEmpty) {
+          q.telefono = o.telefono;
+        } else if (digitosTelefono(o.telefono).isNotEmpty && digitosTelefono(o.telefono) != digitosTelefono(q.telefono) && !digitosTelefono(q.notas).contains(digitosTelefono(o.telefono))) {
+          q.notas = _juntarTexto(q.notas, 'Otro teléfono: ${o.telefono.trim()}');
+        }
+        if (q.email.trim().isEmpty) q.email = o.email;
+        if (q.cuit.trim().isEmpty) q.cuit = o.cuit;
+        if (q.contacto.trim().isEmpty) q.contacto = o.contacto;
+        q.notas = _juntarTexto(q.notas, o.notas);
+        for (final d in o.direcciones) {
+          final i = q.direcciones.indexWhere((x) => x.clave == d.clave);
+          if (i < 0) {
+            if (q.direcciones.length < maxDirecciones) q.direcciones.add(d);
+          } else {
+            final x = q.direcciones[i];
+            if (x.depto.isEmpty) x.depto = d.depto;
+            if (x.detalle.isEmpty) x.detalle = d.detalle;
+          }
+        }
+        if (o.modificado > mod) mod = o.modificado;
+        contactos.remove(o);
+        borrados['c:${o.id}'] = {'t': _despues(o.modificado)};
+      }
+      q.modificado = _despues(mod);
+      cambio = true;
+    }
+    if (cambio) {
+      numeroCambios++;
+      _programarGuardado();
+    }
+    return cambio;
+  }
+
+  /// Junta dos notas sin repetir (si una ya contiene a la otra, queda la más completa).
+  static String _juntarTexto(String a, String b) {
+    final x = a.trim(), y = b.trim();
+    if (y.isEmpty || x.contains(y)) return a;
+    if (x.isEmpty || y.contains(x)) return b;
+    return '$x\n$y';
+  }
 
   /// El lugar de esa calle y altura (null si no está).
   Lugar? lugarDe(String calle, String altura) {
@@ -926,6 +1017,8 @@ class Editor extends ChangeNotifier {
         }
       }
     }
+    // (un cliente con el mismo nombre y otro teléfono no queda repetido: se junta)
+    if (cambio) unirRepetidos();
     if (cambio) {
       numeroCambios++;
       _programarGuardado();
@@ -1132,6 +1225,7 @@ class Editor extends ChangeNotifier {
     final orden = {for (final (i, x) in lista.indexed) x.id: i};
     b.lista.sort((x, y) => (orden[x.id] ?? -1).compareTo(orden[y.id] ?? -1));
     _cargar(b);
+    unirRepetidos();
     if (vacioAbierto != null) {
       lista.insert(0, vacioAbierto);
     } else if (abierto != null) {

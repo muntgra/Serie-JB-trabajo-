@@ -511,21 +511,27 @@ void main() {
     expect(ed.presupuestosEn(falsa), hasLength(2));
     // aprender otra vez no duplica nada
     expect(ed.aprenderTodo(), isFalse);
-    // un cliente con el mismo nombre pero OTRO teléfono y otra dirección es otra persona
+    // el mismo nombre con OTRO teléfono y otra dirección: sigue siendo UN contacto (dic 2026,
+    // Javier: «tiene que haber un solo contacto»): suma la dirección y el otro teléfono va a sus
+    // notas, sin pisar el suyo
     final otra = Presupuesto.nuevo()
       ..client['name'] = 'Clienta Inventada'
       ..client['phone'] = '11 9999-8888'
       ..client['address'] = 'Otra Calle 99';
     expect(ed.aprender(otra), isTrue);
-    expect(ed.contactos.where((c) => c.nombre == 'Clienta Inventada'), hasLength(2));
+    expect(ed.contactos.where((c) => c.nombre == 'Clienta Inventada'), hasLength(1));
+    final unica = ed.contactos.firstWhere((c) => c.nombre == 'Clienta Inventada');
+    expect(unica.telefono, '11 2222-3333');
+    expect(unica.notas, contains('Otro teléfono: 11 9999-8888'));
+    expect(unica.direcciones.map((d) => d.texto), containsAll(['Calle Falsa 123 4B', 'Otra Calle 99']));
     // la misma persona con un dato nuevo: se completa (sin pisar)
     final misma = Presupuesto.nuevo()
       ..client['name'] = 'clienta inventada'
       ..client['phone'] = '+54 9 11 2222-3333'
       ..client['email'] = 'clienta@ejemplo.com';
     ed.aprender(misma);
-    expect(clienta.email, 'clienta@ejemplo.com');
-    expect(clienta.nombre, 'Clienta Inventada');
+    expect(unica.email, 'clienta@ejemplo.com');
+    expect(unica.nombre, 'Clienta Inventada');
     // eliminado a mano: no se vuelve a aprender
     final vecina = ed.contactos.firstWhere((c) => c.nombre == 'Vecina del Ejemplo');
     ed.eliminarContacto(vecina);
@@ -537,7 +543,7 @@ void main() {
     final vieja = falsa.clave;
     falsa.calle = 'Calle Falsa Corregida';
     ed.guardarLugar(falsa, claveVieja: vieja);
-    expect(clienta.direcciones.single.texto, 'Calle Falsa Corregida 123 4B');
+    expect(unica.direcciones.map((d) => d.texto), contains('Calle Falsa Corregida 123 4B'));
     ed.dispose();
   });
 
