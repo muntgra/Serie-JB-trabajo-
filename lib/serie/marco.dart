@@ -466,12 +466,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (!_avisos.lista().any((x) => x.clave == a.clave)) _cerrarToast();
   }
 
-  /// El cartel desplegado (con todo el detalle) no se cierra solo.
-  bool _tToastExpandido = false;
-
   void _cerrarToast() {
     _tToast?.cancel();
-    _tToastExpandido = false;
     if (mounted) {
       setState(() {
         _toastAviso = null;
@@ -1077,7 +1073,6 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                       avisos: _avisos,
                       alDesplegar: (abierto) {
                         // desplegado no se cierra solo; plegado vuelve a contar 40 segundos
-                        _tToastExpandido = abierto;
                         _tToast?.cancel();
                         if (!abierto && _toastAviso != null) _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
                       },
@@ -1213,7 +1208,7 @@ class _CartelAvisoState extends State<_CartelAviso> {
             ),
             const SizedBox(width: 8),
             Text(_plataSerie(a.falta), style: ts(14.5, w: FontWeight.w800, c: verde)),
-            IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact, tooltip: 'Cerrar (queda en «Para revisar»)'),
+            IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
           ]),
         ),
         AnimatedSize(
