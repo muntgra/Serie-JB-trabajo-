@@ -74,6 +74,24 @@ void main() {
       await t.tap(pap.first);
       await asentar(t);
       await foto(t, 'S22-${pc ? 'pc' : 'cel'}-papelera-general');
+      // Contactos y Lugares (rediseño): la lista plegada y uno desplegado
+      Navigator.of(t.element(find.text('Papelera general'))).pop();
+      await asentar(t);
+      for (final (n, nombre) in [(23, 'Contactos'), (25, 'Lugares frecuentes')]) {
+        await t.scrollUntilVisible(find.text(nombre).first, -300, scrollable: find.byType(Scrollable).first);
+        await asentar(t);
+        await t.tap(find.text(nombre).first);
+        await asentar(t);
+        await foto(t, 'S$n-${pc ? 'pc' : 'cel'}-${nombre.split(' ').first.toLowerCase()}');
+        final chev = find.byWidgetPredicate((w) => w is AnimatedRotation);
+        if (chev.evaluate().isNotEmpty) {
+          await t.tap(chev.first);
+          await asentar(t);
+          await foto(t, 'S${n + 1}-${pc ? 'pc' : 'cel'}-${nombre.split(' ').first.toLowerCase()}-abierto');
+        }
+        await t.tapAt(const Offset(4, 4));
+        await asentar(t);
+      }
     });
   }
 
