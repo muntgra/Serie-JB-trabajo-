@@ -749,7 +749,7 @@ class _LugaresState extends State<_Lugares> {
                       BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
                     ]),
                   ]),
-                ),;
+                );
   }
 
   /// Un lugar: PLEGADO, la calle con su altura y quién está ahí; DESPLEGADO, abrir el mapa o
