@@ -39,6 +39,44 @@ void main() {
 
   tearDownAll(() => expect(errores, isEmpty, reason: errores.join('\n')));
 
+  // dic 2026: «Para revisar» con un aviso DESPLEGADO y la papelera general, en la PC y en el celular
+  for (final pc in [true, false]) {
+    testWidgets('capturas avisos desplegados y papelera ${pc ? 'PC' : 'celular'}', (t) async {
+      if (!autoUpdateGoldenFiles) return;
+      forzarCelular = !pc;
+      await tam(t, pc ? const Size(1600, 950) : const Size(400, 860), pc ? 1 : 2);
+      final r = registroInventado('light'), g = gastosInventados('light'), e = presupuestosInventados('light');
+      // algo borrado en cada sección, para la papelera
+      r.borrarJornada(r.jornadas.keys.first);
+      if (g.entries.isNotEmpty) g.borrarMovimiento('${g.entries.first['id']}');
+      if (e.lista.isNotEmpty) e.eliminar(e.lista.first);
+      await t.pumpWidget(serieInventada(inicial: Seccion.inicio, modo: 'light', registro: r, gastos: g, editor: e));
+      await asentar(t);
+      final para = find.text('Para revisar');
+      if (para.evaluate().isNotEmpty) {
+        await t.scrollUntilVisible(para, 300, scrollable: find.byType(Scrollable).first);
+        await asentar(t);
+      }
+      final fila = find.text('Cobro sin anotar en Gastos');
+      if (fila.evaluate().isEmpty) {
+        errores.add('${pc ? 'PC' : 'celular'}: no hay avisos para desplegar');
+      } else {
+        await foto(t, 'S20-${pc ? 'pc' : 'cel'}-avisos-compactos');
+        await t.tap(fila.first);
+        await asentar(t);
+        await t.scrollUntilVisible(find.text('QUÉ HACE CADA BOTÓN').first, 200, scrollable: find.byType(Scrollable).first);
+        await asentar(t);
+        await foto(t, 'S21-${pc ? 'pc' : 'cel'}-aviso-desplegado');
+      }
+      final pap = find.text('Papelera');
+      await t.scrollUntilVisible(pap.first, -300, scrollable: find.byType(Scrollable).first);
+      await asentar(t);
+      await t.tap(pap.first);
+      await asentar(t);
+      await foto(t, 'S22-${pc ? 'pc' : 'cel'}-papelera-general');
+    });
+  }
+
   for (final modo in ['dark', 'light']) {
     final m = modo == 'dark' ? 'oscuro' : 'claro';
 
