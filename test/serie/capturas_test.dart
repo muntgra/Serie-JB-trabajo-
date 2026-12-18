@@ -4,6 +4,7 @@
 // --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:serie_jb/presupuestos/ui/estilo.dart' show MarcoVentana;
 import 'package:serie_jb/serie/cambiar.dart';
 import 'package:serie_jb/serie/secciones.dart';
 
@@ -83,7 +84,7 @@ void main() {
         await t.tap(find.text(nombre).first);
         await asentar(t);
         await foto(t, 'S$n-${pc ? 'pc' : 'cel'}-${nombre.split(' ').first.toLowerCase()}');
-        final chev = find.byWidgetPredicate((w) => w is AnimatedRotation);
+        final chev = find.descendant(of: find.byType(MarcoVentana), matching: find.byWidgetPredicate((w) => w is AnimatedRotation));
         if (chev.evaluate().isNotEmpty) {
           await t.tap(chev.first);
           await asentar(t);
