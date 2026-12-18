@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serie_jb/gastos/datos/gastos.dart';
+import 'package:serie_jb/gastos/datos/sincro.dart' as sg;
+import 'package:serie_jb/serie/detalle_aviso.dart';
+import 'package:serie_jb/trabajo/datos/respaldo.dart' as rt;
 import 'package:serie_jb/presupuestos/datos/editor.dart';
 import 'package:serie_jb/presupuestos/datos/presupuesto.dart';
 import 'package:serie_jb/serie/avisos_serie.dart';
@@ -236,6 +239,103 @@ void main() {
     expect(d.av.lista(hoy: hoy).any((y) => y.tipo == TipoAviso.trabajo), isFalse);
   });
 
+  // ── dic 2026: lo contestado viaja con la sincronización; lo importado no avisa ──
+
+  test('lo que contestás en un aparato deja de avisar en el otro (viaja con Gastos)', () {
+    final pc = armar(), cel = armar();
+    // los dos tienen los mismos datos (como después de sincronizar)
+    final jose = cel.av.lista(hoy: hoy).firstWhere((x) => x.id == 'jose3');
+    final papa = cel.av.lista(hoy: hoy).firstWhere((x) => x.id == 'papa1');
+    final prop = cel.av.lista(hoy: hoy).firstWhere((x) => x.id == 'prop1' && x.tipo == TipoAviso.presupuesto);
+    cel.av.descartar(jose);
+    cel.av.esperarCobro(papa);
+    cel.av.descartar(prop);
+    cel.av.elegirFuente('Otro Jefe', 's1');
+    expect(pc.av.lista(hoy: hoy).any((x) => x.id == 'jose3'), isTrue, reason: 'todavía no sincronizaron');
+    // la sincronización de Gastos (el mismo juntador que usa la app)
+    final r = sg.fusionar(cel.g.estadoSincro(), pc.g.estadoSincro());
+    pc.g.aplicarEstadoSincro(r.estado);
+    cel.g.aplicarEstadoSincro(r.estado);
+    final l = pc.av.lista(hoy: hoy);
+    expect(l.any((x) => x.id == 'jose3' && x.tipo == TipoAviso.gastos), isFalse, reason: '«Ya está» del celular');
+    expect(l.any((x) => x.id == 'papa1'), isFalse, reason: '«Todavía no me pagaron» del celular');
+    expect(pc.av.esperandoCobro(hoy: hoy).map((x) => x.id), ['papa1']);
+    expect(l.any((x) => x.id == 'prop1' && x.tipo == TipoAviso.presupuesto), isFalse);
+    expect(pc.av.fuenteDe('Otro Jefe'), 's1', reason: 'la fuente elegida también viaja');
+    // y lo guardado en el archivo de Gastos lo conserva
+    final de = Gastos()..cargar(pc.g.snapshot());
+    expect(de.serie.keys, containsAll(['d:g:jose3', 'w:g:papa1', 'd:p:prop1', 'f:Otro Jefe']));
+  });
+
+  test('el cobro anotado desde el aviso cuenta en el otro aparato aunque la fuente se llame distinto', () {
+    final cel = armar(), pc = armar();
+    final jose = cel.av.lista(hoy: hoy).firstWhere((x) => x.id == 'jose3');
+    // en el celular lo anotó en OTRA fuente (la PC, por el nombre, buscaría en «JOSE»)
+    cel.av.anotarEnGastos(jose, fuente: 's2');
+    expect(cel.g.entries.last['jr'], 'jose3', reason: 'el ingreso recuerda su jornada');
+    final r = sg.fusionar(cel.g.estadoSincro(), pc.g.estadoSincro());
+    pc.g.aplicarEstadoSincro(r.estado);
+    expect(pc.av.lista(hoy: hoy).any((x) => x.id == 'jose3' && x.tipo == TipoAviso.gastos), isFalse);
+    expect(pc.av.faltantesEnGastos(hoy: hoy).containsKey('jose3'), isFalse);
+    // el ingreso ligado no «paga» otras jornadas
+    expect(pc.av.faltantesEnGastos(hoy: hoy)['papa1'], 15000);
+  });
+
+  test('lo contestado en versiones anteriores (preferencias del aparato) se pasa a Gastos una vez', () {
+    final d = armar();
+    final prefs = _prefs()..avisos = {'descartados': ['g:jose3'], 'esperando': ['g:papa1'], 'fuentes': {'Otro Jefe': 's2'}};
+    final av = AvisosSerie(registro: d.r, gastos: d.g, editor: d.e, prefs: prefs);
+    expect(av.descartados, contains('g:jose3'));
+    expect(av.esperando, contains('g:papa1'));
+    expect(av.fuenteDe('Otro Jefe'), 's2');
+    expect(prefs.avisos, isEmpty, reason: 'ya no se usa');
+    expect(d.g.serie.containsKey('d:g:jose3'), isTrue);
+  });
+
+  test('importar un respaldo no llena «Para revisar»: solo avisa lo que anotás a mano después', () {
+    final d = armar();
+    final antes = d.av.lista(hoy: hoy).map((x) => x.clave).toSet();
+    final h = DateTime.now();
+    final dia = isoDiaSerie(h);
+    // un respaldo de Trabajo con dos jornadas cobradas que en Gastos no están
+    d.r.aplicarRespaldo(
+        rt.parsearRespaldo({
+          'type': 'boccanera_backup_v2',
+          'jobs': [_j('imp1', 'Tío José', dia, 11000), _j('imp2', 'Trabajos Propios', dia, 22000)],
+        }),
+        'merge');
+    final despues = d.av.lista().map((x) => x.id).toSet();
+    expect(despues.contains('imp1'), isFalse, reason: 'vino en el respaldo');
+    expect(despues.contains('imp2'), isFalse);
+    expect(d.av.lista(hoy: hoy).map((x) => x.clave).toSet(), antes, reason: 'lo que ya estaba pendiente sigue igual');
+    // una jornada nueva a mano sí avisa
+    d.r.guardarJornada(_j('mano', 'Tío José', dia, 7000));
+    expect(d.av.lista().any((x) => x.id == 'mano' && x.tipo == TipoAviso.gastos), isTrue);
+    // y un presupuesto aceptado que llega importado tampoco
+    final b = Editor();
+    final x = aceptado(b, fecha: dia);
+    final antesE = d.e.importaciones;
+    d.e.importaciones++;
+    d.e.sumar([x]);
+    expect(d.e.importaciones, antesE + 1);
+    expect(d.av.lista().any((a) => a.tipo == TipoAviso.trabajo && a.id == x.id), isFalse);
+  });
+
+  test('el detalle desplegado explica el aviso con todos los datos', () {
+    final d = armar();
+    final papa = d.av.lista(hoy: hoy).firstWhere((x) => x.id == 'papa1');
+    final c = detalleDeAviso(papa, d.av);
+    expect(c.queEs, contains('Falta anotar \$15.000'));
+    final datos = {for (final x in c.datos) x.$1: x.$2};
+    expect(datos['Fecha'], 'martes 17 de marzo de 2026');
+    expect(datos['Horario'], '08:00 a 12:30');
+    expect(datos['Entorno'], 'Papá (Luis)');
+    expect(datos['Forma de pago'], 'Transferencia');
+    expect(datos['Ya anotado en Gastos'], '\$25.000');
+    expect(datos['Se anotaría en'], 'Gastos → LUIS (PAPA)');
+    expect(c.botones.map((b) => b.$1), ['Anotar en Gastos', 'Todavía no me pagaron', 'Ya está']);
+  });
+
   group('en la app', () {
     setUpAll(cargarFuentes);
     tearDown(() => forzarCelular = null);
@@ -291,10 +391,10 @@ void main() {
       e.lista.add(x);
       e.cambiarEstado(x, 'enviado');
       await asentar(t);
-      expect(find.text('Presupuesto aceptado'), findsNothing, reason: 'uno enviado (sin aceptar) no avisa');
+      expect(find.text('Presupuesto aceptado sin jornada'), findsNothing, reason: 'uno enviado (sin aceptar) no avisa');
       e.cambiarEstado(x, 'aceptado');
       await asentar(t);
-      expect(find.text('Presupuesto aceptado'), findsOneWidget);
+      expect(find.text('Presupuesto aceptado sin jornada'), findsOneWidget);
       expect(marcasSerie.value[Seccion.trabajo], greaterThanOrEqualTo(1));
       await t.tap(find.text('Anotar en Trabajo'));
       await asentar(t);

@@ -77,6 +77,12 @@ class Gastos extends ChangeNotifier {
   Map<String, bool> iaOpciones = {'listas': true, 'recientes': false};
   /// Movimientos del archivo que no se entienden: no se muestran, pero se vuelven a guardar tal cual.
   List<dynamic> _raros = [];
+  /// SERIE JB — lo que contestaste en «Para revisar» (lib/serie/avisos_serie.dart): «Ya está»,
+  /// «Todavía no me pagaron» y la fuente de cada entorno. Va ACÁ (en los datos de Gastos, como
+  /// elementos «s:…» de la sincronización) y no en las preferencias del aparato para que viaje
+  /// con la sincronización: lo que contestás en el celular deja de aparecer en la PC y al revés.
+  /// clave → valor chico (ver AvisosSerie: «d:…» descartado, «w:…» esperando, «f:…» fuente).
+  Map<String, Map<String, dynamic>> serie = {};
   /// Aviso al abrir (archivo dañado y se abrió una copia).
   String? avisoInicio;
 
@@ -140,6 +146,7 @@ class Gastos extends ChangeNotifier {
       entries = [];
       customYears = [];
       _raros = [];
+      serie = {};
       savedAt = 0;
       marcas = {};
       borrados = {};
@@ -155,6 +162,7 @@ class Gastos extends ChangeNotifier {
           if (y is num && y >= 2000 && y <= 2100 && y == y.truncate()) y.toInt()
     ];
     savedAt = (d['savedAt'] is num) ? (d['savedAt'] as num).toInt() : 0;
+    serie = _serieValida(d['serie']);
     entries = [];
     _raros = [];
     final vistos = <String>{};
@@ -221,7 +229,54 @@ class Gastos extends ChangeNotifier {
     for (final y in customYears) {
       m['a:$y'] = true;
     }
+    for (final e in serie.entries) {
+      m['s:${e.key}'] = e.value;
+    }
     return m;
+  }
+
+  /// Lo de Serie JB que viene de un archivo o de otro aparato: solo claves cortas con valores
+  /// chicos (un archivo raro no puede meter cualquier cosa). Tope de 5000 elementos.
+  static Map<String, Map<String, dynamic>> _serieValida(Object? v) {
+    final out = <String, Map<String, dynamic>>{};
+    if (v is! Map) return out;
+    for (final e in v.entries) {
+      if (out.length >= 5000) break;
+      final k = '${e.key}';
+      final x = e.value;
+      if (k.isEmpty || k.length > 300 || x is! Map) continue;
+      final limpio = <String, dynamic>{
+        for (final c in x.entries)
+          if ('${c.key}'.length <= 20 && (c.value is num || (c.value is String && (c.value as String).length <= 200) || c.value is bool)) '${c.key}': c.value,
+      };
+      out[k] = limpio;
+    }
+    return out;
+  }
+
+  /// SERIE JB: pone (o saca, con null) una respuesta de «Para revisar». Cuenta como cambio: se
+  /// guarda y viaja al otro aparato con la sincronización.
+  void ponerSerie(String clave, Map<String, dynamic>? valor) {
+    if (valor == null) {
+      if (serie.remove(clave) == null) return;
+    } else {
+      serie[clave] = valor;
+    }
+    marcarCambio();
+  }
+
+  /// Varias respuestas juntas (un solo guardado).
+  void ponerSerieVarias(Map<String, Map<String, dynamic>?> cambios) {
+    var hubo = false;
+    cambios.forEach((k, v) {
+      if (v == null) {
+        hubo = serie.remove(k) != null || hubo;
+      } else {
+        serie[k] = v;
+        hubo = true;
+      }
+    });
+    if (hubo) marcarCambio();
   }
 
   // (movimientoValido limpia el HTML de la descripción: se recuerda el resultado de cada movimiento
@@ -309,7 +364,7 @@ class Gastos extends ChangeNotifier {
   /// Un aparato recién instalado (sin movimientos y sin ningún cambio hecho): al sincronizar no
   /// aporta nada y toma todo lo del otro (si no, sus categorías de fábrica se mezclarían con las
   /// de verdad).
-  bool get virgen => entries.isEmpty && borrados.isEmpty && marcas.values.every((m) => m == 0);
+  bool get virgen => entries.isEmpty && borrados.isEmpty && serie.isEmpty && marcas.values.every((m) => m == 0);
 
   /// La parte «sync» de gastos.json (lo borrado hace más de 180 días se olvida).
   Map<String, dynamic> _syncParaGuardar() {
@@ -341,6 +396,11 @@ class Gastos extends ChangeNotifier {
         for (final e in (est['items'] as Map).entries)
           if (e.value is Map && ((e.value as Map)['m'] is num) && (e.key.toString().startsWith('a:') || (e.value as Map)['v'] is Map)) e.key.toString(): e.value,
     };
+    // (SERIE JB: las respuestas de «Para revisar», elementos «s:…»)
+    final deSerie = {
+      for (final e in items.entries)
+        if (e.key.startsWith('s:')) e.key.substring(2): (e.value as Map)['v'],
+    };
     List<Map<String, dynamic>> ordenar(String pre, Iterable<String> locales) {
       final loc = locales.toSet();
       final ks = [...loc.where(items.containsKey), ...items.keys.where((k) => k.startsWith(pre) && !loc.contains(k))];
@@ -354,6 +414,7 @@ class Gastos extends ChangeNotifier {
       'srcs': ordenar('i:', srcs.map((c) => 'i:${c['id']}')),
       'entries': [...ordenar('m:', entries.map((e) => 'm:${e['id']}')), ..._raros],
       'customYears': [for (final k in items.keys.where((k) => k.startsWith('a:'))) int.tryParse(k.substring(2))].whereType<int>().toList()..sort(),
+      'serie': deSerie,
       'sync': {
         'marcas': {for (final e in items.entries) e.key: ((e.value as Map)['m'] as num).toInt()},
         'borrados': est['borrados'] is Map ? est['borrados'] : {},
@@ -407,6 +468,7 @@ class Gastos extends ChangeNotifier {
         'cats': cats,
         'srcs': srcs,
         'entries': [...entries, ..._raros],
+        if (serie.isNotEmpty) 'serie': serie,
         'sync': _syncParaGuardar(),
       };
 

@@ -58,6 +58,7 @@ import '../trabajo/ui/estilo.dart' as et show elegir;
 import '../trabajo/ui/inicio.dart' as it;
 import 'avisos_serie.dart';
 import 'cambiar.dart';
+import 'detalle_aviso.dart';
 import 'frecuentes_serie.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
@@ -253,6 +254,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _frecuentes.iniciar();
     // el número de avisos de la fila «Serie JB» del menú ☰ (lib/serie/cambiar.dart)
     _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos])..addListener(_marcas);
+    // si el aviso del cartel quedó contestado (en el otro aparato, al sincronizar), el cartel se va
+    _avisos.addListener(_avisoVigente);
     _marcasYa();
     // el respaldo automático de todo, en la carpeta «Respaldo automático» (lib/serie/respaldo_auto.dart)
     respaldoAutoSerie = _respaldoAuto..iniciar();
@@ -383,7 +386,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _firmas
       ..clear()
       ..addAll(ahora);
-    if (cambiadas.isEmpty) return;
+    // (muchas jornadas de golpe = un respaldo importado o la primera sincronización: no se
+    // pregunta nada en el momento; lo que haga falta queda en «Para revisar»)
+    if (cambiadas.isEmpty || cambiadas.length > 3) return;
     final hoy = DateTime.now();
     final recientes = _avisos.lista(hoy: hoy).where((a) {
       if (!cambiadas.contains(a.id)) return false;
@@ -395,7 +400,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     final sinPresupuesto = recientes.any((a) => a.tipo == TipoAviso.presupuesto && a.id == g.id);
     // (después del cuadro en que se guardó: la ventana de la jornada ya se cerró)
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      // (si mientras tanto quedó contestado —en el otro aparato o por importar—, no se muestra)
+      if (!mounted || !_avisos.lista().any((x) => x.clave == g.clave)) return;
       setState(() {
         _toastAviso = g;
         _toastPresupuesto = sinPresupuesto;
@@ -420,7 +426,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _estados
       ..clear()
       ..addAll(ahora);
-    if (nuevos.isEmpty) return;
+    if (nuevos.isEmpty || nuevos.length > 3) return;
     final a = _avisos.aceptadosSinJornada().where((x) => nuevos.contains(x.id) && !_avisos.descartados.contains(x.clave)).firstOrNull;
     if (a == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -454,8 +460,18 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     t.abrirFormulario(deIA: a.jornada);
   }
 
+  void _avisoVigente() {
+    final a = _toastAviso;
+    if (a == null) return;
+    if (!_avisos.lista().any((x) => x.clave == a.clave)) _cerrarToast();
+  }
+
+  /// El cartel desplegado (con todo el detalle) no se cierra solo.
+  bool _tToastExpandido = false;
+
   void _cerrarToast() {
     _tToast?.cancel();
+    _tToastExpandido = false;
     if (mounted) {
       setState(() {
         _toastAviso = null;
@@ -1058,6 +1074,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                     child: _CartelAviso(
                       oscuro: _oscuroAlaVista,
                       aviso: _toastAviso,
+                      avisos: _avisos,
+                      alDesplegar: (abierto) {
+                        // desplegado no se cierra solo; plegado vuelve a contar 40 segundos
+                        _tToastExpandido = abierto;
+                        _tToast?.cancel();
+                        if (!abierto && _toastAviso != null) _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
+                      },
                       fuente: _toastAviso == null ? null : _avisos.nombreFuente(_avisos.fuenteDe(_toastAviso!.perfil)),
                       sinPresupuesto: _toastPresupuesto,
                       hecho: _toastHecho,
@@ -1094,23 +1117,51 @@ String _plataSerie(int n) {
 }
 
 /// El cartel de abajo: «Anotaste un cobro en Trabajo… ¿lo anoto en Gastos?», o la confirmación.
-class _CartelAviso extends StatelessWidget {
-  const _CartelAviso({required this.oscuro, required this.aviso, required this.fuente, required this.sinPresupuesto, required this.hecho, required this.alAnotar, required this.alEsperar, required this.alPresupuesto, required this.alDeshacer, required this.alCerrar});
+/// COMPACTO (qué pasó, cuánto y el botón principal); «Ver más» lo DESPLIEGA con todo el detalle
+/// (lib/serie/detalle_aviso.dart) y todos los botones. Desplegado no se cierra solo.
+class _CartelAviso extends StatefulWidget {
+  const _CartelAviso({required this.oscuro, required this.aviso, required this.avisos, required this.fuente, required this.sinPresupuesto, required this.hecho, required this.alAnotar, required this.alEsperar, required this.alPresupuesto, required this.alDeshacer, required this.alCerrar, required this.alDesplegar});
   final bool oscuro;
   final Aviso? aviso;
+  final AvisosSerie avisos;
   final String? fuente;
   final bool sinPresupuesto;
   final String? hecho;
   final VoidCallback alAnotar, alEsperar, alPresupuesto, alCerrar;
   final VoidCallback? alDeshacer;
+  final ValueChanged<bool> alDesplegar;
+  @override
+  State<_CartelAviso> createState() => _CartelAvisoState();
+}
+
+class _CartelAvisoState extends State<_CartelAviso> {
+  bool _abierto = false;
+
+  @override
+  void didUpdateWidget(_CartelAviso viejo) {
+    super.didUpdateWidget(viejo);
+    // (otro aviso o la confirmación: vuelve a compacto)
+    if (viejo.aviso?.clave != widget.aviso?.clave && _abierto) {
+      _abierto = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.alDesplegar(false));
+    }
+  }
+
+  void _alternar() {
+    setState(() => _abierto = !_abierto);
+    widget.alDesplegar(_abierto);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final oscuro = widget.oscuro;
     final fondo = oscuro ? const Color(0xFF1C1C1F) : const Color(0xFFFFFFFF);
+    final fondoDetalle = oscuro ? const Color(0xFF131315) : const Color(0xFFF4F4F5);
     final borde = oscuro ? const Color(0x24FFFFFF) : const Color(0x1A000000);
     final fuerte = oscuro ? const Color(0xFFFAFAFA) : const Color(0xFF18181B);
     final tenue = oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
     final azul = oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    final verde = oscuro ? const Color(0xFF34D399) : const Color(0xFF047857);
     TextStyle ts(double t, {FontWeight w = FontWeight.w400, Color? c}) => TextStyle(fontFamily: 'Inter', fontSize: t, fontWeight: w, color: c, height: 1.35, decoration: TextDecoration.none);
     Widget boton(String t, VoidCallback f, {bool principal = false}) => Material(
           color: principal ? const Color(0xFF2563EB) : Colors.transparent,
@@ -1121,77 +1172,85 @@ class _CartelAviso extends StatelessWidget {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text(t, style: ts(12.5, w: FontWeight.w700, c: principal ? Colors.white : fuerte))),
           ),
         );
-    final a = aviso;
-    final cuerpo = a == null
-        ? Row(children: [
-            const Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF10B981)),
-            const SizedBox(width: 10),
-            Flexible(child: Text(hecho ?? '', style: ts(13.5, w: FontWeight.w600, c: fuerte))),
-            if (alDeshacer != null) ...[const SizedBox(width: 12), boton('Deshacer', alDeshacer!)],
-            const SizedBox(width: 4),
-            IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue)),
-          ])
-        : a.tipo == TipoAviso.trabajo
-            ? Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Image.asset(imagenDe(Seccion.trabajo), width: 30, height: 30),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Presupuesto aceptado', style: ts(14.5, w: FontWeight.w800, c: fuerte)),
-                      const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: a.titulo.isEmpty ? 'El presupuesto' : '«${a.titulo}»'),
-                          const TextSpan(text: ' por '),
-                          TextSpan(text: _plataSerie(a.falta), style: TextStyle(fontWeight: FontWeight.w800, color: oscuro ? const Color(0xFF34D399) : const Color(0xFF047857))),
-                          TextSpan(text: '${a.contacto.isEmpty ? '' : ' (${a.contacto})'} todavía no está en Trabajo. ¿Lo anoto? Se abre la jornada con la fecha, el importe, el cliente y la dirección ya puestos.'),
-                        ]),
-                        style: ts(13, c: tenue),
-                      ),
-                    ]),
+    final a = widget.aviso;
+    Widget cuerpo;
+    if (a == null) {
+      cuerpo = Row(children: [
+        const Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF10B981)),
+        const SizedBox(width: 10),
+        Flexible(child: Text(widget.hecho ?? '', style: ts(13.5, w: FontWeight.w600, c: fuerte))),
+        if (widget.alDeshacer != null) ...[const SizedBox(width: 12), boton('Deshacer', widget.alDeshacer!)],
+        const SizedBox(width: 4),
+        IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue)),
+      ]);
+    } else {
+      final deTrabajo = a.tipo == TipoAviso.trabajo;
+      final titulo = deTrabajo ? 'Presupuesto aceptado sin jornada' : 'Cobro sin anotar en Gastos';
+      // (lo mínimo: de qué se trata, en una línea)
+      final linea = deTrabajo
+          ? [if (a.titulo.isNotEmpty) '«${a.titulo}»', fechaCorta(a.fecha)].join(' · ')
+          : '${fechaCorta(a.fecha)} · ${a.perfil}${(widget.fuente ?? '').isNotEmpty ? ' → ${widget.fuente}' : ''}';
+      final botones = deTrabajo
+          ? [boton('Anotar en Trabajo', widget.alAnotar, principal: true), boton('Después', widget.alEsperar)]
+          : [
+              boton('Anotar en Gastos', widget.alAnotar, principal: true),
+              boton('Todavía no me pagaron', widget.alEsperar),
+              if (widget.sinPresupuesto) boton('Hacer el presupuesto', widget.alPresupuesto),
+            ];
+      final alto = MediaQuery.sizeOf(context).height;
+      cuerpo = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _alternar,
+          child: Row(children: [
+            Image.asset(imagenDe(deTrabajo ? Seccion.trabajo : Seccion.gastos), width: 30, height: 30),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14.5, w: FontWeight.w800, c: fuerte)),
+                Text(linea, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, c: tenue)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Text(_plataSerie(a.falta), style: ts(14.5, w: FontWeight.w800, c: verde)),
+            IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact, tooltip: 'Cerrar (queda en «Para revisar»)'),
+          ]),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_abierto
+              ? const SizedBox(width: double.infinity)
+              : ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: alto * 0.55),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: DetalleAviso(
+                      contenido: detalleDeAviso(a, widget.avisos),
+                      angosto: esCelular,
+                      colores: ColoresDetalle(fuerte: fuerte, tenue: tenue, borde: borde, fondo: fondoDetalle),
+                    ),
                   ),
-                  IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
-                ]),
-                const SizedBox(height: 12),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  boton('Anotar en Trabajo', alAnotar, principal: true),
-                  boton('Después', alEsperar),
-                ]),
-              ])
-            : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Image.asset(imagenDe(Seccion.gastos), width: 30, height: 30),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Cobro sin anotar en Gastos', style: ts(14.5, w: FontWeight.w800, c: fuerte)),
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    TextSpan(children: [
-                      const TextSpan(text: 'En Trabajo anotaste '),
-                      TextSpan(text: _plataSerie(a.falta), style: TextStyle(fontWeight: FontWeight.w800, color: oscuro ? const Color(0xFF34D399) : const Color(0xFF047857))),
-                      TextSpan(text: ' (${fechaCorta(a.fecha)} · ${a.perfil}). En Gastos no está${(fuente ?? '').isNotEmpty ? '. ¿Lo anoto como ingreso de $fuente?' : '. ¿Lo anoto?'}'),
-                      if (sinPresupuesto) const TextSpan(text: '\nTampoco hay un presupuesto para este trabajo.'),
-                    ]),
-                    style: ts(13, c: tenue),
-                  ),
-                ]),
-              ),
-              IconButton(onPressed: alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
-            ]),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              boton('Anotar en Gastos', alAnotar, principal: true),
-              boton('Todavía no me pagaron', alEsperar),
-              if (sinPresupuesto) boton('Hacer el presupuesto', alPresupuesto),
-            ]),
-          ]);
+                ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          ...(_abierto ? botones : botones.take(1)),
+          TextButton.icon(
+            onPressed: _alternar,
+            style: TextButton.styleFrom(foregroundColor: azul, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+            icon: AnimatedRotation(turns: _abierto ? 0.5 : 0, duration: const Duration(milliseconds: 220), child: const Icon(Icons.expand_more_rounded, size: 18)),
+            label: Text(_abierto ? 'Ver menos' : 'Ver más', style: ts(12.5, w: FontWeight.w700, c: azul)),
+          ),
+        ]),
+      ]);
+    }
     return Material(
       type: MaterialType.transparency,
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 460),
-        padding: EdgeInsets.fromLTRB(16, a == null ? 8 : 14, a == null ? 6 : 8, a == null ? 8 : 14),
+        constraints: BoxConstraints(maxWidth: _abierto ? 560 : 460),
+        padding: EdgeInsets.fromLTRB(16, a == null ? 8 : 12, a == null ? 6 : 8, a == null ? 8 : 12),
         decoration: BoxDecoration(
           color: fondo,
           borderRadius: BorderRadius.circular(18),

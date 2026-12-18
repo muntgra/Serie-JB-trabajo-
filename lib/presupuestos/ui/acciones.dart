@@ -358,6 +358,8 @@ Future<void> aplicarLectura(BuildContext context, Editor ed, Lectura l) async {
       ..actualizados += s.actualizados
       ..repetidos += s.repetidos;
   }
+  // (cuenta como importación: lo que entra no genera avisos en Serie JB)
+  if (l.sueltos.isNotEmpty) ed.importaciones++;
   ed.sumar(l.sueltos, r);
   r.invalidos = l.invalidos + l.grandes;
   if (context.mounted) aviso(context, r.texto(), r.nuevos + r.actualizados == 0 ? 'warn' : '');

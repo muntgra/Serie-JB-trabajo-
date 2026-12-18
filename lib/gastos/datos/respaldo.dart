@@ -83,6 +83,11 @@ Map<String, dynamic>? movimientoValido(dynamic e) {
   o['c'] = c.length <= 64 ? c : '';
   final hr = e['hr'];
   if (hr is String && horaRE.hasMatch(hr)) o['hr'] = hr;
+  // SERIE JB: el ingreso anotado desde «Para revisar» recuerda de qué jornada de Trabajo es
+  // (id de la jornada). Así el aviso sabe que ese cobro ya está, en los dos aparatos, sin
+  // depender de la fuente elegida ni del monto.
+  final jr = e['jr'];
+  if (jr is String && _idSeguro.hasMatch(jr)) o['jr'] = jr;
   return o;
 }
 

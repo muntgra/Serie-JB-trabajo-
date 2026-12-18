@@ -46,56 +46,20 @@ class CambiarSeccion extends StatelessWidget {
     final fondo = oscuro ? const Color(0xFF131315) : const Color(0xFFFFFFFF);
     final tenue = oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
     final fuerte = oscuro ? const Color(0xFFFAFAFA) : const Color(0xFF18181B);
-    Widget opcion(Seccion s) {
-      final on = s == aca;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: on,
-          label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
-          child: AlApretar(
-            escala: .94,
-            child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: on
-                ? null
-                : () {
-                    antes?.call();
-                    serie?.irA(s);
-                  },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 260),
-              curve: Ritmo.entra,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: on ? (oscuro ? const Color(0x263B82F6) : const Color(0xFFDBEAFE)) : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Stack(clipBehavior: Clip.none, children: [
-                  IconoSeccion(s, size: 30),
-                  if ((marcas[s] ?? 0) > 0)
-                    Positioned(
-                      right: -9,
-                      top: -5,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 17),
-                        height: 17,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9), border: Border.all(color: fondo, width: 1.5)),
-                        child: Center(child: Text('${marcas[s]}', style: const TextStyle(fontFamily: 'Inter', fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
-                      ),
-                    ),
-                ]),
-                const SizedBox(height: 4),
-                Text(s.corto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? (oscuro ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)) : tenue)),
-              ]),
-            ),
+    Widget opcion(Seccion s) => Expanded(
+          child: _Opcion(
+            seccion: s,
+            on: s == aca,
+            marca: marcas[s] ?? 0,
+            oscuro: oscuro,
+            fondo: fondo,
+            tenue: tenue,
+            alTocar: () {
+              antes?.call();
+              serie?.irA(s);
+            },
           ),
-          ),
-        ),
-      );
-    }
+        );
 
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
@@ -116,6 +80,90 @@ class CambiarSeccion extends StatelessWidget {
         ),
         Row(children: [for (final s in Seccion.values) opcion(s)]),
       ]),
+    );
+  }
+}
+
+/// Una sección de la fila «Serie JB». Al pasar el mouse (PC) se «levanta» como una ventanita:
+/// sube un poco, aparece una tarjeta con borde azul y sombra, el ícono crece y sale el nombre
+/// completo («Ir a Registro de Gastos»). Así se ve que se puede tocar antes de tocarla. En el
+/// celular no hay mouse: se hunde al apretar (AlApretar).
+class _Opcion extends StatefulWidget {
+  const _Opcion({required this.seccion, required this.on, required this.marca, required this.oscuro, required this.fondo, required this.tenue, required this.alTocar});
+  final Seccion seccion;
+  final bool on, oscuro;
+  final int marca;
+  final Color fondo, tenue;
+  final VoidCallback alTocar;
+  @override
+  State<_Opcion> createState() => _OpcionState();
+}
+
+class _OpcionState extends State<_Opcion> {
+  bool _h = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.seccion, on = widget.on, oscuro = widget.oscuro;
+    final h = _h && !on;
+    final azul = oscuro ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    final fondoOn = oscuro ? const Color(0x263B82F6) : const Color(0xFFDBEAFE);
+    final fondoHover = oscuro ? const Color(0xFF1C1C21) : const Color(0xFFFFFFFF);
+    return Semantics(
+      button: true,
+      selected: on,
+      label: s == Seccion.inicio ? 'Pantalla general de Serie JB' : s.nombre,
+      child: Tooltip(
+        message: on ? 'Estás acá' : (s == Seccion.inicio ? 'Ir a la pantalla general' : 'Ir a ${s.nombre}'),
+        waitDuration: const Duration(milliseconds: 450),
+        child: MouseRegion(
+          cursor: on ? SystemMouseCursors.basic : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _h = true),
+          onExit: (_) => setState(() => _h = false),
+          child: AlApretar(
+            escala: .94,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: on ? null : widget.alTocar,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Ritmo.entra,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                transform: Matrix4.translationValues(0, h ? -3 : 0, 0),
+                decoration: BoxDecoration(
+                  color: on ? fondoOn : (h ? fondoHover : Colors.transparent),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: h ? azul.withValues(alpha: 0.55) : Colors.transparent, width: 1.2),
+                  boxShadow: h ? [BoxShadow(color: azul.withValues(alpha: oscuro ? 0.28 : 0.18), blurRadius: 14, offset: const Offset(0, 6))] : const [],
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Stack(clipBehavior: Clip.none, children: [
+                    AnimatedScale(scale: h ? 1.14 : 1, duration: const Duration(milliseconds: 200), curve: Ritmo.entra, child: IconoSeccion(s, size: 30)),
+                    if (widget.marca > 0)
+                      Positioned(
+                        right: -9,
+                        top: -5,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 17),
+                          height: 17,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(9), border: Border.all(color: widget.fondo, width: 1.5)),
+                          child: Center(child: Text('${widget.marca}', style: const TextStyle(fontFamily: 'Inter', fontSize: 9.5, fontWeight: FontWeight.w800, color: Colors.white, height: 1))),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(s.corto,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: on || h ? FontWeight.w700 : FontWeight.w500, color: on || h ? (oscuro ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)) : widget.tenue)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

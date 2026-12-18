@@ -52,9 +52,20 @@
 //  ingreso en Gastos, el marco lo pregunta en el momento (lib/serie/marco.dart, «Aviso al
 //  guardar»): así no se olvida.
 //
-//  Qué se guarda (en las preferencias de Serie JB, nunca en los datos de las secciones):
-//  {descartados: [clave], esperando: [clave], fuentes: {entorno: idFuente}}. Clave: «g:<id de la
-//  jornada>» (Gastos), «p:<id de la jornada>» (Presupuestos) o «t:<id del presupuesto>» (Trabajo).
+//  QUÉ SE GUARDA Y CÓMO VIAJA (dic 2026). Lo que contestás («Ya está», «Todavía no me pagaron»,
+//  la fuente de cada entorno) va en los datos de Registro de Gastos (Gastos.serie), como
+//  elementos «s:…» de SU sincronización: lo que contestás en el celular desaparece también en la
+//  PC (antes se guardaba en las preferencias de cada aparato y la PC seguía avisando):
+//    «d:<clave>» {t} descartado · «w:<clave>» {t} esperando cobro · «f:<entorno>» {v: idFuente}
+//  Clave del aviso: «g:<id de la jornada>» (Gastos), «p:<id de la jornada>» (Presupuestos) o
+//  «t:<id del presupuesto>» (Trabajo). Lo que había en las preferencias viejas se pasa solo una
+//  vez ([_migrar]). Además, el ingreso que anota «Anotar en Gastos» lleva «jr» = id de la jornada:
+//  así ese cobro cuenta como anotado en cualquier aparato, aunque la fuente se llame distinto.
+//
+//  LO IMPORTADO NO AVISA. Al importar un respaldo (.json) de Trabajo, de Presupuestos o de Serie
+//  JB, las jornadas y los presupuestos que entraron se dan por revisados: los avisos son para lo
+//  que anotás a mano de ahí en adelante ([_alImportar], mira Registro.importaciones y
+//  Editor.importaciones).
 // =====================================================================================
 
 import 'package:flutter/foundation.dart';
@@ -118,6 +129,13 @@ Set<String> _palabras(String s) {
 class AvisosSerie extends ChangeNotifier {
   AvisosSerie({required this.registro, required this.gastos, required this.editor, required this.prefs}) {
     _modelos.addListener(_olvidar);
+    _migrar();
+    _huellasJ = _firmasJornadas();
+    _huellasP = _firmasPresupuestos();
+    _impR = registro.importaciones;
+    _impE = editor.importaciones;
+    registro.addListener(_alImportar);
+    editor.addListener(_alImportar);
   }
   final Registro registro;
   final Gastos gastos;
@@ -134,31 +152,104 @@ class AvisosSerie extends ChangeNotifier {
   @override
   void dispose() {
     _modelos.removeListener(_olvidar);
+    registro.removeListener(_alImportar);
+    editor.removeListener(_alImportar);
     super.dispose();
   }
 
-  // ── lo guardado ──
-  Map<String, dynamic> get _datos => prefs.avisos;
-  Set<String> get descartados => {...((_datos['descartados'] as List?) ?? const []).map((e) => '$e')};
-  Set<String> get esperando => {...((_datos['esperando'] as List?) ?? const []).map((e) => '$e')};
-  Map<String, String> get fuentesElegidas => {...((_datos['fuentes'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'))};
+  // ── lo guardado (en Gastos.serie: viaja con la sincronización) ──
+  static int get _ahora => DateTime.now().millisecondsSinceEpoch;
+  Set<String> _con(String pre) => {for (final k in gastos.serie.keys) if (k.startsWith(pre)) k.substring(pre.length)};
+  Set<String> get descartados => _con('d:');
+  Set<String> get esperando => _con('w:');
+  Map<String, String> get fuentesElegidas => {
+        for (final e in gastos.serie.entries)
+          if (e.key.startsWith('f:') && e.value['v'] is String) e.key.substring(2): e.value['v'] as String,
+      };
 
-  void _guardar(Map<String, dynamic> cambios) {
-    prefs.avisos = {..._datos, ...cambios};
+  void _poner(Map<String, Map<String, dynamic>?> cambios) {
+    gastos.ponerSerieVarias(cambios);
     _olvidar();
     notifyListeners();
   }
 
-  void descartar(Aviso a) => _guardar({
-        'descartados': [...descartados, a.clave].take(2000).toList(),
-        'esperando': esperando.where((c) => c != a.clave).toList(),
-      });
+  void descartar(Aviso a) => descartarVarios([a.clave]);
 
-  void esperarCobro(Aviso a) => _guardar({'esperando': [...esperando, a.clave].take(2000).toList()});
+  /// «Ya está» para varios avisos juntos (lo importado: un solo guardado).
+  void descartarVarios(Iterable<String> claves) {
+    final t = _ahora;
+    _poner({
+      for (final c in claves) ...{'d:$c': {'t': t}, 'w:$c': null},
+    });
+  }
 
-  void elegirFuente(String perfil, String idFuente) => _guardar({
-        'fuentes': {...fuentesElegidas, perfil: idFuente},
+  void esperarCobro(Aviso a) => _poner({'w:${a.clave}': {'t': _ahora}});
+
+  void elegirFuente(String perfil, String idFuente) => _poner({'f:$perfil': {'v': idFuente}});
+
+  /// Pasa lo que estaba en las preferencias de este aparato (versiones anteriores) a Gastos, una
+  /// sola vez, y olvida las respuestas de hace más de un año (ya no pueden volver a avisar).
+  void _migrar() {
+    final viejo = prefs.avisos;
+    final cambios = <String, Map<String, dynamic>?>{};
+    if (viejo.isNotEmpty) {
+      final t = _ahora;
+      for (final c in (viejo['descartados'] as List?) ?? const []) {
+        if (!gastos.serie.containsKey('d:$c')) cambios['d:$c'] = {'t': t};
+      }
+      for (final c in (viejo['esperando'] as List?) ?? const []) {
+        if (!gastos.serie.containsKey('w:$c') && !gastos.serie.containsKey('d:$c')) cambios['w:$c'] = {'t': t};
+      }
+      ((viejo['fuentes'] as Map?) ?? const {}).forEach((k, v) {
+        if (!gastos.serie.containsKey('f:$k')) cambios['f:$k'] = {'v': '$v'};
       });
+    }
+    final limite = _ahora - 400 * 86400000;
+    for (final e in gastos.serie.entries) {
+      final t = e.value['t'];
+      if ((e.key.startsWith('d:') || e.key.startsWith('w:')) && t is num && t < limite) cambios[e.key] = null;
+    }
+    if (cambios.isNotEmpty) gastos.ponerSerieVarias(cambios);
+    if (viejo.isNotEmpty) prefs.avisos = {};
+  }
+
+  // ── lo importado no avisa ──
+
+  late Map<String, String> _huellasJ, _huellasP;
+  late int _impR, _impE;
+  Map<String, String> _firmasJornadas() => {for (final j in registro.jornadas.values) '${j['id']}': '${j['income']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}|${j['location']}|${j['contact']}'};
+  Map<String, String> _firmasPresupuestos() => {for (final x in editor.lista) x.id: '${x.estado}|${x.total}|${x.modificado}'};
+
+  /// Cada cambio en Trabajo o Presupuestos: si fue una IMPORTACIÓN, lo que entró (nuevo o
+  /// cambiado) se da por revisado. Si fue un cambio a mano, solo se actualiza la foto.
+  void _alImportar() {
+    final nuevasJ = _firmasJornadas(), nuevasP = _firmasPresupuestos();
+    final importoR = registro.importaciones != _impR, importoE = editor.importaciones != _impE;
+    _impR = registro.importaciones;
+    _impE = editor.importaciones;
+    if (importoR || importoE) {
+      final ids = <String>{
+        if (importoR)
+          for (final e in nuevasJ.entries)
+            if (_huellasJ[e.key] != e.value) e.key,
+        if (importoE)
+          for (final e in nuevasP.entries)
+            if (_huellasP[e.key] != e.value) e.key,
+      };
+      if (ids.isNotEmpty) {
+        _olvidar();
+        final claves = [for (final a in _calcular(_dia(isoDiaSerie(DateTime.now()))!, true)) if (ids.contains(a.id)) a.clave];
+        if (claves.isNotEmpty) {
+          _huellasJ = nuevasJ;
+          _huellasP = nuevasP;
+          descartarVarios(claves);
+          return;
+        }
+      }
+    }
+    _huellasJ = nuevasJ;
+    _huellasP = nuevasP;
+  }
 
   /// Entornos «propios» (para el aviso de presupuesto): los que dicen «propio».
   bool esPropio(String perfil) => normalizar(perfil).contains('propio');
@@ -215,6 +306,16 @@ class AvisosSerie extends ChangeNotifier {
     final jornadas = _cobradas(inicio, h);
     final ingresos = gastos.entries.where((e) => e['k'] == 'i' && (_dia(e['d'])?.isBefore(desde) == false)).toList()..sort((a, b) => '${a['d']}'.compareTo('${b['d']}'));
     final falta = {for (final j in jornadas) '${j['id']}': _num(j['income'])};
+    // 0) lo anotado desde un aviso lleva el id de su jornada («jr»): cubre esa jornada directo,
+    //    en cualquier aparato y con cualquier fuente; ese ingreso no se reparte a otras.
+    final usados = <String>{};
+    for (final m in gastos.entries) {
+      final jr = m['jr'];
+      if (m['k'] != 'i' || jr is! String) continue;
+      usados.add('${m['id']}');
+      if (falta.containsKey(jr)) falta[jr] = (falta[jr]! - _num(m['a'])).clamp(0, 1 << 40);
+    }
+    ingresos.removeWhere((m) => usados.contains('${m['id']}'));
     // por entorno, con su fuente (sin fuente: cualquier ingreso)
     final porPerfil = <String, List<Map<String, dynamic>>>{};
     for (final j in jornadas) {
@@ -467,9 +568,12 @@ class AvisosSerie extends ChangeNotifier {
       'a': a.falta,
       't': '${propio ? 'Cobro por trabajo propio${titulo.isEmpty ? '' : ': $titulo'}' : 'Cobro por trabajo (${a.perfil})'}${detalle.isEmpty ? '' : '\n$detalle'}',
       'c': fuente,
+      'jr': '${a.jornada['id']}',
     });
-    if (fuentesElegidas[a.perfil] != fuente) elegirFuente(a.perfil, fuente);
-    _guardar({'esperando': esperando.where((c) => c != a.clave).toList()});
+    _poner({
+      if (fuentesElegidas[a.perfil] != fuente) 'f:${a.perfil}': {'v': fuente},
+      'w:${a.clave}': null,
+    });
     return id;
   }
 

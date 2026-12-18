@@ -32,6 +32,8 @@ import '../trabajo/datos/registro.dart';
 import '../trabajo/datos/util.dart' show normalizar;
 import 'avisos_serie.dart';
 import 'cambiar.dart';
+import 'detalle_aviso.dart';
+import 'papelera_serie.dart';
 import 'respaldo_auto.dart';
 import 'respaldo_serie.dart';
 import 'sincro_serie.dart';
@@ -245,6 +247,19 @@ class InicioSerie extends StatelessWidget {
                             angosto: angosto,
                             alTocar: () => abrirLugares(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: false)),
                           ),
+                          // la papelera de las tres secciones juntas (lib/serie/papelera_serie.dart)
+                          Builder(builder: (_) {
+                            final nT = registro.papelera().length, nG = gastos.papelera().length, nP = editor.enPapelera;
+                            final total = nT + nG + nP;
+                            return _Mosaico(
+                              icono: IcG.trash,
+                              color: const Color(0xFFEF4444),
+                              titulo: 'Papelera',
+                              sub: total == 0 ? 'Vacía · las tres secciones' : '${_plural(total, 'cosa borrada', 'cosas borradas')} · se pueden restaurar',
+                              angosto: angosto,
+                              alTocar: () => abrirPapeleraSerie(context, registro, gastos, editor),
+                            );
+                          }),
                         ];
                         if (angosto) {
                           return Container(
@@ -258,10 +273,15 @@ class InicioSerie extends StatelessWidget {
                             ]),
                           );
                         }
-                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          for (var i = 0; i < mosaicos.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 16),
-                            Expanded(child: mosaicos[i]),
+                        // (PC: de a dos por fila, así los textos entran enteros)
+                        return Column(children: [
+                          for (var f = 0; f < mosaicos.length; f += 2) ...[
+                            if (f > 0) const SizedBox(height: 16),
+                            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Expanded(child: mosaicos[f]),
+                              const SizedBox(width: 16),
+                              Expanded(child: f + 1 < mosaicos.length ? mosaicos[f + 1] : const SizedBox.shrink()),
+                            ]),
                           ],
                         ]);
                       }),
@@ -538,83 +558,122 @@ class _ParaRevisarState extends State<_ParaRevisar> {
   }
 }
 
-class _FilaAviso extends StatelessWidget {
+/// Un aviso de «Para revisar». COMPACTO a la vista (qué pasó, cuánto y cuándo); tocándolo se
+/// DESPLIEGA con todo el detalle (lib/serie/detalle_aviso.dart) y los botones, en la PC y en el
+/// celular. Se vuelve a plegar tocando la cabecera.
+class _FilaAviso extends StatefulWidget {
   const _FilaAviso({required this.aviso, required this.avisos, required this.angosto, required this.alAnotar, required this.alPresupuesto, this.enEspera = false});
   final Aviso aviso;
   final AvisosSerie avisos;
   final bool angosto, enEspera;
   final Future<void> Function(BuildContext, Aviso) alAnotar;
   final Future<void> Function(BuildContext, Aviso) alPresupuesto;
+  @override
+  State<_FilaAviso> createState() => _FilaAvisoState();
+}
+
+class _FilaAvisoState extends State<_FilaAviso> {
+  bool _abierto = false, _h = false;
 
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
-    final a = aviso;
+    final a = widget.aviso;
+    final avisos = widget.avisos;
+    final angosto = widget.angosto, enEspera = widget.enEspera;
     final deGastos = a.tipo == TipoAviso.gastos;
     final deTrabajo = a.tipo == TipoAviso.trabajo;
     final titulo = deGastos
-        ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias en Gastos' : 'Cobro sin anotar en Gastos'))
+        ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias' : 'Cobro sin anotar en Gastos'))
         : (deTrabajo ? 'Presupuesto aceptado, sin jornada' : 'Trabajo cobrado sin presupuesto');
-    final monto = deGastos && a.falta < a.cobro ? '${ug.money(a.falta)} de ${ug.money(a.cobro)}' : ug.money(a.cobro);
-    final detalle = [fechaCorta(a.fecha), a.perfil, if (a.lugar.isNotEmpty) a.lugar].join(' · ');
-    // (celular: una sola fila, con textos cortos; el título ya dice de qué se trata)
-    final opciones = <(String, String, bool, VoidCallback)>[
+    final monto = deGastos && a.falta < a.cobro ? 'faltan ${ug.money(a.falta)}' : ug.money(a.cobro);
+    // (lo mínimo: cuándo y de qué; el resto está al desplegar)
+    final linea = deTrabajo
+        ? [fechaCorta(a.fecha), if (a.titulo.isNotEmpty) '«${a.titulo}»' else if (a.contacto.isNotEmpty) a.contacto].join(' · ')
+        : [fechaCorta(a.fecha), a.perfil].join(' · ');
+    final opciones = <(String, bool, VoidCallback)>[
       if (deGastos) ...[
-        (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', enEspera ? 'Me pagaron' : 'Anotar', true, () => alAnotar(context, a)),
-        if (!enEspera) ('Todavía no me pagaron', 'No cobré', false, () => avisos.esperarCobro(a)),
-        ('Ya está', 'Ya está', false, () => avisos.descartar(a)),
+        (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', true, () => widget.alAnotar(context, a)),
+        if (!enEspera) ('Todavía no me pagaron', false, () => avisos.esperarCobro(a)),
+        ('Ya está', false, () => avisos.descartar(a)),
       ] else if (deTrabajo) ...[
-        ('Anotar en Trabajo', 'Anotar', true, () => alAnotar(context, a)),
-        ('Ya está', 'Ya está', false, () => avisos.descartar(a)),
+        ('Anotar en Trabajo', true, () => widget.alAnotar(context, a)),
+        ('Ya está', false, () => avisos.descartar(a)),
       ] else ...[
-        ('Hacer el presupuesto', 'Hacerlo', true, () => alPresupuesto(context, a)),
-        ('No hacía falta', 'No hacía falta', false, () => avisos.descartar(a)),
+        ('Hacer el presupuesto', true, () => widget.alPresupuesto(context, a)),
+        ('No hacía falta', false, () => avisos.descartar(a)),
       ],
     ];
-    final Widget botones = angosto
-        ? Row(children: [
-            for (var i = 0; i < opciones.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(flex: opciones[i].$3 ? 3 : 2, child: _Boton(opciones[i].$2, principal: opciones[i].$3, centrado: true, alTocar: opciones[i].$4)),
-            ],
-          ])
-        : Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
-            for (final o in opciones) _Boton(o.$1, principal: o.$3, alTocar: o.$4),
-          ]);
     final icono = Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(color: deGastos ? p.ambarFondo : p.azulFondo, borderRadius: BorderRadius.circular(11)),
       child: Center(child: IconoSeccion(deGastos ? Seccion.gastos : (deTrabajo ? Seccion.trabajo : Seccion.presupuestos), size: 26)),
     );
-    final textos = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Flexible(child: Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(14, w: FontWeight.w700, c: p.fuerte))),
-        const SizedBox(width: 8),
-        Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte)),
+    final cabecera = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _h = true),
+      onExit: (_) => setState(() => _h = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _abierto = !_abierto),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          color: _h ? p.tarjetaHover : Colors.transparent,
+          padding: EdgeInsets.symmetric(horizontal: 18, vertical: angosto ? 12 : 13),
+          child: Row(children: [
+            icono,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(14, w: FontWeight.w700, c: p.fuerte)),
+                const SizedBox(height: 2),
+                Text(linea, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte)),
+            const SizedBox(width: 8),
+            AnimatedRotation(
+              turns: _abierto ? 0.5 : 0,
+              duration: const Duration(milliseconds: 220),
+              child: Icono(IcG.down, size: 16, color: _h || _abierto ? p.azul : p.tenue),
+            ),
+          ]),
+        ),
+      ),
+    );
+    final detalle = Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DetalleAviso(
+          contenido: detalleDeAviso(a, avisos, enEspera: enEspera),
+          angosto: angosto,
+          colores: ColoresDetalle(fuerte: p.fuerte, tenue: p.tenue, borde: p.borde, fondo: p.fondo),
+        ),
+        const SizedBox(height: 12),
+        if (angosto)
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < opciones.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _Boton(opciones[i].$1, principal: opciones[i].$2, centrado: true, alTocar: opciones[i].$3),
+            ],
+          ])
+        else
+          Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
+            for (final o in opciones) _Boton(o.$1, principal: o.$2, alTocar: o.$3),
+          ]),
       ]),
-      const SizedBox(height: 3),
-      Text(
-        deGastos
-            ? 'En Trabajo: $detalle${avisos.fuenteDe(a.perfil) != null ? ' → ${avisos.nombreFuente(avisos.fuenteDe(a.perfil))}' : ''}'
-            : deTrabajo
-                ? 'En Presupuestos: ${[if (a.titulo.isNotEmpty) '«${a.titulo}»', fechaCorta(a.fecha), if (a.contacto.isNotEmpty) a.contacto, if (a.lugar.isNotEmpty) a.lugar].join(' · ')}'
-                : 'En Trabajo: $detalle${a.contacto.isNotEmpty ? ' · ${a.contacto}' : ''}',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: _ts(12.5, c: p.tenue, h: 1.35),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      cabecera,
+      AnimatedSize(
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _abierto ? detalle : const SizedBox(width: double.infinity),
       ),
     ]);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 18, vertical: angosto ? 14 : 15),
-      child: angosto
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [icono, const SizedBox(width: 12), Expanded(child: textos)]),
-              const SizedBox(height: 12),
-              botones,
-            ])
-          : Row(children: [icono, const SizedBox(width: 14), Expanded(child: textos), const SizedBox(width: 16), botones]),
-    );
   }
 }
 
