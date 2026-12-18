@@ -49,7 +49,7 @@ import '../datos/presupuesto.dart' show linkSeguro;
 import 'estilo.dart';
 import 'iconos.dart';
 import '../../serie/enlaces.dart';
-import '../../serie/secciones.dart' show serie;
+import '../../serie/secciones.dart' show serie, esCelular;
 import '../../serie/movimiento.dart';
 
 const _violeta = Color(0xFFA855F7);
@@ -84,14 +84,6 @@ void _despues(String? r, void Function(String)? alVerPresupuestos, TrabajosFrecu
   }
 }
 
-/// El ícono del mapa de una dirección: azul si el lugar tiene su link, gris si no (Maps busca la
-/// dirección). Es lo único que abre el mapa en las tarjetas.
-Widget _pinMapa(BuildContext context, Pal p, String calle, String altura, String link, {double size = 15}) => Tocable(
-      tooltip: link.isNotEmpty ? 'Abrir en Google Maps' : 'Sin link guardado: buscar en Google Maps',
-      alTocar: (pos) => menuDireccion(context, calle, altura, link: link, donde: pos),
-      child: Padding(padding: const EdgeInsets.all(3), child: Icono(Ic.pin, size: size, color: link.isNotEmpty ? p.azul : p.tenue)),
-    );
-
 /// Lleva [clave] (el formulario recién abierto) a la vista, arriba (después de dibujarlo).
 void _mostrarArriba(GlobalKey clave) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,9 +109,6 @@ class _FilaDir {
     foco.dispose();
   }
 }
-
-/// Enlace de texto azul («Ver sus presupuestos»).
-Widget _enlace(Pal p, String texto, VoidCallback alTocar) => Pulsable(onTap: alTocar, builder: (bc, h) => Text(texto, style: ts(13, w: w7, c: p.azul, deco: h ? TextDecoration.underline : null)));
 
 bool _coincide(String q, List<String> partes) {
   final ps = normalFrec(q).split(' ').where((w) => w.isNotEmpty).toList();
@@ -186,6 +175,9 @@ class _ContactosState extends State<_Contactos> {
   final _dirs = <_FilaDir>[];
   /// null = el formulario está cerrado; '' = contacto nuevo; si no, el id del que se edita.
   String? _editando;
+  /// El contacto desplegado (con todo a la vista).
+  String? _abierto;
+  _Orden _orden = _Orden.alfabetico;
   final _claveForm = GlobalKey();
 
   @override
@@ -229,6 +221,7 @@ class _ContactosState extends State<_Contactos> {
     }
     if (_dirs.isEmpty) _dirs.add(_FilaDir());
     setState(() {});
+    // (uno nuevo se escribe arriba; uno existente se edita EN SU LUGAR de la lista)
     _mostrarArriba(_claveForm);
   }
 
@@ -265,6 +258,7 @@ class _ContactosState extends State<_Contactos> {
       }
     }
     ed.guardarContacto(c);
+    _abierto = c.id; // queda abierto, para ver cómo quedó
     _cerrarFormulario();
     if (mounted) aviso(context, viejo == null ? 'Contacto agregado' : 'Contacto actualizado');
   }
@@ -273,49 +267,66 @@ class _ContactosState extends State<_Contactos> {
   Widget build(BuildContext context) {
     final p = Pal.de(context);
     final q = _buscar.text;
-    final todos = [...ed.contactos]..sort((a, b) => normalFrec(a.nombre).compareTo(normalFrec(b.nombre)));
+    final usos = {for (final c in ed.contactos) c.id: ed.presupuestosDe(c).length + (widget.trabajos?.deContacto(c.nombre) ?? 0)};
+    final todos = [...ed.contactos]..sort((a, b) => switch (_orden) {
+          _Orden.alfabetico => normalFrec(a.nombre).compareTo(normalFrec(b.nombre)),
+          _Orden.masUsados => usos[b.id]!.compareTo(usos[a.id]!) != 0 ? usos[b.id]!.compareTo(usos[a.id]!) : normalFrec(a.nombre).compareTo(normalFrec(b.nombre)),
+          _Orden.recientes => b.modificado.compareTo(a.modificado),
+        });
     final visibles = [
       for (final c in todos)
-        if (_coincide(q, [c.nombre, c.telefono, c.email, c.contacto, c.notas, for (final d in c.direcciones) d.texto])) c,
+        if (_coincide(q, [c.nombre, c.telefono, c.email, c.contacto, c.cuit, c.notas, for (final d in c.direcciones) '${d.texto} ${d.detalle}'])) c,
     ];
     final cel = MediaQuery.sizeOf(context).width < 640;
+    final letras = _orden == _Orden.alfabetico && q.trim().isEmpty && todos.length > 8;
     return MarcoVentana(
-      titulo: 'Contactos frecuentes',
+      titulo: 'Contactos',
       icono: Ic.grupo,
       colorIcono: _violeta,
-      ancho: 640,
+      ancho: 680,
       cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Se arman solos con tus presupuestos: cada cliente nuevo queda acá con su teléfono y su dirección. En el presupuesto, al escribir el nombre o la dirección, te los ofrece. También los podés agregar o corregir a mano.${serie != null ? ' Son los mismos que en Registro de Trabajo: lo que cambies acá queda en los dos.' : ''}', style: ts(13, c: p.suave, h: 1.45)),
+        Text('Tus clientes y la gente con la que trabajás. Se arman solos ${serie != null ? 'con tus presupuestos y tus jornadas' : 'con tus presupuestos'}; tocá uno para ver todo, llamarlo o editarlo.', style: ts(13, c: p.suave, h: 1.45)),
         const SizedBox(height: 14),
+        // buscar + nuevo
+        Row(children: [
+          Expanded(
+            child: Campo(
+              controller: _buscar,
+              hint: cel ? 'Buscar…' : 'Buscar por nombre, teléfono, dirección o nota…',
+              onChanged: (_) => setState(() {}),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+              prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          BotonCaja(cel ? 'Nuevo' : 'Nuevo contacto', icono: Ic.mas, onTap: _editando == '' ? null : () => _abrirFormulario()),
+        ]),
         AnimatedSize(
           duration: ritmo(context, Ritmo.desplegar),
           curve: Ritmo.crece,
           alignment: Alignment.topCenter,
-          child: _editando == null
-              ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo contacto', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
-              : KeyedSubtree(key: _claveForm, child: _formulario(p, cel)),
+          child: _editando == ''
+              ? Padding(padding: const EdgeInsets.only(top: 12), child: KeyedSubtree(key: _claveForm, child: _formulario(p, cel)))
+              : const SizedBox(width: double.infinity),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         Row(children: [
-          Text('GUARDADOS', style: ts(12, w: w7, c: p.suave, ls: 0.6)),
-          const SizedBox(width: 8),
+          Expanded(child: _chipsOrden(p, _orden, (o) => setState(() => _orden = o))),
           Text(visibles.length == todos.length ? '${todos.length}' : '${visibles.length} de ${todos.length}', style: ts(12, w: w7, c: p.tenue)),
         ]),
-        const SizedBox(height: 8),
-        Campo(
-          controller: _buscar,
-          hint: 'Buscar por nombre, teléfono, dirección o nota…',
-          onChanged: (_) => setState(() {}),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-          prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         if (todos.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay contactos. Aparecen solos al cargar presupuestos.', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay contactos. Aparecen solos al cargar presupuestos, o agregalos con «Nuevo».', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
         else if (visibles.isEmpty)
           Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
         else
-          for (final c in visibles) Padding(padding: const EdgeInsets.only(bottom: 10), child: _tarjeta(p, c)),
+          for (final (k, c) in visibles.indexed) ...[
+            if (letras && (k == 0 || _inicial(visibles[k - 1].nombre) != _inicial(c.nombre))) _letra(p, _inicial(c.nombre)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _editando == c.id ? KeyedSubtree(key: _claveForm, child: _formulario(p, cel)) : _ficha(p, c, cel),
+            ),
+          ],
       ]),
     );
   }
@@ -462,62 +473,94 @@ class _ContactosState extends State<_Contactos> {
     );
   }
 
-  Widget _tarjeta(Pal p, Contacto c) {
+  /// Un contacto: PLEGADO muestra lo justo (iniciales, nombre, teléfono y su primera dirección);
+  /// tocándolo se DESPLIEGA con todo: botones grandes para WhatsApp / llamar / mail, cada dato
+  /// con su nombre, todas sus direcciones (cada una abre el mapa), las notas completas, ir a sus
+  /// presupuestos y trabajos, y Editar / Eliminar con texto (antes eran dos iconitos sueltos).
+  Widget _ficha(Pal p, Contacto c, bool cel) {
     final n = ed.presupuestosDe(c).length;
     final nt = widget.trabajos?.deContacto(c.nombre) ?? 0;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.nombre, style: ts(15.5, w: w7, c: p.fuerte)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
-              if (widget.trabajos != null) _Chip('$nt ${nt == 1 ? 'trabajo' : 'trabajos'}'),
-              // (se tocan: WhatsApp / llamar / copiar, y escribir un mail)
-              if (c.telefono.isNotEmpty)
-                Tocable(tooltip: 'WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(c.telefono, icono: Ic.telefono, color: p.verde)),
-              if (c.email.isNotEmpty)
-                Tocable(tooltip: 'Escribir o copiar el mail', alTocar: (d) => menuMail(context, c.email, donde: d), child: _Chip(c.email, color: p.azul)),
-              if (c.contacto.isNotEmpty) _Chip(c.contacto, icono: Ic.persona, color: _violeta),
-              if (c.cuit.isNotEmpty) _Chip('CUIT/DNI ${c.cuit}'),
+    final abierta = _abierto == c.id;
+    final primera = c.direcciones.isEmpty ? '' : c.direcciones.first.texto;
+    final resumen = [
+      if (c.telefono.isNotEmpty) c.telefono,
+      if (primera.isNotEmpty) c.direcciones.length > 1 ? '$primera (+${c.direcciones.length - 1})' : primera,
+    ].join('  ·  ');
+    final cabeza = Row(children: [
+      _Avatar(texto: c.nombre, color: _violeta),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte)),
+          const SizedBox(height: 2),
+          Text(resumen.isEmpty ? 'Sin teléfono ni dirección' : resumen, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.tenue)),
+        ]),
+      ),
+      if (!cel && n + nt > 0) ...[const SizedBox(width: 8), _Chip([if (n > 0) '$n presup.', if (nt > 0) '$nt trab.'].join(' · '))],
+      const SizedBox(width: 6),
+      AnimatedRotation(turns: abierta ? 0.5 : 0, duration: const Duration(milliseconds: 220), child: Icono(IcG.down, size: 18, color: abierta ? p.azul : p.tenue)),
+    ]);
+    Widget cuerpo() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (c.telefono.isNotEmpty || c.email.isNotEmpty) ...[
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (c.telefono.isNotEmpty && numeroWhatsApp(c.telefono) != null) BotonCaja('WhatsApp', icono: Ic.telefono, tipo: 'verde', onTap: () => abrirWhatsApp(c.telefono)),
+              if (c.telefono.isNotEmpty) BotonCaja(esCelular ? 'Llamar / copiar' : 'Copiar teléfono', tipo: 'secundario', onTap: () => menuTelefono(context, c.telefono)),
+              if (c.email.isNotEmpty) BotonCaja('Mail', tipo: 'secundario', onTap: () => menuMail(context, c.email)),
             ]),
+            const SizedBox(height: 12),
+          ],
+          if (c.telefono.isNotEmpty) _dato(p, 'Teléfono', c.telefono),
+          if (c.email.isNotEmpty) _dato(p, 'Email', c.email),
+          if (c.cuit.isNotEmpty) _dato(p, 'CUIT / DNI', c.cuit),
+          if (c.contacto.isNotEmpty) _dato(p, 'Con quién tratás', c.contacto),
+          if (c.direcciones.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(c.direcciones.length == 1 ? 'DIRECCIÓN' : 'DIRECCIONES (${c.direcciones.length})', style: ts(11, w: w7, c: p.tenue, ls: 0.5)),
+            const SizedBox(height: 4),
             for (final d in c.direcciones)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                // (el 📍 abre el mapa: azul con link, gris sin; el detalle va adelante: «Oficina»)
-                child: Row(children: [
-                  _pinMapa(context, p, d.calle, d.altura, ed.lugarDe(d.calle, d.altura)?.link ?? '', size: 14),
-                  const SizedBox(width: 4),
-                  if (d.detalle.isNotEmpty) ...[
-                    Flexible(flex: 0, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text('${d.detalle}:', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, w: w7, c: _violeta)))),
+              Tocable(
+                tooltip: 'Abrir en Google Maps o copiar',
+                alTocar: (pos) => menuDireccion(context, d.calle, d.altura, link: ed.lugarDe(d.calle, d.altura)?.link ?? '', donde: pos),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(children: [
+                    Icono(Ic.pin, size: 16, color: (ed.lugarDe(d.calle, d.altura)?.link ?? '').isNotEmpty ? p.azul : p.tenue),
                     const SizedBox(width: 6),
-                  ],
-                  Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13.5, w: w6, c: p.medio))),
-                  const SizedBox(width: 6),
-                  _Altura(d.altura),
-                  if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
-                ]),
+                    if (d.detalle.isNotEmpty) ...[
+                      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text('${d.detalle}:', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13, w: w7, c: _violeta))),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(child: Text(d.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, w: w6, c: p.medio))),
+                    const SizedBox(width: 6),
+                    _Altura(d.altura),
+                    if (d.depto.isNotEmpty) ...[const SizedBox(width: 6), Text(d.depto, style: ts(12.5, w: w6, c: p.suave))],
+                  ]),
+                ),
               ),
-            if (c.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(c.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
-            if ((n > 0 && widget.conPresupuestos) || nt > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Wrap(spacing: 16, runSpacing: 4, children: [
-                  if (n > 0 && widget.conPresupuestos) _enlace(p, 'Ver sus presupuestos', () => Navigator.of(context).pop('p:${c.nombre}')),
-                  if (nt > 0) _enlace(p, 'Ver sus trabajos', () => Navigator.of(context).pop('t:${c.nombre}')),
-                ]),
-              ),
+          ],
+          if (c.notas.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _notasCaja(p, c.notas.trim()),
+          ],
+          if ((n > 0 && widget.conPresupuestos) || nt > 0) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (n > 0 && widget.conPresupuestos) BotonCaja('Ver sus presupuestos ($n)', tipo: 'secundario', onTap: () => Navigator.of(context).pop('p:${c.nombre}')),
+              if (nt > 0) BotonCaja('Ver sus trabajos ($nt)', tipo: 'secundario', onTap: () => Navigator.of(context).pop('t:${c.nombre}')),
+            ]),
+          ],
+          const SizedBox(height: 12),
+          Container(height: 1, color: p.bordeSuave),
+          const SizedBox(height: 10),
+          Row(children: [
+            BotonCaja('Editar', icono: Ic.editar, tipo: 'azul', onTap: () => _abrirFormulario(c)),
+            const Spacer(),
+            BotonCaja('Eliminar', icono: Ic.tacho, tipo: 'secundario', onTap: () async {
+              if (await confirmar(context, 'Eliminar contacto', '«${c.nombre}» sale de los contactos y no se vuelve a agregar solo. Sus presupuestos y trabajos NO se tocan.')) ed.eliminarContacto(c);
+            }),
           ]),
-        ),
-        BotonIcono(Ic.editar, size: 16, padding: 7, radius: 8, color: p.azul, tooltip: 'Editar', onTap: () => _abrirFormulario(c)),
-        BotonIcono(Ic.tacho, size: 16, padding: 7, radius: 8, color: p.rojo400, hoverColor: p.rojo, tooltip: 'Eliminar', onTap: () async {
-          if (await confirmar(context, 'Eliminar contacto', '«${c.nombre}» sale de los contactos frecuentes y no se vuelve a agregar solo. Sus presupuestos NO se tocan.')) ed.eliminarContacto(c);
-        }),
-      ]),
-    );
+        ]);
+    return _Ficha(abierta: abierta, alTocar: () => setState(() => _abierto = abierta ? null : c.id), cabeza: cabeza, cuerpo: cuerpo);
   }
 }
 
@@ -539,6 +582,9 @@ class _LugaresState extends State<_Lugares> {
   final _buscar = TextEditingController();
   final _calle = TextEditingController(), _altura = TextEditingController(), _link = TextEditingController(), _notas = TextEditingController();
   String? _editando;
+  /// El lugar desplegado.
+  String? _abierto;
+  _Orden _orden = _Orden.alfabetico;
   final _claveForm = GlobalKey();
 
   @override
@@ -582,8 +628,12 @@ class _LugaresState extends State<_Lugares> {
       await dialogo(context, 'Ya está', '«${otro.texto}» ya está en tus lugares frecuentes.');
       return;
     }
-    ed.guardarLugar(Lugar(id: viejo?.id, calle: calle, altura: altura, link: _link.text.trim(), notas: _notas.text.trim()), claveVieja: viejo?.clave);
-    setState(() => _editando = null);
+    final nuevo = Lugar(id: viejo?.id, calle: calle, altura: altura, link: _link.text.trim(), notas: _notas.text.trim());
+    ed.guardarLugar(nuevo, claveVieja: viejo?.clave);
+    setState(() {
+      _editando = null;
+      _abierto = nuevo.id; // queda abierto, para ver cómo quedó
+    });
     if (mounted) aviso(context, viejo == null ? 'Lugar agregado' : 'Lugar actualizado');
   }
 
@@ -591,28 +641,71 @@ class _LugaresState extends State<_Lugares> {
   Widget build(BuildContext context) {
     final p = Pal.de(context);
     final q = _buscar.text;
-    final todos = [...ed.lugares]..sort((a, b) => normalFrec(a.texto).compareTo(normalFrec(b.texto)));
+    final usos = {for (final l in ed.lugares) l.id: ed.presupuestosEn(l).length + (widget.trabajos?.enLugar(l.calle, l.altura) ?? 0)};
+    final todos = [...ed.lugares]..sort((a, b) => switch (_orden) {
+          _Orden.alfabetico => normalFrec(a.texto).compareTo(normalFrec(b.texto)),
+          _Orden.masUsados => usos[b.id]!.compareTo(usos[a.id]!) != 0 ? usos[b.id]!.compareTo(usos[a.id]!) : normalFrec(a.texto).compareTo(normalFrec(b.texto)),
+          _Orden.recientes => b.modificado.compareTo(a.modificado),
+        });
     final visibles = [
       for (final l in todos)
         if (_coincide(q, [l.texto, l.notas, for (final c in ed.contactosEn(l)) c.nombre])) l,
     ];
     final cel = MediaQuery.sizeOf(context).width < 640;
+    final letras = _orden == _Orden.alfabetico && q.trim().isEmpty && todos.length > 8;
     return MarcoVentana(
       titulo: 'Lugares frecuentes',
       icono: Ic.pin,
       colorIcono: const Color(0xFF3B82F6),
-      ancho: 640,
+      ancho: 680,
       cuerpo: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Las direcciones donde trabajaste, con su link de Google Maps. Se arman solas con tus presupuestos; en el presupuesto, al escribir la dirección, te las ofrece (y después, los clientes de ese lugar).${serie != null ? ' Son los mismos que en Registro de Trabajo: lo que cambies acá queda en los dos.' : ''}', style: ts(13, c: p.suave, h: 1.45)),
+        Text('Las direcciones donde trabajás, con su link de Google Maps. Se arman solas ${serie != null ? 'con tus presupuestos y tus jornadas' : 'con tus presupuestos'}; tocá uno para ver quién está ahí, abrir el mapa o editarlo.', style: ts(13, c: p.suave, h: 1.45)),
         const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+            child: Campo(
+              controller: _buscar,
+              hint: cel ? 'Buscar…' : 'Buscar por calle, altura, cliente o nota…',
+              onChanged: (_) => setState(() {}),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+              prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          BotonCaja(cel ? 'Nuevo' : 'Nuevo lugar', icono: Ic.mas, onTap: _editando == '' ? null : () => _abrirFormulario()),
+        ]),
         AnimatedSize(
           duration: ritmo(context, Ritmo.desplegar),
           curve: Ritmo.crece,
           alignment: Alignment.topCenter,
-          child: _editando == null
-              ? Align(alignment: Alignment.centerLeft, child: BotonCaja('Nuevo lugar', icono: Ic.mas, tipo: 'secundario', onTap: () => _abrirFormulario()))
-              : Container(
-                  key: _claveForm,
+          child: _editando == ''
+              ? Padding(padding: const EdgeInsets.only(top: 12), child: KeyedSubtree(key: _claveForm, child: _formulario(p, cel)))
+              : const SizedBox(width: double.infinity),
+        ),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(child: _chipsOrden(p, _orden, (o) => setState(() => _orden = o))),
+          Text(visibles.length == todos.length ? '${todos.length}' : '${visibles.length} de ${todos.length}', style: ts(12, w: w7, c: p.tenue)),
+        ]),
+        const SizedBox(height: 10),
+        if (todos.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay lugares. Aparecen solos al cargar presupuestos, o agregalos con «Nuevo».', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
+        else if (visibles.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
+        else
+          for (final (k, l) in visibles.indexed) ...[
+            if (letras && (k == 0 || _inicial(visibles[k - 1].calle) != _inicial(l.calle))) _letra(p, _inicial(l.calle)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _editando == l.id ? KeyedSubtree(key: _claveForm, child: _formulario(p, cel)) : _ficha(p, l, cel),
+            ),
+          ],
+      ]),
+    );
+  }
+
+  Widget _formulario(Pal p, bool cel) {
+    return Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -656,79 +749,222 @@ class _LugaresState extends State<_Lugares> {
                       BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
                     ]),
                   ]),
-                ),
-        ),
-        const SizedBox(height: 18),
-        Row(children: [
-          Text('GUARDADOS', style: ts(12, w: w7, c: p.suave, ls: 0.6)),
-          const SizedBox(width: 8),
-          Text(visibles.length == todos.length ? '${todos.length}' : '${visibles.length} de ${todos.length}', style: ts(12, w: w7, c: p.tenue)),
-        ]),
-        const SizedBox(height: 8),
-        Campo(
-          controller: _buscar,
-          hint: 'Buscar por calle, altura, cliente o nota…',
-          onChanged: (_) => setState(() {}),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-          prefijo: Padding(padding: const EdgeInsets.only(left: 14), child: Icono(IcG.search, size: 17, color: p.tenue)),
-        ),
-        const SizedBox(height: 12),
-        if (todos.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Todavía no hay lugares. Aparecen solos al cargar presupuestos.', textAlign: TextAlign.center, style: ts(14, c: p.tenue))))
-        else if (visibles.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
-        else
-          for (final l in visibles) Padding(padding: const EdgeInsets.only(bottom: 10), child: _tarjeta(p, l)),
-      ]),
-    );
+                ),;
   }
 
-  Widget _tarjeta(Pal p, Lugar l) {
+  /// Un lugar: PLEGADO, la calle con su altura y quién está ahí; DESPLEGADO, abrir el mapa o
+  /// copiar la dirección, si tiene link guardado, sus contactos (un toque a su teléfono), las notas
+  /// completas, ir a sus presupuestos y trabajos, y Editar / Eliminar con texto.
+  Widget _ficha(Pal p, Lugar l, bool cel) {
     final quienes = ed.contactosEn(l);
     final n = ed.presupuestosEn(l).length;
     final nt = widget.trabajos?.enLugar(l.calle, l.altura) ?? 0;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      decoration: BoxDecoration(color: p.oscuro ? const Color(0xFF151517) : Z.blanco, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave), boxShadow: sombraSm),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              _pinMapa(context, p, l.calle, l.altura, l.link, size: 17),
-              const SizedBox(width: 4),
-              Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
-              const SizedBox(width: 8),
-              _Altura(l.altura),
-            ]),
-            const SizedBox(height: 7),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              _Chip('$n ${n == 1 ? 'presupuesto' : 'presupuestos'}'),
-              if (widget.trabajos != null) _Chip('$nt ${nt == 1 ? 'trabajo' : 'trabajos'}'),
-              // (los contactos de ahí: un toque a su teléfono)
-              for (final c in quienes)
-                Builder(builder: (_) {
-                  // (con el detalle de ESTA dirección para ese contacto: «Bratter · Oficina»)
-                  final det = c.direcciones.where((d) => d.clave == l.clave && d.detalle.isNotEmpty).firstOrNull?.detalle;
-                  final texto = det == null ? c.nombre : '${c.nombre} · $det';
-                  return c.telefono.isEmpty
-                      ? _Chip(texto, icono: Ic.persona, color: _violeta)
-                      : Tocable(tooltip: '${c.telefono}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: _Chip(texto, icono: Ic.telefono, color: _violeta));
-                }),
-            ]),
-            if (l.notas.trim().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.notas.trim(), maxLines: 3, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.ambarTexto, h: 1.35))),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Wrap(spacing: 16, runSpacing: 4, children: [
-                if (n > 0 && widget.conPresupuestos) _enlace(p, 'Ver sus presupuestos', () => Navigator.of(context).pop('p:${l.texto}')),
-                if (nt > 0) _enlace(p, 'Ver sus trabajos', () => Navigator.of(context).pop('t:${l.calle} ${l.altura}'.trim())),
-              ]),
-            ),
+    final abierta = _abierto == l.id;
+    final conLink = l.link.isNotEmpty;
+    final resumen = [
+      if (quienes.isNotEmpty) quienes.length > 2 ? '${quienes.take(2).map((c) => c.nombre).join(', ')} y ${quienes.length - 2} más' : quienes.map((c) => c.nombre).join(', '),
+      if (quienes.isEmpty && l.notas.trim().isNotEmpty) l.notas.trim().split('\n').first,
+    ].join('');
+    final cabeza = Row(children: [
+      Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: (conLink ? p.azul : p.tenue).withValues(alpha: p.oscuro ? 0.18 : 0.1), shape: BoxShape.circle),
+        child: Center(child: Icono(Ic.pin, size: 19, color: conLink ? p.azul : p.tenue)),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Flexible(child: Text(l.calle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
+            const SizedBox(width: 8),
+            _Altura(l.altura),
           ]),
+          const SizedBox(height: 2),
+          Text(resumen.isEmpty ? (conLink ? 'Con link de Google Maps' : 'Sin contactos todavía') : resumen, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.tenue)),
+        ]),
+      ),
+      if (!cel && n + nt > 0) ...[const SizedBox(width: 8), _Chip([if (n > 0) '$n presup.', if (nt > 0) '$nt trab.'].join(' · '))],
+      const SizedBox(width: 6),
+      AnimatedRotation(turns: abierta ? 0.5 : 0, duration: const Duration(milliseconds: 220), child: Icono(IcG.down, size: 18, color: abierta ? p.azul : p.tenue)),
+    ]);
+    Widget cuerpo() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            BotonCaja('Abrir en Google Maps', icono: Ic.pin, tipo: 'azul', onTap: () => abrirMapa(l.calle, l.altura, link: l.link)),
+            BotonCaja('Copiar dirección', icono: Ic.copiar, tipo: 'secundario', onTap: () async {
+              await Clipboard.setData(ClipboardData(text: l.texto));
+              if (context.mounted) aviso(context, 'Dirección copiada');
+            }),
+          ]),
+          const SizedBox(height: 10),
+          _dato(p, 'Link de Maps', conLink ? 'Guardado (abre el lugar exacto)' : 'Sin link: Maps busca la dirección'),
+          if (quienes.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(quienes.length == 1 ? 'CONTACTO DE AHÍ' : 'CONTACTOS DE AHÍ (${quienes.length})', style: ts(11, w: w7, c: p.tenue, ls: 0.5)),
+            const SizedBox(height: 4),
+            for (final c in quienes)
+              Builder(builder: (_) {
+                final det = c.direcciones.where((d) => d.clave == l.clave && d.detalle.isNotEmpty).firstOrNull?.detalle;
+                final fila = Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(children: [
+                    _Avatar(texto: c.nombre, color: _violeta, tam: 28),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(det == null ? c.nombre : '${c.nombre} · $det', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, w: w6, c: p.medio))),
+                    if (c.telefono.isNotEmpty) ...[Icono(Ic.telefono, size: 14, color: p.verde), const SizedBox(width: 4), Text(c.telefono, style: ts(13, w: w6, c: p.verde))],
+                  ]),
+                );
+                return c.telefono.isEmpty ? fila : Tocable(tooltip: '${c.telefono}: WhatsApp, llamar o copiar', alTocar: (d) => menuTelefono(context, c.telefono, donde: d), child: fila);
+              }),
+          ],
+          if (l.notas.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _notasCaja(p, l.notas.trim()),
+          ],
+          if ((n > 0 && widget.conPresupuestos) || nt > 0) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (n > 0 && widget.conPresupuestos) BotonCaja('Ver sus presupuestos ($n)', tipo: 'secundario', onTap: () => Navigator.of(context).pop('p:${l.texto}')),
+              if (nt > 0) BotonCaja('Ver sus trabajos ($nt)', tipo: 'secundario', onTap: () => Navigator.of(context).pop('t:${l.calle} ${l.altura}'.trim())),
+            ]),
+          ],
+          const SizedBox(height: 12),
+          Container(height: 1, color: p.bordeSuave),
+          const SizedBox(height: 10),
+          Row(children: [
+            BotonCaja('Editar', icono: Ic.editar, tipo: 'azul', onTap: () => _abrirFormulario(l)),
+            const Spacer(),
+            BotonCaja('Eliminar', icono: Ic.tacho, tipo: 'secundario', onTap: () async {
+              if (await confirmar(context, 'Eliminar lugar', '«${l.texto}» sale de los lugares frecuentes y no se vuelve a agregar solo. Los presupuestos, los trabajos y los contactos NO se tocan.')) ed.eliminarLugar(l);
+            }),
+          ]),
+        ]);
+    return _Ficha(abierta: abierta, alTocar: () => setState(() => _abierto = abierta ? null : l.id), cabeza: cabeza, cuerpo: cuerpo);
+  }
+}
+
+// =====================================================================================
+//  PIEZAS DEL REDISEÑO (dic 2026)
+// =====================================================================================
+//  Javier: «que sea más fácil de entender, de manejar, de editar». Antes: un párrafo largo
+//  arriba, el formulario se abría ARRIBA de todo (editando uno de abajo se perdía de vista cuál
+//  era), tarjetas cargadas de chips y dos iconitos sueltos para editar / borrar. Ahora:
+//    · buscar y «Nuevo» juntos arriba; ordenar por A–Z (con la letra de cada grupo si son
+//      muchos), Más usados (más presupuestos + trabajos) o Recientes;
+//    · cada uno es una FICHA plegada (lo justo: iniciales, nombre, teléfono y dirección / calle,
+//      altura y quién está ahí) que se DESPLIEGA con todo, botones grandes (WhatsApp, Mail,
+//      Google Maps, Copiar) y Editar / Eliminar con texto;
+//    · «Editar» abre el formulario EN SU LUGAR de la lista; al guardar queda desplegado.
+//  Los datos, el formulario y lo que se sincroniza no cambiaron.
+
+enum _Orden { alfabetico, masUsados, recientes }
+
+Widget _chipsOrden(Pal p, _Orden actual, ValueChanged<_Orden> alElegir) => Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final (o, t) in const [(_Orden.alfabetico, 'A–Z'), (_Orden.masUsados, 'Más usados'), (_Orden.recientes, 'Recientes')])
+        Pulsable(
+          onTap: () => alElegir(o),
+          builder: (c, h) => AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+            decoration: BoxDecoration(
+              color: actual == o ? p.azul.withValues(alpha: 0.12) : (h ? p.hover : Colors.transparent),
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: actual == o ? p.azul.withValues(alpha: 0.5) : p.bordeSuave),
+            ),
+            child: Text(t, style: ts(12, w: actual == o ? w7 : w5, c: actual == o ? p.azul : p.suave)),
+          ),
         ),
-        BotonIcono(Ic.editar, size: 16, padding: 7, radius: 8, color: p.azul, tooltip: 'Editar', onTap: () => _abrirFormulario(l)),
-        BotonIcono(Ic.tacho, size: 16, padding: 7, radius: 8, color: p.rojo400, hoverColor: p.rojo, tooltip: 'Eliminar', onTap: () async {
-          if (await confirmar(context, 'Eliminar lugar', '«${l.texto}» sale de los lugares frecuentes y no se vuelve a agregar solo. Los presupuestos y los contactos NO se tocan.')) ed.eliminarLugar(l);
-        }),
+    ]);
+
+String _inicial(String s) {
+  final t = normalFrec(s).trim();
+  if (t.isEmpty) return '#';
+  final c = t[0].toUpperCase();
+  return RegExp(r'[A-Z]').hasMatch(c) ? c : '#';
+}
+
+Widget _letra(Pal p, String l) => Padding(padding: const EdgeInsets.fromLTRB(6, 8, 0, 6), child: Text(l, style: ts(13, w: w8, c: p.tenue, ls: 1)));
+
+Widget _dato(Pal p, String etiqueta, String valor) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 130, child: Text(etiqueta, style: ts(12.5, w: w6, c: p.tenue))),
+        Expanded(child: SelectableText(valor, style: ts(14, w: w5, c: p.medio))),
+      ]),
+    );
+
+Widget _notasCaja(Pal p, String notas) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(color: p.ambarTexto.withValues(alpha: p.oscuro ? 0.1 : 0.07), borderRadius: BorderRadius.circular(12), border: Border.all(color: p.ambarTexto.withValues(alpha: 0.25))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('NOTAS', style: ts(10.5, w: w7, c: p.ambarTexto, ls: 0.5)),
+        const SizedBox(height: 3),
+        SelectableText(notas, style: ts(13.5, c: p.medio, h: 1.4)),
+      ]),
+    );
+
+/// Círculo con las iniciales («MG» de Marta Gómez).
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.texto, required this.color, this.tam = 40});
+  final String texto;
+  final Color color;
+  final double tam;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    final ps = texto.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final ini = ps.isEmpty ? '?' : (ps.length == 1 ? ps.first.characters.first : '${ps.first.characters.first}${ps[1].characters.first}').toUpperCase();
+    return Container(
+      width: tam,
+      height: tam,
+      decoration: BoxDecoration(color: color.withValues(alpha: p.oscuro ? 0.2 : 0.12), shape: BoxShape.circle),
+      child: Center(child: Text(ini, style: ts(tam * 0.36, w: w8, c: color))),
+    );
+  }
+}
+
+/// Ficha plegable (contacto o lugar): la cabeza se toca para desplegar / plegar.
+class _Ficha extends StatefulWidget {
+  const _Ficha({required this.abierta, required this.alTocar, required this.cabeza, required this.cuerpo});
+  final bool abierta;
+  final VoidCallback alTocar;
+  final Widget cabeza;
+  final Widget Function() cuerpo;
+  @override
+  State<_Ficha> createState() => _FichaState();
+}
+
+class _FichaState extends State<_Ficha> {
+  bool _h = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: p.oscuro ? const Color(0xFF151517) : Z.blanco,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: widget.abierta ? p.azul.withValues(alpha: 0.55) : (_h ? p.azul.withValues(alpha: 0.3) : p.bordeSuave), width: widget.abierta ? 1.4 : 1),
+        boxShadow: sombraSm,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _h = true),
+          onExit: (_) => setState(() => _h = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.alTocar,
+            child: Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 12), child: widget.cabeza),
+          ),
+        ),
+        AnimatedSize(
+          duration: ritmo(context, Ritmo.desplegar),
+          curve: Ritmo.crece,
+          alignment: Alignment.topCenter,
+          child: widget.abierta ? Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 14), child: widget.cuerpo()) : const SizedBox(width: double.infinity),
+        ),
       ]),
     );
   }

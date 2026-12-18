@@ -398,8 +398,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     final g = recientes.where((a) => a.tipo == TipoAviso.gastos).firstOrNull;
     if (g == null) return;
     final sinPresupuesto = recientes.any((a) => a.tipo == TipoAviso.presupuesto && a.id == g.id);
-    // (después del cuadro en que se guardó: la ventana de la jornada ya se cerró)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // (un momento después: la ventana de la jornada ya se cerró y, si la jornada llegó del otro
+    // aparato, ya llegó también su ingreso de Gastos —las secciones se sincronizan una detrás de
+    // otra—: así no aparece un cartel que se va solo al segundo)
+    Timer(const Duration(milliseconds: 2500), () {
       // (si mientras tanto quedó contestado —en el otro aparato o por importar—, no se muestra)
       if (!mounted || !_avisos.lista().any((x) => x.clave == g.clave)) return;
       setState(() {

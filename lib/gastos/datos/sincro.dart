@@ -37,7 +37,13 @@ import 'dart:convert';
 class CambiosLado {
   int movNuevos = 0, movActualizados = 0, movBorrados = 0;
   int otrosNuevos = 0, otrosActualizados = 0, otrosBorrados = 0;
-  bool get hayAlgo => movNuevos + movActualizados + movBorrados + otrosNuevos + otrosActualizados + otrosBorrados > 0;
+  /// SERIE JB: respuestas de «Para revisar» (elementos «s:…») que cambian. Cuentan para que la
+  /// sincronización se haga, pero no se muestran ni cuentan como «borrar mucho de golpe» (dar por
+  /// revisados 50 avisos no es borrar datos).
+  int serie = 0;
+  bool get hayAlgo => movNuevos + movActualizados + movBorrados + otrosNuevos + otrosActualizados + otrosBorrados + serie > 0;
+  /// ¿Hay algo para CONTAR en el aviso? (lo de «Para revisar» viaja callado)
+  bool get paraMostrar => movNuevos + movActualizados + movBorrados + otrosNuevos + otrosActualizados + otrosBorrados > 0;
 
   /// «3 movimientos nuevos, 1 corregido, 2 cambios en categorías o fuentes»
   String texto() {
@@ -53,7 +59,7 @@ class CambiosLado {
 
   Map<String, int> aMapa() => {
         'jn': movNuevos, 'ja': movActualizados, 'jb': movBorrados,
-        'on': otrosNuevos, 'oa': otrosActualizados, 'ob': otrosBorrados,
+        'on': otrosNuevos, 'oa': otrosActualizados, 'ob': otrosBorrados, 'se': serie,
       };
 
   static CambiosLado deMapa(Map m) => CambiosLado()
@@ -62,7 +68,8 @@ class CambiosLado {
     ..movBorrados = (m['jb'] as num? ?? 0).toInt()
     ..otrosNuevos = (m['on'] as num? ?? 0).toInt()
     ..otrosActualizados = (m['oa'] as num? ?? 0).toInt()
-    ..otrosBorrados = (m['ob'] as num? ?? 0).toInt();
+    ..otrosBorrados = (m['ob'] as num? ?? 0).toInt()
+    ..serie = (m['se'] as num? ?? 0).toInt();
 }
 
 class ResultadoFusion {
@@ -104,6 +111,10 @@ ResultadoFusion fusionar(Map<String, dynamic> a, Map<String, dynamic> b, {int ul
   int t(Object? x) => ((x as Map?)?['t'] as num? ?? 0).toInt();
 
   void contar(CambiosLado lado, String k, String que) {
+    if (k.startsWith('s:')) {
+      lado.serie++;
+      return;
+    }
     final j = k.startsWith('m:');
     switch (que) {
       case 'nuevo':

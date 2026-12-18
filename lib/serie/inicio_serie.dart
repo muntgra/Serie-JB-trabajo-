@@ -497,6 +497,33 @@ class _ParaRevisar extends StatefulWidget {
 class _ParaRevisarState extends State<_ParaRevisar> {
   bool _verEspera = false;
 
+  Future<void> _todoRevisado(BuildContext context, int n) async {
+    final p = PalSerie.de(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: p.tarjeta,
+        title: Text('¿Marcar todo como revisado?', style: _ts(17, w: FontWeight.w800, c: p.fuerte)),
+        content: Text(
+          'Los $n avisos de «Para revisar» dejan de aparecer, en este aparato y en el otro. No se anota ni se borra nada en ninguna sección.\n\nÚsalo cuando ya sabés que todo eso está hecho (por ejemplo, después de reinstalar). Lo que anotes de acá en adelante va a seguir avisando.',
+          style: _ts(14, c: p.suave, h: 1.45),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Marcar todo')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final claves = widget.avisos.descartarTodo();
+    if (!context.mounted || claves.isEmpty) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text('${_plural(claves.length, 'aviso marcado', 'avisos marcados')} como revisados.'),
+      duration: const Duration(seconds: 8),
+      action: SnackBarAction(label: 'Deshacer', onPressed: () => widget.avisos.volverAAvisar(claves)),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
@@ -515,7 +542,15 @@ class _ParaRevisarState extends State<_ParaRevisar> {
           ),
         ],
         const Spacer(),
-        if (!widget.angosto) Text('Lo que anotaste en una sección y falta en otra', style: _ts(12, c: p.tenue)),
+        if (!widget.angosto && l.length < 2) Text('Lo que anotaste en una sección y falta en otra', style: _ts(12, c: p.tenue)),
+        // (dos o más: un solo toque para darlos todos por revisados, con «Deshacer»)
+        if (l.length >= 2)
+          TextButton.icon(
+            onPressed: () => _todoRevisado(context, l.length),
+            style: TextButton.styleFrom(foregroundColor: p.azul, visualDensity: VisualDensity.compact),
+            icon: Icono(IcG.check, size: 16, color: p.azul),
+            label: Text(widget.angosto ? 'Todo revisado' : 'Marcar todo como revisado', style: _ts(12.5, w: FontWeight.w700, c: p.azul)),
+          ),
       ]),
       const SizedBox(height: 12),
       Container(

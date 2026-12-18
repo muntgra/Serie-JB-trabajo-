@@ -460,7 +460,7 @@ class Sincronizador extends ChangeNotifier {
           await reg.guardarAhora();
         }
         par.ultimaSincro = (pedido['ahora'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch;
-        if (cambios.hayAlgo) {
+        if (cambios.paraMostrar) {
           final texto = 'Llegó del ${par.nombre}: ${cambios.texto()}.';
           _setResumen(par.nombre, true, texto);
           aviso = texto;
@@ -799,14 +799,14 @@ class Sincronizador extends ChangeNotifier {
     par.ultimaSincro = ahora;
     par.ip = ip;
     final partes = [
-      if (r.enA.hayAlgo) 'llegó de la PC: ${r.enA.texto()}',
-      if (r.enB.hayAlgo) 'se mandó a la PC: ${r.enB.texto()}',
+      if (r.enA.paraMostrar) 'llegó de la PC: ${r.enA.texto()}',
+      if (r.enB.paraMostrar) 'se mandó a la PC: ${r.enB.texto()}',
       if (conflictos) '${r.conflictos.length == 1 ? 'un movimiento cambiado en los dos quedó' : '${r.conflictos.length} cosas cambiadas en los dos quedaron'} con la versión más nueva (la otra se puede recuperar)',
     ];
     if (partes.isEmpty) return 'Todo al día.';
     final texto = '${partes.join('; ')}.';
     _setResumen(par.nombre, true, texto[0].toUpperCase() + texto.substring(1));
-    if (r.enA.hayAlgo) {
+    if (r.enA.paraMostrar) {
       aviso = ultimo!.texto;
       numeroAviso++;
     }

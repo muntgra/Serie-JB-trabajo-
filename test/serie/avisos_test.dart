@@ -321,6 +321,35 @@ void main() {
     expect(d.av.lista().any((a) => a.tipo == TipoAviso.trabajo && a.id == x.id), isFalse);
   });
 
+  test('las respuestas viajan calladas: no cuentan como «borrar mucho» ni dan aviso', () {
+    final pc = armar(), cel = armar();
+    // muchas respuestas a la vez (como «Marcar todo como revisado»)
+    final claves = [for (var i = 0; i < 30; i++) 'g:inventada$i'];
+    cel.av.descartarVarios(claves);
+    var r = sg.fusionar(cel.g.estadoSincro(), pc.g.estadoSincro());
+    expect(r.enB.serie, 30);
+    expect(r.enB.hayAlgo, isTrue, reason: 'se sincroniza');
+    expect(r.enB.paraMostrar, isFalse, reason: 'pero no se anuncia');
+    pc.g.aplicarEstadoSincro(r.estado);
+    cel.g.aplicarEstadoSincro(r.estado);
+    // deshacerlas: tampoco es «borrar mucho de golpe»
+    cel.av.volverAAvisar(claves);
+    r = sg.fusionar(cel.g.estadoSincro(), pc.g.estadoSincro());
+    expect(r.enB.otrosBorrados + r.enB.movBorrados, 0);
+    expect(r.enB.serie, 30);
+  });
+
+  test('«Marcar todo como revisado» y «Deshacer»', () {
+    final d = armar();
+    final n = d.av.lista(hoy: hoy).length;
+    expect(n, greaterThan(1));
+    final claves = d.av.descartarTodo(hoy: hoy);
+    expect(d.av.lista(hoy: hoy), isEmpty);
+    expect(claves, isNotEmpty);
+    d.av.volverAAvisar(claves);
+    expect(d.av.lista(hoy: hoy).length, n);
+  });
+
   test('el detalle desplegado explica el aviso con todos los datos', () {
     final d = armar();
     final papa = d.av.lista(hoy: hoy).firstWhere((x) => x.id == 'papa1');
@@ -358,6 +387,9 @@ void main() {
       expect(find.text('Cobro sin anotar en Gastos'), findsNothing, reason: 'lo que ya estaba no avisa al abrir');
       final h = DateTime.now();
       r.guardarJornada(_j('nueva', 'Trabajos Propios', isoDiaSerie(h), 33000));
+      await asentar(t);
+      expect(find.text('Cobro sin anotar en Gastos'), findsNothing, reason: 'el cartel espera un momento (por si llega el ingreso del otro aparato)');
+      await t.pump(const Duration(seconds: 1));
       await asentar(t);
       expect(find.text('Cobro sin anotar en Gastos'), findsOneWidget);
       final antes = g.entries.length;

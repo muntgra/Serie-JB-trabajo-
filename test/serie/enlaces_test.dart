@@ -109,24 +109,26 @@ void main() {
       await asentar(t);
       await t.tap(find.text('Contactos').first);
       await asentar(t);
-      await t.enterText(find.byType(TextField).last, conTrabajos);
+      await t.enterText(find.byType(TextField).first, conTrabajos);
       await asentar(t);
-      // teléfono → menú con WhatsApp
-      await t.tap(find.text('11 0000-0003'));
+      // plegado: lo justo; tocándolo se despliega con todo
+      await t.tap(find.text(conTrabajos).last);
+      await asentar(t);
+      // teléfono → menú con WhatsApp / copiar
+      await t.tap(find.text('Copiar teléfono'));
       await asentar(t);
       expect(find.text('Abrir en WhatsApp'), findsOneWidget);
       expect(find.text('Copiar el número'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));
       await asentar(t);
-      // dirección → menú con Google Maps
-      // (el 📍 de la dirección: gris porque el lugar no tiene link, y Maps la busca)
-      await t.tap(find.byTooltip('Sin link guardado: buscar en Google Maps').first);
+      // dirección → menú con Google Maps (el lugar no tiene link: Maps la busca)
+      await t.tap(find.text('Calle Probada').last);
       await asentar(t);
       expect(find.text('Buscar en Google Maps'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));
       await asentar(t);
       expect(find.textContaining('trabajo'), findsWidgets);
-      await t.tap(find.text('Ver sus trabajos'));
+      await t.tap(find.textContaining('Ver sus trabajos'));
       await asentar(t);
       expect(serie!.actual, Seccion.trabajo);
       expect(r.filtroContacto, conTrabajos);

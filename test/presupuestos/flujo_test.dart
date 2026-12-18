@@ -284,15 +284,16 @@ void main() {
     expect(find.text('Señor de Mentira'), findsOneWidget);
     await t.tap(find.text('Nuevo contacto'));
     await t.pumpAndSettle();
+    // (el primero es el buscador, arriba; después el formulario del contacto nuevo)
     final campos = find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField));
-    await t.enterText(campos.at(0), 'Persona Nueva');
-    await t.enterText(campos.at(1), '11 5555-0000');
+    await t.enterText(campos.at(1), 'Persona Nueva');
+    await t.enterText(campos.at(2), '11 5555-0000');
     // (cada dirección es una ficha: detalle, calle, altura, depto y link de Maps)
-    await t.enterText(campos.at(5), 'Oficina');
-    await t.enterText(campos.at(6), 'Calle Nueva');
-    await t.enterText(campos.at(7), '50');
-    await t.enterText(campos.at(8), '3C');
-    await t.enterText(campos.at(9), 'https://maps.app.goo.gl/inventado');
+    await t.enterText(campos.at(6), 'Oficina');
+    await t.enterText(campos.at(7), 'Calle Nueva');
+    await t.enterText(campos.at(8), '50');
+    await t.enterText(campos.at(9), '3C');
+    await t.enterText(campos.at(10), 'https://maps.app.goo.gl/inventado');
     await t.pumpAndSettle();
     expect(find.textContaining('queda también en tus lugares frecuentes, con este link'), findsOneWidget);
     await t.ensureVisible(find.text('Guardar'));
@@ -303,14 +304,21 @@ void main() {
     expect(nueva.direcciones.single.texto, 'Calle Nueva 50 3C');
     expect(nueva.direcciones.single.detalle, 'Oficina');
     expect(ed.lugarDe('calle nueva', '50')?.link, 'https://maps.app.goo.gl/inventado', reason: 'la dirección nueva queda como lugar CON su link');
-    // en la tarjeta: el detalle adelante y sin el texto «Mapa» (solo el ícono)
+    // queda desplegado: el detalle adelante de la dirección y los botones grandes
     expect(find.text('Oficina:'), findsOneWidget);
-    expect(find.text('Mapa'), findsNothing);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('Editar'), findsOneWidget);
     // buscar
     await t.enterText(find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField)).first, 'mentira');
     await t.pumpAndSettle();
     expect(find.text('Clienta Inventada'), findsNothing);
-    await t.tap(find.text('Ver sus presupuestos'));
+    // plegado muestra lo justo; tocándolo se despliega con «Ver sus presupuestos»
+    expect(find.textContaining('Ver sus presupuestos'), findsNothing);
+    await t.tap(find.text('Señor de Mentira'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.textContaining('Ver sus presupuestos'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('Ver sus presupuestos'));
     await t.pumpAndSettle();
     expect(find.byType(MarcoVentana), findsNothing);
     expect(k.currentState!.filtro.buscar.text, 'Señor de Mentira');

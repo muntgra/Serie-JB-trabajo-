@@ -183,6 +183,18 @@ class AvisosSerie extends ChangeNotifier {
     });
   }
 
+  /// «Marcar todo como revisado» (pantalla general): todos los avisos de ahora pasan a «Ya está»
+  /// de una sola vez. Devuelve sus claves, para «Deshacer» ([volverAAvisar]). No toca los de
+  /// «Esperando cobro» (esos los marcaste a propósito).
+  List<String> descartarTodo({DateTime? hoy}) {
+    final claves = [for (final a in lista(hoy: hoy)) a.clave];
+    if (claves.isNotEmpty) descartarVarios(claves);
+    return claves;
+  }
+
+  /// Deshace un «Ya está» (vuelven a avisar).
+  void volverAAvisar(Iterable<String> claves) => _poner({for (final c in claves) 'd:$c': null});
+
   void esperarCobro(Aviso a) => _poner({'w:${a.clave}': {'t': _ahora}});
 
   void elegirFuente(String perfil, String idFuente) => _poner({'f:$perfil': {'v': idFuente}});
