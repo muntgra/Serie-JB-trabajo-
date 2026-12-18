@@ -628,11 +628,14 @@ class _FilaAvisoState extends State<_FilaAviso> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(14, w: FontWeight.w700, c: p.fuerte)),
                 const SizedBox(height: 2),
-                Text(linea, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue)),
+                // (celular: el monto va en la segunda línea, así el título entra entero)
+                Row(children: [
+                  Expanded(child: Text(linea, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue))),
+                  if (angosto) ...[const SizedBox(width: 8), Text(monto, style: _ts(13.5, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte))],
+                ]),
               ]),
             ),
-            const SizedBox(width: 10),
-            Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte)),
+            if (!angosto) ...[const SizedBox(width: 10), Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte))],
             const SizedBox(width: 8),
             AnimatedRotation(
               turns: _abierto ? 0.5 : 0,
