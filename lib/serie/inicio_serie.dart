@@ -344,7 +344,7 @@ _Tarjeta _tarjetaCalendario(ca.Agenda a, bool angosto, String nombreMes) {
     seccion: Seccion.calendario,
     angosto: angosto,
     numero: '$trabajos',
-    unidad: trabajos == 1 ? 'trabajo por hacer' : 'trabajos por hacer',
+    unidad: 'por hacer',
     detalle: proximo == null ? 'Nada agendado en lo que queda de $nombreMes' : 'Próximo: $proximo',
     // (los trabajos que ya pasaron y esperan «¿Qué pasó?»)
     avisos: a.paraRevisar(ahora: ahora).length,
@@ -416,9 +416,11 @@ class _TarjetaState extends State<_Tarjeta> {
             Text(s.nombre, style: _ts(16, w: FontWeight.w700, c: p.fuerte)),
             const SizedBox(height: 14),
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(widget.numero, style: _ts(32, w: FontWeight.w800, c: widget.colorNumero ?? p.fuerte, ls: -1, h: 1)))),
+              Flexible(flex: 3, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(widget.numero, style: _ts(32, w: FontWeight.w800, c: widget.colorNumero ?? p.fuerte, ls: -1, h: 1)))),
               const SizedBox(width: 8),
-              Text(widget.unidad, style: _ts(13, w: FontWeight.w600, c: p.tenue)),
+              // (con cuatro tarjetas por fila son más angostas: la palabra se corta con «…» antes
+              //  que desbordar; el número ya se achica solo)
+              Flexible(flex: 2, child: Text(widget.unidad, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(13, w: FontWeight.w600, c: p.tenue))),
             ]),
             const SizedBox(height: 8),
             Text(widget.detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(13, c: p.tenue)),

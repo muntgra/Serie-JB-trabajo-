@@ -42,7 +42,10 @@ class _CalendarioAppState extends State<CalendarioApp> {
         locale: const Locale('es', 'AR'),
         supportedLocales: const [Locale('es', 'AR'), Locale('es')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-        home: Stack(children: [
+        // (como en el marco: la sección va en el builder, ENCIMA del Navigator de la app, así sus
+        //  ventanas se abren en el Navigator propio de la sección, con su tema y sus carteles)
+        home: const SizedBox.shrink(),
+        builder: (c, _) => Stack(children: [
           SeccionCalendario(agenda: widget.agenda, sincro: widget.sincro, recordatorios: widget.recordatorios, sistema: widget.sistema, nav: _nav, intro: widget.intro, ahora: widget.ahora),
           Alertas(avisos: _avisos),
         ]),
