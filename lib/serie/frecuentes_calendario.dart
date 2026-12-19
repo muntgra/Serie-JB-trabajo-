@@ -25,6 +25,7 @@ import '../calendario/datos/agenda.dart' as ca;
 import '../calendario/datos/modelo.dart' as cm;
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/datos/frecuentes.dart' as pf;
+import 'frecuentes_serie.dart' show borradoMasivo;
 
 String _s(Object? v) => (v ?? '').toString().trim();
 
@@ -183,9 +184,19 @@ class FrecuentesCalendario {
   }
 
   /// Pasa la diferencia de un lado al otro ([aC]: de Presupuestos al Calendario).
+  // PROTECCIÓN (dic 2026, después de que un error al importar borró de golpe todos los contactos y
+  // lugares): a mano se borra DE A UNO. Si de un solo cambio desaparecen 3 o más contactos o lugares
+  // de una sección (un respaldo mal importado, un archivo que se recargó, una sincronización rara),
+  // ese borrado NO se pasa a las otras secciones: al contrario, se devuelven a la sección que los
+  // perdió, copiados de la que todavía los tiene. Así nunca se pierden en todas a la vez.
   void _pasar({required Map<String, String> antesC, required List<_C> ahoraC, required Map<String, String> antesL, required List<_L> ahoraL, required bool aC}) {
     _aplicando = true;
     try {
+      final idos0 = [for (final k in antesL.keys) if (!ahoraL.any((l) => l.clave == k)) k].length + [for (final k in antesC.keys) if (!ahoraC.any((c) => c.clave == k)) k].length;
+      final masivo = idos0 >= borradoMasivo;
+      // (lo que todavía tiene la otra sección, para devolverlo)
+      final otrosL = masivo ? {for (final l in (aC ? _lugaresC() : _lugaresP())) l.clave: l} : const <String, _L>{};
+      final otrosC = masivo ? {for (final c in (aC ? _contactosC() : _contactosP())) c.clave: c} : const <String, _C>{};
       final mL = {for (final l in ahoraL) l.clave: l};
       final nuevosL = [for (final l in ahoraL) if (antesL[l.clave] != l.firma) l];
       final idosL = [for (final k in antesL.keys) if (!mL.containsKey(k)) k];
@@ -199,7 +210,12 @@ class FrecuentesCalendario {
         aC ? _ponerLugarC(l) : _ponerLugarP(l);
       }
       for (final k in idosL) {
-        aC ? _sacarLugarC(k) : _sacarLugarP(k);
+        if (masivo) {
+          final l = otrosL[k];
+          if (l != null) aC ? _ponerLugarP(l) : _ponerLugarC(l);
+        } else {
+          aC ? _sacarLugarC(k) : _sacarLugarP(k);
+        }
       }
       final mC = {for (final c in ahoraC) c.clave: c};
       final nuevosC = [for (final c in ahoraC) if (antesC[c.clave] != c.firma) c];
@@ -214,7 +230,12 @@ class FrecuentesCalendario {
         aC ? _ponerContactoC(c) : _ponerContactoP(c);
       }
       for (final k in idosC) {
-        aC ? _sacarContactoC(k) : _sacarContactoP(k);
+        if (masivo) {
+          final c = otrosC[k];
+          if (c != null) aC ? _ponerContactoP(c) : _ponerContactoC(c);
+        } else {
+          aC ? _sacarContactoC(k) : _sacarContactoP(k);
+        }
       }
     } finally {
       _aplicando = false;

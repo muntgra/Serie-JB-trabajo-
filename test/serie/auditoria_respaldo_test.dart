@@ -138,6 +138,55 @@ void main() {
     });
   });
 
+  group('Protección contra borrados masivos de contactos y lugares', () {
+    (Registro, Editor, ca.Agenda) armar() {
+      final r = Registro()..cargar({'type': 'boccanera_backup_v2', 'jobs': []});
+      final e = Editor();
+      final a = ca.Agenda()..cargar(null);
+      final fs = FrecuentesSerie(registro: r, editor: e)..iniciar();
+      final fc = FrecuentesCalendario(editor: e, agenda: a)..iniciar();
+      addTearDown(fs.dispose);
+      addTearDown(fc.dispose);
+      for (var i = 1; i <= 4; i++) {
+        e.guardarContacto(pf.Contacto(nombre: 'Cliente Inventado $i', telefono: '11 0000-000$i'));
+        e.guardarLugar(pf.Lugar(calle: 'Calle Inventada $i', altura: '${i}00'));
+      }
+      return (r, e, a);
+    }
+
+    test('si el Calendario pierde todos de golpe, no se borran en las otras y vuelven al Calendario', () {
+      final (r, e, a) = armar();
+      expect(a.contactos.length, 4);
+      a.contactos = [];
+      a.lugares = [];
+      a.marcarCambio();
+      expect(e.contactos.length, 4, reason: 'Presupuestos no pierde nada');
+      expect(e.lugares.length, 4);
+      expect(r.contactos.length, 4, reason: 'Trabajo no pierde nada');
+      expect(a.contactos.length, 4, reason: 'vuelven al Calendario');
+      expect(a.lugares.length, 4);
+    });
+
+    test('si Trabajo pierde todos de golpe, vuelven a Trabajo y el resto queda igual', () {
+      final (r, e, a) = armar();
+      r.contactos = [];
+      r.lugares = [];
+      r.marcarCambio();
+      expect(e.contactos.length, 4);
+      expect(a.contactos.length, 4);
+      expect(r.contactos.length, 4);
+      expect(r.lugares.length, 4);
+    });
+
+    test('borrar UNO a mano sigue borrándolo en todas', () {
+      final (r, e, a) = armar();
+      a.eliminarContacto(a.contactos.firstWhere((c) => c.nombre == 'Cliente Inventado 2'));
+      expect(e.contactos.any((c) => c.nombre == 'Cliente Inventado 2'), isFalse);
+      expect(r.contactoPorNombre('Cliente Inventado 2'), isNull);
+      expect(a.contactos.length, 3);
+    });
+  });
+
   group('Calendario: «Pegar de la IA»', () {
     const codigo = '{"calendario_jb": 1, "cosas": ['
         '{"tipo": "cumple", "titulo": "Amigo Inventado", "fecha": "1995-04-04", "anioNacimiento": 1995},'

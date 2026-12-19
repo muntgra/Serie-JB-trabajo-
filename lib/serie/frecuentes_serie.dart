@@ -48,6 +48,10 @@ import '../trabajo/datos/notas.dart' show notaATextoPlano;
 import '../trabajo/datos/registro.dart';
 import '../trabajo/datos/util.dart' show nombreLugar;
 
+/// Desde cuántos contactos/lugares que desaparecen de un solo cambio se toma como un borrado
+/// MASIVO (que no se pasa a las otras secciones: ver _pasar). A mano se borra de a uno.
+const borradoMasivo = 3;
+
 /// Contacto en la forma común.
 class _C {
   _C(this.nombre, this.telefono, this.notas, this.dirs);
@@ -228,9 +232,19 @@ class FrecuentesSerie {
   }
 
   /// Pasa la diferencia de un lado al otro ([aP]: de Trabajo a Presupuestos).
+  // PROTECCIÓN (dic 2026, después de que un error al importar borró de golpe todos los contactos y
+  // lugares): a mano se borra DE A UNO. Si de un solo cambio desaparecen 3 o más contactos o lugares
+  // de una sección (un respaldo mal importado, un archivo que se recargó, una sincronización rara),
+  // ese borrado NO se pasa a las otras secciones: al contrario, se devuelven a la sección que los
+  // perdió, copiados de la que todavía los tiene. Así nunca se pierden en todas a la vez.
   void _pasar({required Map<String, String> antesC, required List<_C> ahoraC, required Map<String, String> antesL, required List<_L> ahoraL, required bool aP}) {
     _aplicando = true;
     try {
+      final idos0 = [for (final k in antesL.keys) if (!ahoraL.any((l) => l.clave == k)) k].length + [for (final k in antesC.keys) if (!ahoraC.any((c) => c.clave == k)) k].length;
+      final masivo = idos0 >= borradoMasivo;
+      // (lo que todavía tiene la otra sección, para devolverlo)
+      final otrosL = masivo ? {for (final l in (aP ? _lugaresP() : _lugaresT())) l.clave: l} : const <String, _L>{};
+      final otrosC = masivo ? {for (final c in (aP ? _contactosP() : _contactosT())) c.clave: c} : const <String, _C>{};
       // lugares
       final mL = {for (final l in ahoraL) l.clave: l};
       final nuevosL = [for (final l in ahoraL) if (antesL[l.clave] != l.firma) l];
@@ -246,7 +260,12 @@ class FrecuentesSerie {
         aP ? _ponerLugarP(l) : _ponerLugarT(l);
       }
       for (final k in idosL) {
-        aP ? _sacarLugarP(k) : _sacarLugarT(k);
+        if (masivo) {
+          final l = otrosL[k];
+          if (l != null) aP ? _ponerLugarT(l) : _ponerLugarP(l);
+        } else {
+          aP ? _sacarLugarP(k) : _sacarLugarT(k);
+        }
       }
       // contactos
       final mC = {for (final c in ahoraC) c.clave: c};
@@ -263,7 +282,12 @@ class FrecuentesSerie {
         aP ? _ponerContactoP(c) : _ponerContactoT(c);
       }
       for (final k in idosC) {
-        aP ? _sacarContactoP(k) : _sacarContactoT(k);
+        if (masivo) {
+          final c = otrosC[k];
+          if (c != null) aP ? _ponerContactoT(c) : _ponerContactoP(c);
+        } else {
+          aP ? _sacarContactoP(k) : _sacarContactoT(k);
+        }
       }
     } finally {
       _aplicando = false;
