@@ -166,7 +166,7 @@ class FormularioJornadaState extends State<FormularioJornada> {
     final j = widget.idJornada != null ? r.jornadas[widget.idJornada] : null;
     // (Serie JB: los vínculos con otras secciones —presupuesto, hecho del Calendario— se conservan
     //  al editar; ver lib/serie/vinculos.dart)
-    _vinculos = {for (final k in clavesVinculoJornada) if (j?[k] is String && (j![k] as String).isNotEmpty) k: j[k] as String};
+    _vinculos = {for (final k in clavesVinculoJornada) if (j?[k] is String && (j?[k] as String).isNotEmpty) k: j?[k] as String};
     _id = j?['id'] as String?;
     _creada = j == null ? null : numSeguro(j['createdAt']).toInt();
     _entorno = j?['profile']?.toString() ?? ((r.entornoActual != 'Todos' && r.entornos.containsKey(r.entornoActual)) ? r.entornoActual : r.entornos.keys.first);
