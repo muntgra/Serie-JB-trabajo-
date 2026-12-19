@@ -18,6 +18,7 @@ import 'package:serie_jb/serie/respaldo_serie.dart';
 import 'package:serie_jb/serie/secciones.dart';
 import 'package:serie_jb/serie/vinculos.dart';
 import 'package:serie_jb/trabajo/datos/registro.dart';
+import 'package:serie_jb/trabajo/datos/respaldo.dart' show parsearRespaldo;
 import 'package:serie_jb/trabajo/datos/sincro.dart' as st;
 
 import '../calendario/ayuda.dart' show agendaInventada;
@@ -87,7 +88,10 @@ void main() {
       expect(r2.jornadas['job_inv_3']!['hecho'], u.hid);
       final malo = jsonDecode(u.r.respaldoTexto()) as Map<String, dynamic>;
       ((malo['jobs'] as List).firstWhere((j) => j['id'] == 'job_inv_3') as Map)['presupuesto'] = '<script>';
-      expect((Registro()..cargar(malo)).jornadas['job_inv_3']!.containsKey('presupuesto'), isFalse);
+      // (al IMPORTAR un .json se revisa —parsearRespaldo—; el archivo propio se lee tal cual)
+      final leido = parsearRespaldo(malo).jobs.firstWhere((j) => j['id'] == 'job_inv_3');
+      expect(leido.containsKey('presupuesto'), isFalse);
+      expect(leido['hecho'], u.hid);
     });
 
     test('sincronización de Trabajo: la jornada llega con sus vínculos', () {
