@@ -721,7 +721,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
           ),
         const Divider(height: 20),
         if (s.esServidor && s.conectada) fila('Conectar otro celular', 'Muestra el QR de nuevo.', 'Mostrar QR', () => setState(() => _otroCelular = true)),
-        if (!s.esServidor && sinConectar)
+        if (!s.esServidor && (!s.conectada || !s.calendarioConectado))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [

@@ -7,7 +7,7 @@ import 'package:serie_jb/calendario/app.dart';
 import 'package:serie_jb/calendario/datos/agenda.dart';
 import 'package:serie_jb/calendario/datos/modelo.dart';
 import 'package:serie_jb/calendario/datos/recordatorios.dart';
-import 'package:serie_jb/calendario/datos/sincro.dart';
+import 'package:serie_jb/calendario/datos/red.dart';
 import 'package:serie_jb/calendario/datos/sistema.dart';
 import 'package:serie_jb/calendario/ui/alerta.dart';
 
