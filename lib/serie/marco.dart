@@ -915,6 +915,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         widget.registro.recargarSiCambioAfuera();
         widget.gastos.recargarSiCambioAfuera();
         widget.editor.recargarSiCambioAfuera();
+        _agenda.recargarSiCambioAfuera();
         // (el Calendario: lo agendado con Gemini / Google Calendar entra al volver)
         widget.sistema?.traerGoogle();
       }
