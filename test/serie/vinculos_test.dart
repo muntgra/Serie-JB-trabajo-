@@ -135,6 +135,16 @@ void main() {
       }
     }
 
+    // (capturas para revisar a ojo: solo en la revisión, con --update-goldens)
+    Future<void> foto(WidgetTester t, String nombre) async {
+      if (!autoUpdateGoldenFiles) return;
+      for (var i = 0; i < 4; i++) {
+        await t.runAsync(() => Future.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 150));
+      }
+      await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
+    }
+
     testWidgets('del ingreso en Gastos a la jornada, de la jornada al presupuesto (y se guarda al editar)', (t) async {
       forzarCelular = false;
       t.view.physicalSize = const Size(1600, 950);
@@ -150,6 +160,7 @@ void main() {
       expect(find.text('Editar ingreso'), findsOneWidget);
       expect(find.text('RELACIONADO'), findsOneWidget);
       expect(find.textContaining('Jornada del '), findsOneWidget);
+      await foto(t, 'V1-pc-ingreso-con-su-jornada');
       await t.tap(find.text('Ver en Trabajo'));
       await asentar(t);
       // la jornada, en Trabajo: su presupuesto, su ingreso y su hecho
@@ -157,6 +168,7 @@ void main() {
       expect(find.text('Ver presupuesto'), findsOneWidget);
       expect(find.text('Ver en Gastos'), findsOneWidget);
       expect(find.text('Ver en Calendario'), findsOneWidget);
+      await foto(t, 'V2-pc-jornada-relacionada');
       // al guardarla, los vínculos siguen
       await t.tap(find.text('Guardar Jornada'));
       await asentar(t);
@@ -167,6 +179,27 @@ void main() {
       await asentar(t);
       expect(find.text('RELACIONADO'), findsOneWidget);
       expect(find.text('Ver en Trabajo'), findsOneWidget);
+      await foto(t, 'V3-pc-presupuesto-con-su-jornada');
+      await t.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('en el celular: la jornada y el ingreso muestran lo relacionado', (t) async {
+      forzarCelular = true;
+      t.view.physicalSize = const Size(412 * 2, 915 * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      final u = unidas();
+      await t.pumpWidget(serieInventada(inicial: Seccion.inicio, registro: u.r, gastos: u.g, editor: u.e, agenda: u.a, modo: 'light'));
+      await asentar(t);
+      vinculosSerie!.ir(vinculosSerie!.deMovimiento(u.mid).first);
+      await asentar(t);
+      expect(find.text('Editar Jornada'), findsOneWidget);
+      expect(find.text('RELACIONADO'), findsOneWidget);
+      await foto(t, 'V4-celular-jornada-relacionada');
+      vinculosSerie!.ir(vinculosSerie!.deJornada('job_inv_3').firstWhere((x) => x.tipo == TipoVinculo.movimiento));
+      await asentar(t);
+      expect(find.text('Editar ingreso'), findsOneWidget);
+      await foto(t, 'V5-celular-ingreso-con-su-jornada');
       await t.pump(const Duration(seconds: 8));
     });
   });

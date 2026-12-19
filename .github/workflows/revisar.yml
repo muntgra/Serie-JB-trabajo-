@@ -30,7 +30,7 @@ jobs:
       # (con tope de tiempo: si una prueba se trabara, falla con su nombre en vez de colgar la revisión)
       - run: flutter test --timeout 180s -r expanded test/serie test/trabajo test/gastos test/presupuestos test/calendario
         timeout-minutes: 20
-      - run: flutter test --timeout 180s -r expanded --update-goldens test/serie/capturas_test.dart test/serie/intro_test.dart test/calendario/capturas_test.dart
+      - run: flutter test --timeout 180s -r expanded --update-goldens test/serie/capturas_test.dart test/serie/intro_test.dart test/calendario/capturas_test.dart test/serie/vinculos_test.dart
         timeout-minutes: 20
         if: always()
       - name: Guardar capturas de las pruebas
