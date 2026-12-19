@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../datos/notas.dart';
+import '../../serie/vinculos.dart' show BloqueVinculos, clavesVinculoJornada;
 import '../datos/registro.dart';
 import '../datos/util.dart';
 import 'desplazamiento.dart';
@@ -117,6 +118,9 @@ class FormularioJornadaState extends State<FormularioJornada> {
   String? _pago;
   List<String> _iaAvisos = [];
   String? _iaTexto;
+
+  /// Vínculos con otras secciones (Serie JB): se guardan tal cual con la jornada.
+  Map<String, String> _vinculos = {};
   bool _guardando = false;
   int _versionCargada = -1;
 
@@ -160,6 +164,9 @@ class FormularioJornadaState extends State<FormularioJornada> {
     _iaAvisos = [];
     _iaTexto = null;
     final j = widget.idJornada != null ? r.jornadas[widget.idJornada] : null;
+    // (Serie JB: los vínculos con otras secciones —presupuesto, hecho del Calendario— se conservan
+    //  al editar; ver lib/serie/vinculos.dart)
+    _vinculos = {for (final k in clavesVinculoJornada) if (j?[k] is String && (j![k] as String).isNotEmpty) k: j[k] as String};
     _id = j?['id'] as String?;
     _creada = j == null ? null : numSeguro(j['createdAt']).toInt();
     _entorno = j?['profile']?.toString() ?? ((r.entornoActual != 'Todos' && r.entornos.containsKey(r.entornoActual)) ? r.entornoActual : r.entornos.keys.first);
@@ -212,6 +219,9 @@ class FormularioJornadaState extends State<FormularioJornada> {
     _prevFin = job['endTime'].toString();
     // (Serie JB: una jornada armada con un presupuesto aceptado trae su propio cartel en 'origen';
     // ver jornadaDesdePresupuesto en lib/serie/avisos_serie.dart)
+    for (final k in clavesVinculoJornada) {
+      if (job[k] is String && (job[k] as String).isNotEmpty) _vinculos[k] = job[k] as String;
+    }
     final origen = job['origen'];
     _iaTexto = origen is String && origen.isNotEmpty ? origen : 'Completada con el código de la IA${widget.iaTotal > 1 ? ' · jornada ${widget.iaN} de ${widget.iaTotal}' : ''}. Revisala y apretá «Guardar Jornada».';
     _iaAvisos = [for (final w in (job['warns'] as List? ?? const [])) w.toString()];
@@ -302,6 +312,7 @@ class FormularioJornadaState extends State<FormularioJornada> {
         'mapLink': dests.first['mapLink'],
         'contact': dests.first['contact'],
         'type': dests.first['type'],
+        ..._vinculos,
       };
       r.guardarJornada(job);
       _base = null;
@@ -366,6 +377,9 @@ class FormularioJornadaState extends State<FormularioJornada> {
                 behavior: HitTestBehavior.translucent,
                 child: ListView(controller: _scroll, padding: EdgeInsets.all(movil ? 16 : 24), children: [
                   if (_iaTexto != null) ...[_bannerIA(p), const SizedBox(height: 32)],
+                  // (Serie JB: lo relacionado en otras secciones —su ingreso en Gastos, su
+                  //  presupuesto, su hecho del Calendario—, con botones para ir)
+                  if (_id != null) BloqueVinculos(key: ValueKey('vinc-$_id'), de: (v) => v.deJornada(_id), espacioAbajo: 24),
                   // Datos generales
                   Container(
                     padding: EdgeInsets.all(movil ? 16 : 20),

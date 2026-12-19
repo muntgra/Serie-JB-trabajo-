@@ -385,6 +385,13 @@ class AvisosSerie extends ChangeNotifier {
 
   /// El presupuesto de esta jornada (el más cercano en fecha; los aceptados / terminados primero).
   Presupuesto? presupuestoDe(Map<String, dynamic> j) {
+    // (la jornada que se anotó desde un presupuesto lo recuerda: ese, sin adivinar)
+    final pid = j['presupuesto'];
+    if (pid is String && pid.isNotEmpty) {
+      for (final x in editor.lista) {
+        if (x.id == pid) return x;
+      }
+    }
     final d = _dia(j['date']);
     if (d == null) return null;
     Presupuesto? mejor;
@@ -437,6 +444,7 @@ class AvisosSerie extends ChangeNotifier {
   /// ¿Ya hay en Trabajo una jornada para este presupuesto? (desde un mes antes de su fecha hasta
   /// 6 meses después; cualquier entorno)
   bool tieneJornada(Presupuesto x) {
+    if (registro.jornadas.values.any((j) => j['presupuesto'] == x.id)) return true;
     final f = fechaDe(x);
     for (final j in registro.jornadas.values) {
       final d = _dia(j['date']);
@@ -504,6 +512,8 @@ class AvisosSerie extends ChangeNotifier {
         },
       ],
       'warns': const <String>[],
+      // (vínculo con su presupuesto: el bloque «Relacionado» de los dos —lib/serie/vinculos.dart—)
+      'presupuesto': x.id,
       // (el cartel de arriba del formulario: de dónde salió)
       'origen': 'Completada con el presupuesto${titulo.isEmpty ? '' : ' «$titulo»'}. Revisá el horario y la forma de pago, y apretá «Guardar Jornada».',
     };

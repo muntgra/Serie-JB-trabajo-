@@ -119,6 +119,14 @@ Respaldo parsearRespaldo(dynamic data) {
     j['contact'] = f['contact'];
     j['type'] = f['type'];
     j.removeWhere((k, _) => k.startsWith('_'));
+    // (Serie JB: vínculos con otras secciones —id del presupuesto, del hecho del Calendario—;
+    //  si no son un id válido, se sacan. Ver lib/serie/vinculos.dart)
+    for (final k in const ['presupuesto', 'hecho']) {
+      final v = j[k];
+      if (v == null) continue;
+      if (v is String && RegExp(r'^[A-Za-z0-9_.\-]{1,64}$').hasMatch(v)) continue;
+      j.remove(k);
+    }
     jobs.add(j);
   }
   final vistos = <String>{};

@@ -186,6 +186,9 @@ class InicioState extends State<Inicio> {
         _der = false;
       });
 
+  /// La jornada abierta en el formulario (null: ninguna, o una nueva).
+  String? get formId => _der ? _formId : null;
+
   /// ¿Hay una jornada abierta con cambios sin guardar?
   bool get formularioSucio => _der && (_formKey.currentState?.sucio ?? false);
 

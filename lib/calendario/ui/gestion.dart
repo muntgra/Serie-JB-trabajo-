@@ -10,6 +10,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../serie/vinculos.dart' show vinculosSerie;
+
 import '../datos/agenda.dart';
 import '../datos/modelo.dart';
 import '../jb/frecuentes_ui.dart' as jb;
@@ -78,7 +80,11 @@ Widget _hechos(BuildContext context, Agenda agenda) {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(h.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14.5, w: FontWeight.w700, c: p.fuerte)),
+                Row(children: [
+                  Flexible(child: Text(h.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14.5, w: FontWeight.w700, c: p.fuerte))),
+                  // (anotado en Trabajo: ⋮ → «Ver la jornada en Trabajo»)
+                  if (vinculosSerie?.deHecho(h.id).isNotEmpty ?? false) ...[const SizedBox(width: 6), Tooltip(message: 'Anotado en Trabajo (⋮ → Ver la jornada)', child: Icon(Icons.link_rounded, size: 16, color: p.tenue))],
+                ]),
                 Text([if (diaDe(h.fecha) != null) cuandoEs(diaDe(h.fecha)!), if (h.lugar.isNotEmpty) h.lugar, if (h.contacto.isNotEmpty) h.contacto, if (h.nota.isNotEmpty) h.nota].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.tenue)),
               ]),
             ),
@@ -93,8 +99,14 @@ Widget _hechos(BuildContext context, Agenda agenda) {
               onSelected: (v) {
                 if (v == 'cobrado') agenda.cambiarHecho(h, cobrado: !h.cobrado);
                 if (v == 'quitar') agenda.quitarHecho(h);
+                // (Serie JB: la jornada que se anotó en Trabajo con este hecho —lib/serie/vinculos.dart—)
+                if (v == 'jornada') {
+                  final j = vinculosSerie?.deHecho(h.id).firstOrNull;
+                  if (j != null) vinculosSerie!.ir(j);
+                }
               },
               itemBuilder: (_) => [
+                if (vinculosSerie?.deHecho(h.id).isNotEmpty ?? false) const PopupMenuItem(value: 'jornada', child: Text('Ver la jornada en Trabajo')),
                 PopupMenuItem(value: 'cobrado', child: Text(h.cobrado ? 'Marcar «te deben»' : 'Marcar cobrado')),
                 const PopupMenuItem(value: 'quitar', child: Text('Quitar de la lista')),
               ],

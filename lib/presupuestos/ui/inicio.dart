@@ -164,6 +164,17 @@ class InicioState extends State<Inicio> {
 
   void nuevo() => ed.nuevo();
 
+  /// Abre el presupuesto con ese id (Serie JB: el bloque «Relacionado»). false si ya no existe.
+  bool abrirPorId(String id) {
+    for (final x in ed.lista) {
+      if (x.id == id) {
+        abrir(x);
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Volver a la lista.
   void volver() {
     // (Adelante del mouse lo vuelve a abrir; un nuevo sin nada escrito desaparece y no se reabre)

@@ -13,7 +13,7 @@ import '../calendario/datos/modelo.dart';
 String _esc(String t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /// La jornada (en el formato de Registro de Trabajo) de un trabajo hecho del Calendario.
-Map<String, dynamic> jornadaDesdeEvento(Evento e, {required int cobro, required bool cobrado, String nota = '', required String entorno}) {
+Map<String, dynamic> jornadaDesdeEvento(Evento e, {required int cobro, required bool cobrado, String nota = '', required String entorno, String? hecho}) {
   final html = [
     '<p><b>${_esc(e.titulo)}</b></p>',
     if (e.notas.trim().isNotEmpty) '<p>${_esc(e.notas.trim()).replaceAll('\n', '<br>')}</p>',
@@ -46,6 +46,8 @@ Map<String, dynamic> jornadaDesdeEvento(Evento e, {required int cobro, required 
       },
     ],
     'warns': const <String>[],
+    // (vínculo con el hecho del Calendario: lib/serie/vinculos.dart)
+    if (hecho != null) 'hecho': hecho,
     // (el cartel de arriba del formulario: de dónde salió)
     'origen': 'Completada con el trabajo «${e.titulo}» del Calendario. Revisá el entorno, el horario y la forma de pago, y apretá «Guardar Jornada».',
   };

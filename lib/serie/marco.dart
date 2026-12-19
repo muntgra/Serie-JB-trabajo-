@@ -51,6 +51,8 @@ import '../calendario/datos/red.dart' as rc;
 import '../calendario/datos/sistema.dart' as cs;
 import '../calendario/datos/puente.dart' as cp;
 import '../calendario/ui/alerta.dart' as cal;
+import '../calendario/ui/gestion.dart' as cg show abrirHechos;
+import '../gastos/ui/movimiento.dart' as gm show abrirMovimiento;
 import '../gastos/app.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/red.dart' as rg;
@@ -70,6 +72,7 @@ import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'detalle_aviso.dart';
 import 'calendario_serie.dart';
+import 'vinculos.dart';
 import 'frecuentes_calendario.dart';
 import 'frecuentes_serie.dart';
 import 'inicio_serie.dart';
@@ -293,6 +296,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (widget.sistema?.pedido.value != null) nav.irA(Seccion.calendario);
     // · «¿Qué pasó? → Lo hice» con un trabajo: ofrecer anotarlo en el Registro de Trabajo
     cp.alHechoEnSerie = _hechoEnCalendario;
+    // los vínculos entre secciones (el bloque «Relacionado»: lib/serie/vinculos.dart)
+    vinculosSerie = VinculosSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, agenda: _agenda, ir: _irAVinculo);
     // el número de avisos de la fila «Serie JB» del menú ☰ (lib/serie/cambiar.dart)
     _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _agenda, _avisos])..addListener(_marcas);
     // si el aviso del cartel quedó contestado (en el otro aparato, al sincronizar), el cartel se va
@@ -332,6 +337,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _frecuentesCal.dispose();
     widget.sistema?.pedido.removeListener(_pedidoWidget);
     if (identical(cp.alHechoEnSerie, _hechoEnCalendario)) cp.alHechoEnSerie = null;
+    if (vinculosSerie?.registro == widget.registro) vinculosSerie = null;
     _avisosCal.dispose();
     _cambiosMarcas?.removeListener(_marcas);
     _tMarcas?.cancel();
@@ -593,6 +599,48 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _inicioPresupuestos.currentState?.verPresupuestos(texto);
   }
 
+  /// El bloque «Relacionado» (lib/serie/vinculos.dart): va a la sección de la otra punta y la
+  /// abre (la jornada en su formulario, el presupuesto en el editor, el movimiento en su ventana,
+  /// los hechos del Calendario).
+  Future<void> _irAVinculo(Vinculo v) async {
+    final s = switch (v.tipo) {
+      TipoVinculo.jornada => Seccion.trabajo,
+      TipoVinculo.movimiento => Seccion.gastos,
+      TipoVinculo.presupuesto => Seccion.presupuestos,
+      TipoVinculo.hecho => Seccion.calendario,
+    };
+    final c = await _contextoDe(s);
+    if (c == null || !mounted) return;
+    for (var i = 0; i < 4; i++) {
+      final listo = switch (s) {
+        Seccion.trabajo => _inicioTrabajo.currentState != null,
+        Seccion.presupuestos => _inicioPresupuestos.currentState != null,
+        _ => _navs[s]!.currentState?.overlay != null,
+      };
+      if (listo) break;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    switch (v.tipo) {
+      case TipoVinculo.jornada:
+        final t = _inicioTrabajo.currentState;
+        if (t == null) return;
+        if (t.formularioSucio && t.formId != v.id) {
+          _toastListo('Tenés una jornada sin guardar en Trabajo: guardala o descartala y volvé a tocar el vínculo.');
+          return;
+        }
+        t.abrirFormulario(id: v.id);
+      case TipoVinculo.presupuesto:
+        if (_inicioPresupuestos.currentState?.abrirPorId(v.id) == false) _toastListo('Ese presupuesto ya no está (se borró).');
+      case TipoVinculo.movimiento:
+        final ctx = _navs[Seccion.gastos]!.currentState?.overlay?.context;
+        if (ctx != null) await gm.abrirMovimiento(ctx, widget.gastos, id: v.id);
+      case TipoVinculo.hecho:
+        final ctx = _navs[Seccion.calendario]!.currentState?.overlay?.context;
+        if (ctx != null) await cg.abrirHechos(ctx, _agenda);
+    }
+  }
+
   void _hacerPresupuesto(Aviso a) {
     _avisos.hacerPresupuesto(a);
     _cerrarToast();
@@ -625,7 +673,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   /// de siempre de Gastos).
   void _hechoEnCalendario(cm.Evento e, int cobro, bool cobrado, String nota) {
     if (!mounted || e.tipo != cm.TipoEvento.trabajo) return;
-    final j = jornadaDesdeEvento(e, cobro: cobro, cobrado: cobrado, nota: nota, entorno: _avisos.entornoPropio);
+    // (el hecho que acaba de quedar en el Calendario: la jornada lo recuerda —lib/serie/vinculos.dart—)
+    final h = _agenda.hechos.firstOrNull;
+    final j = jornadaDesdeEvento(e, cobro: cobro, cobrado: cobrado, nota: nota, entorno: _avisos.entornoPropio, hecho: h != null && h.titulo == e.titulo ? h.id : null);
     _toastListo('«${e.titulo}» quedó en Hechos. ¿Lo anotás en el Registro de Trabajo?', deshacer: () {
       _cerrarToast();
       _anotarJornada(j);

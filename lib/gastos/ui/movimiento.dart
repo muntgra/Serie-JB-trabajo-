@@ -22,6 +22,7 @@ import 'categorias.dart';
 import 'editor_desc.dart';
 import 'estilo.dart';
 import 'ia.dart';
+import '../../serie/vinculos.dart' show BloqueVinculos;
 import 'iconos.dart';
 
 /// Abre la ventana. [id] = movimiento a editar; [kind] = 'g' o 'i' para uno nuevo; [semilla] =
@@ -345,6 +346,9 @@ class _MovimientoState extends State<_Movimiento> {
                     ],
                     BotonIcono(IcG.x, onTap: () => Navigator.of(context).pop(), tooltip: 'Cerrar'),
                   ]),
+                  // (Serie JB: si este ingreso salió de una jornada —«Anotar en Gastos»—, botón para ir
+                  //  a esa jornada y a su presupuesto; ver lib/serie/vinculos.dart)
+                  if (ed != null) BloqueVinculos(de: (v) => v.deMovimiento(ed['id'] as String?), espacioArriba: 16),
                   const SizedBox(height: 18),
                   etiqueta('Monto'),
                   montoCaja,

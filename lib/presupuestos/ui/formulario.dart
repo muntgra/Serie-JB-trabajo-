@@ -29,6 +29,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../serie/vinculos.dart' show BloqueVinculos;
+
 import '../datos/editor.dart';
 import '../datos/frecuentes.dart';
 import '../datos/presupuesto.dart';
@@ -214,6 +216,9 @@ class FormularioState extends State<Formulario> {
     Widget par(Widget a, Widget b) => dos ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 16), Expanded(child: b)]) : Column(children: [a, const SizedBox(height: 16), b]);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // (Serie JB: la jornada de Trabajo anotada con este presupuesto y su cobro en Gastos, con
+      //  botones para ir; ver lib/serie/vinculos.dart)
+      BloqueVinculos(key: ValueKey('vinc-${p.id}'), de: (v) => v.dePresupuesto(p.id), espacioAbajo: 24),
       // ── Cliente ──
       Seccion(key: widget.secciones['cliente'], titulo: 'Cliente', icono: Ic.persona, child: Column(children: [
         par(_campo('client.name', 'Nombre', hint: 'Ej: Marta Gómez', sugerirCliente: true), _campo('client.phone', 'Teléfono', teclado: TextInputType.phone)),
