@@ -65,7 +65,8 @@ $accesos = @(
   @{ n = 'Serie JB (Trabajo)'; a = ''; i = 'serie.ico' },
   @{ n = 'Registro de Trabajo (Serie JB)'; a = '--seccion=trabajo'; i = 'trabajo.ico' },
   @{ n = 'Registro de Gastos (Serie JB)'; a = '--seccion=gastos'; i = 'gastos.ico' },
-  @{ n = 'Presupuestos (Serie JB)'; a = '--seccion=presupuestos'; i = 'presupuestos.ico' }
+  @{ n = 'Presupuestos (Serie JB)'; a = '--seccion=presupuestos'; i = 'presupuestos.ico' },
+  @{ n = 'Calendario JB (Serie JB)'; a = '--seccion=calendario'; i = 'calendario.ico' }
 )
 foreach ($c in @($menu, $escritorio)) {
   foreach ($x in $accesos) {
@@ -77,7 +78,7 @@ foreach ($c in @($menu, $escritorio)) {
     if ($l.IconLocation -notlike "*$($x.i)*") { throw "El acceso «$($x.n)» no tiene su ícono ($($l.IconLocation))" }
   }
 }
-"Accesos directos: 4 en el escritorio y 4 en el menú Inicio, cada uno con su sección y su ícono"
+"Accesos directos: 5 en el escritorio y 5 en el menú Inicio, cada uno con su sección y su ícono"
 
 # 2. Abrir la pantalla general (vacía)
 $datos = "$env:APPDATA\Serie JB (Trabajo)"
@@ -149,7 +150,7 @@ if ($p.HasExited) { throw "Los botones del mouse cerraron la app" }
 "Botones Atrás / Adelante del mouse: ver capturas 02b (Gastos) y 02c (Presupuestos)"
 
 # 4. Los accesos directos de las secciones con la app abierta: la misma ventana
-foreach ($s in @('gastos', 'trabajo', 'inicio')) {
+foreach ($s in @('gastos', 'calendario', 'trabajo', 'inicio')) {
   $arg = if ($s -eq 'inicio') { @() } else { @("--seccion=$s") }
   $p2 = if ($arg.Count) { Start-Process $exe -ArgumentList $arg -PassThru } else { Start-Process $exe -PassThru }
   Start-Sleep -Seconds 4

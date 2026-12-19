@@ -3,7 +3,7 @@
 #   1. revisa el código y corre las pruebas (si alguna falla, no se publica);
 #   2. fabrica la app de Windows y el instalador (un solo .exe que no pregunta nada), y el APK
 #      de Android;
-#   3. prueba el instalador de verdad: instala, revisa los cuatro accesos directos, abre la app,
+#   3. prueba el instalador de verdad: instala, revisa los cinco accesos directos, abre la app,
 #      pasa por las tres secciones y saca capturas (quedan en la rama «capturas»);
 #   4. publica «Versión 1.0.N» en Releases con el instalador y el APK.
 name: Compilar app
@@ -142,7 +142,7 @@ jobs:
             echo
             echo "**PC:** abrilo y listo, se instala solo, con un acceso directo para la app y uno para cada sección (escritorio y menú Inicio). Si Windows muestra «Windows protegió su PC», tocá **Más información → Ejecutar de todas formas**. Si ya tenías la app, se actualiza encima y **tus datos no se tocan**."
             echo
-            echo "**Celular:** abrí el .apk desde el celular y tocá **Instalar** (la primera vez Android pide permitir instalar apps de esa fuente). Aparecen cuatro íconos: Serie JB y uno por sección."
+            echo "**Celular:** abrí el .apk desde el celular y tocá **Instalar** (la primera vez Android pide permitir instalar apps de esa fuente). Aparecen cinco íconos: Serie JB y uno por sección."
           } > notas.md
           cat notas.md
           gh release create "v$V" "dist/Serie-JB-Instalador.exe" "dist/Serie-JB-Celular.apk" --title "Versión $V" --notes-file notas.md --target "${GITHUB_SHA}" --latest
