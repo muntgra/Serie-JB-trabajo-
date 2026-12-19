@@ -164,7 +164,7 @@ void main() {
       expect(a.eventos.length, 2);
       final otra = leerCodigoIA(codigo, a);
       expect(otra.eventos, isEmpty);
-      expect(otra.descartados.where((x) => x.contains('ya está en tu agenda')).length, 2);
+      expect(otra.descartados.where((x) => x.contains('ya está en tu agenda')).length, 3, reason: 'las tres cosas del código ya estaban');
     });
 
     test('más de 100 cosas: se avisa cuántas quedaron afuera', () {
