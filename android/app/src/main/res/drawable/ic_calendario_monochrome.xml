@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendario (el logo de Calendario JB, simple), centrado en la zona segura del ícono. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
+        <path android:pathData="M5,5.5H19A2.5,2.5 0,0 1,21.5 8V19A2.5,2.5 0,0 1,19 21.5H5A2.5,2.5 0,0 1,2.5 19V8A2.5,2.5 0,0 1,5 5.5Z" android:fillColor="#40FFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineJoin="round" />
+        <path android:pathData="M2.5,10H21.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" />
+        <path android:pathData="M8,3V7M16,3V7" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" />
+        <path android:pathData="M8.5,15.5L11,18L15.5,13" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

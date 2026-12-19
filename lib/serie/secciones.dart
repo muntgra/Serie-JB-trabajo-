@@ -1,16 +1,17 @@
 // =====================================================================================
 //  LAS SECCIONES DE SERIE JB Y CÓMO SE PASA DE UNA A OTRA
 // =====================================================================================
-//  Serie JB es UNA sola app con cuatro «lugares»:
-//    · inicio        la pantalla general (las tres secciones y su resumen del mes);
+//  Serie JB es UNA sola app con cinco «lugares»:
+//    · inicio        la pantalla general (las cuatro secciones y su resumen del mes);
 //    · trabajo       el Registro de Trabajo   (código de la app suelta en lib/trabajo/);
 //    · gastos        el Registro de Gastos    (lib/gastos/);
-//    · presupuestos  Presupuestos             (lib/presupuestos/).
+//    · presupuestos  Presupuestos             (lib/presupuestos/);
+//    · calendario    Calendario JB            (lib/calendario/; entró en dic 2026).
 //
 //  Se llega a una sección:
 //    · desde la pantalla general;
 //    · desde la fila «Serie JB» arriba del menú ☰ de cada sección (celular y PC; en la PC
-//      también con Ctrl + 1 / 2 / 3 / 4 y los botones Atrás / Adelante del mouse);
+//      también con Ctrl + 1 / 2 / 3 / 4 / 5 y los botones Atrás / Adelante del mouse);
 //    · desde su acceso directo (PC: escritorio / menú Inicio; celular: su ícono). El acceso
 //      directo abre la app con «--seccion=gastos» (PC) o por su alias (Android). Si Serie JB ya
 //      estaba abierta, la ventana que ya estaba se pasa a esa sección (nunca dos copias abiertas).
@@ -27,7 +28,8 @@ enum Seccion {
   inicio('inicio', 'Serie JB', 'Inicio'),
   trabajo('trabajo', 'Registro de Trabajo', 'Trabajo'),
   gastos('gastos', 'Registro de Gastos', 'Gastos'),
-  presupuestos('presupuestos', 'Presupuestos', 'Presupuestos');
+  presupuestos('presupuestos', 'Presupuestos', 'Presupuestos'),
+  calendario('calendario', 'Calendario JB', 'Calendario');
 
   const Seccion(this.clave, this.nombre, this.corto);
 
@@ -114,6 +116,7 @@ Seccion? seccionDeLink(Uri? u) => u?.scheme == 'seriejb'
       'seriejbtrabajo' => Seccion.trabajo,
       'seriejbgastos' => Seccion.gastos,
       'seriejbpresupuestos' => Seccion.presupuestos,
+      'seriejbcalendario' => Seccion.calendario,
       _ => null,
     };
 

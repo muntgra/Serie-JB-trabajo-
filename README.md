@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Serie JB — Trabajo · Gastos · Presupuestos" width="100%">
+  <img src="docs/banner.png" alt="Serie JB — Trabajo · Gastos · Presupuestos · Calendario" width="100%">
 </p>
 
-<h3 align="center">Las tres apps del día a día de trabajo, en una sola.</h3>
+<h3 align="center">Las cuatro apps del día a día de trabajo, en una sola.</h3>
 
 <p align="center">
   <a href="https://github.com/muntgra/Serie-JB-trabajo-/releases/latest/download/Serie-JB-Instalador.exe"><img alt="Descargar para PC (Windows)" src="https://img.shields.io/badge/PC%20·%20Windows-Descargar%20el%20instalador-2563EB?style=for-the-badge&logo=windows&logoColor=white"></a>
@@ -20,7 +20,7 @@
 
 ## Qué es
 
-**Serie JB (Trabajo)** junta en **una sola aplicación** las tres herramientas que uso todos los
+**Serie JB (Trabajo)** junta en **una sola aplicación** las cuatro herramientas que uso todos los
 días como electricista. Cada una es **exactamente la app de siempre** (mismas pantallas, mismos
 entornos, mismo funcionamiento), pero ahora viven juntas: **una instalación, una ventana y un
 acceso directo por sección**.
@@ -30,6 +30,7 @@ acceso directo por sección**.
 | <img src="assets/serie/trabajo.png" width="56"> | **Registro de Trabajo** | Las jornadas de cada día: entornos (Tío José, Papá (Luis), Trabajos Propios), horarios, destinos, contactos, lugares frecuentes, cobros y gastos, reporte en PDF y carga con IA. |
 | <img src="assets/serie/gastos.png" width="56"> | **Registro de Gastos** | Gastos e ingresos personales del día a día, por categoría y por fuente, con resumen del mes, papelera, PDF y carga con IA. |
 | <img src="assets/serie/presupuestos.png" width="56"> | **Presupuestos** | Presupuestos de electricista para el cliente, con su estado (borrador, enviado, aceptado…), PDF listo para mandar, contactos y lugares frecuentes y la tabla AAIERIC en la IA. |
+| <img src="assets/serie/calendario.png" width="56"> | **Calendario JB** | La agenda de lo que viene: trabajos, citas, recordatorios, cumpleaños y feriados. Avisos que **suenan y vibran** (aunque la app esté cerrada), agenda del mes con filtro, «Buscar en todo», widget en el celular, Google Calendar y agendar con IA. |
 
 ## Cómo se usa
 
@@ -37,7 +38,7 @@ acceso directo por sección**.
 
 - **Una sola app instalada.** En «Agregar o quitar programas» (PC) y en Ajustes → Aplicaciones
   (celular) figura una sola: *Serie JB (Trabajo)*. Desinstalarla saca todo junto.
-- **Cuatro accesos directos.** En la PC, el instalador deja en el **escritorio** y en el **menú
+- **Cinco accesos directos.** En la PC, el instalador deja en el **escritorio** y en el **menú
   Inicio** (carpeta «Serie JB»):
 
   | Acceso | Abre |
@@ -46,11 +47,12 @@ acceso directo por sección**.
   | **Registro de Trabajo (Serie JB)** | directo el Registro de Trabajo |
   | **Registro de Gastos (Serie JB)** | directo el Registro de Gastos |
   | **Presupuestos (Serie JB)** | directo Presupuestos |
+  | **Calendario JB (Serie JB)** | directo el Calendario |
 
-  En el celular aparecen **cuatro íconos** (y, manteniendo apretado el de Serie JB, atajos a cada
+  En el celular aparecen **cinco íconos** (y, manteniendo apretado el de Serie JB, atajos a cada
   sección). Si la app ya está abierta, tocar otro acceso **no abre otra copia**: la misma ventana
   pasa a esa sección.
-- **Pasar de una sección a otra:** en la PC, con las **pestañas de arriba** (Inicio · Trabajo · Gastos · Presupuestos, como las del navegador: el borde izquierdo queda libre para arrastrar y abrir el ☰); en el celular, con
+- **Pasar de una sección a otra:** en la PC, con las **pestañas de arriba** (Inicio · Trabajo · Gastos · Presupuestos · Calendario, o **Ctrl + 1 … 5**, como las del navegador: el borde izquierdo queda libre para arrastrar y abrir el ☰); en el celular, con
   la fila **«Serie JB»** arriba de todo en el menú de cada sección (y «atrás» vuelve a la pantalla
   general).
 - **Botones Atrás / Adelante del mouse** (los de costado): en la PC funcionan en toda la app.
@@ -64,10 +66,42 @@ acceso directo por sección**.
 - **Anclar a la barra de tareas** (opcional): clic derecho en cualquier acceso directo → *Anclar a
   la barra de tareas*. Cada acceso anclado muestra su propia ventana abierta.
 
+## El Calendario JB, adentro
+
+Es **la misma app Calendario JB** (mismas pantallas, mismo tema claro/oscuro, mismos avisos),
+ahora como la cuarta sección:
+
+- **Avisos fuertes en la PC y en el celular.** En la PC, el aviso grande aparece **encima de
+  cualquier sección**, suena la alarma de Windows y el botón de la barra titila; también avisa
+  junto al reloj aunque la ventana esté escondida. En el celular, notificación con sonido y
+  vibración, aunque la app esté cerrada.
+- **Widget del celular** con el mes y lo próximo (sigue el tema de la app); tocarlo abre Serie JB
+  directo en el Calendario.
+- **Contactos y lugares frecuentes de todos.** Los del Calendario son **los mismos** que los de
+  Trabajo y Presupuestos: al escribir un contacto o una dirección aparece la lista inteligente con
+  todo lo guardado en cualquiera de las secciones, y lo que se agrega, corrige o borra en una pasa a
+  las otras.
+- **«Lo hice» → Trabajo.** Al marcar un trabajo como hecho (con lo que cobraste), Serie JB ofrece
+  **«Anotar en Trabajo»**: abre la jornada nueva ya completa con la fecha, el horario, la dirección,
+  el contacto y el cobro, para revisarla y guardarla.
+- **En la pantalla general**, la tarjeta del Calendario muestra los trabajos por hacer del mes y lo
+  próximo; la sincronización, el respaldo único, el respaldo automático y la papelera general ya
+  lo incluyen.
+- **¿Venís de la app suelta?** En Serie JB el Calendario arranca vacío: en su menú ☰ → *Importar*
+  (o en «Respaldo» de la pantalla general) cargás el `.json` exportado de Calendario JB.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/calendario-widget-oscuro.png" alt="Widget del Calendario en tema oscuro" width="100%"><br><sub><b>Widget</b> · tema oscuro</sub></td>
+    <td width="50%" align="center"><img src="docs/calendario-widget-claro.png" alt="Widget del Calendario en tema claro" width="100%"><br><sub><b>Widget</b> · tema claro</sub></td>
+  </tr>
+</table>
+
 ## Capturas
 
 <p align="center"><img src="docs/pc-general.png" alt="Pantalla general en la PC" width="100%"></p>
 <p align="center"><img src="docs/pc-gastos.png" alt="El Registro de Gastos dentro de Serie JB" width="100%"></p>
+<p align="center"><img src="docs/pc-calendario.png" alt="El Calendario JB dentro de Serie JB" width="100%"></p>
 <p align="center"><img src="docs/celular.png" alt="Serie JB en el celular" width="100%"></p>
 
 <sub>Las capturas usan datos inventados.</sub>
@@ -78,15 +112,15 @@ acceso directo por sección**.
   `%APPDATA%\Serie JB (Trabajo)` (cada sección en su carpeta); en el celular, en la carpeta privada
   de la app. Nunca lee ni toca los datos de las apps sueltas, que pueden seguir instaladas.
 - **Sin nubes ni cuentas.** La PC y el celular se sincronizan **solo por el Wi-Fi de tu casa**,
-  **una sola vez para las tres secciones**: en la pantalla general, «Sincronización» muestra un QR
+  **una sola vez para las cuatro secciones**: en la pantalla general, «Sincronización» muestra un QR
   (y un código) y el celular lo escanea. Funciona mientras las dos están abiertas (en la PC,
   también escondida junto al reloj).
-- **Contactos y lugares frecuentes compartidos.** Son los mismos en Trabajo y en Presupuestos: lo
-  que agregás, corregís o borrás en uno aparece en el otro. Se editan cómodos desde la pantalla
+- **Contactos y lugares frecuentes compartidos.** Son los mismos en Trabajo, Presupuestos y el
+  Calendario: lo que agregás, corregís o borrás en uno aparece en los otros. Se editan cómodos desde la pantalla
   general.
 - **Respaldos en dos niveles.** El menú ☰ de cada sección exporta e importa el `.json` **de esa
   sección**, como en su app suelta. El botón **«Respaldo»** de la pantalla general guarda **un único
-  `.json` con las tres**, llamado `Serie JB - Respaldo AAAA-MM.json`: la app **se acuerda de la
+  `.json` con las cuatro**, llamado `Serie JB - Respaldo AAAA-MM.json`: la app **se acuerda de la
   carpeta** (en la PC: *Guardar* → *Reemplazar* y listo; en el celular ofrece **reemplazar el del
   mes**), y cada mes nuevo queda un archivo nuevo al lado. «Importar» carga todo de una
   (*Sumar* o *Reemplazar todo*) y también acepta los respaldos de cada sección.
@@ -120,10 +154,11 @@ Hecha en **Flutter** (Windows y Android). El mapa del código y las reglas está
 del principio de [`lib/main.dart`](lib/main.dart):
 
 ```
-lib/serie/          lo que une a las tres (marco, pantalla general, intro, respaldo único, accesos, carpetas)
+lib/serie/          lo que une a las cuatro (marco, pantalla general, intro, respaldo único, accesos, carpetas)
 lib/trabajo/        Registro de Trabajo   (el código de su app; app.dart es su raíz)
 lib/gastos/         Registro de Gastos
 lib/presupuestos/   Presupuestos
+lib/calendario/     Calendario JB          (app.dart es su raíz; avisos, widget y Google en android/)
 ```
 
 Cada cambio en una rama `revisar/…` corre las pruebas y saca capturas (rama `capturas-pruebas`).

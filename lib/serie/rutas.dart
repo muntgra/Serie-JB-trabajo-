@@ -9,7 +9,7 @@
 //    PC:      %APPDATA%\Serie JB (Trabajo)\<sección>\datos\...
 //    Android: carpeta privada de la app\<sección>\datos\...   (se borra solo al desinstalar)
 //
-//  <sección> es «Registro de Trabajo», «Registro de Gastos» o «Presupuestos».
+//  <sección> es «Registro de Trabajo», «Registro de Gastos», «Presupuestos» o «Calendario».
 //  SERIE_DATOS (variable de entorno) cambia la carpeta base: lo usan las pruebas en Windows.
 // =====================================================================================
 
@@ -21,7 +21,7 @@ import 'package:path_provider/path_provider.dart';
 const nombreSerie = 'Serie JB (Trabajo)';
 
 /// Carpeta de cada sección adentro de la de Serie JB.
-const carpetaTrabajo = 'Registro de Trabajo', carpetaGastos = 'Registro de Gastos', carpetaPresupuestos = 'Presupuestos';
+const carpetaTrabajo = 'Registro de Trabajo', carpetaGastos = 'Registro de Gastos', carpetaPresupuestos = 'Presupuestos', carpetaCalendario = 'Calendario';
 
 String get _sep => Platform.pathSeparator;
 

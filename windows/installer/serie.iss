@@ -3,12 +3,13 @@
 ; ═══════════════════════════════════════════════════════════════════════════
 ;  · No pregunta nada: ni carpeta, ni para quién, ni permisos de administrador.
 ;    Se instala para el usuario en %LOCALAPPDATA%\Programs\Serie JB (Trabajo) y abre la app.
-;  · UNA sola app instalada (una sola entrada en «Agregar o quitar programas»), con CUATRO
+;  · UNA sola app instalada (una sola entrada en «Agregar o quitar programas»), con CINCO
 ;    accesos directos en el escritorio y en el menú Inicio (carpeta «Serie JB»):
 ;        Serie JB (Trabajo)              → la pantalla general
 ;        Registro de Trabajo (Serie JB)  → directo a esa sección («--seccion=trabajo»)
 ;        Registro de Gastos (Serie JB)   → «--seccion=gastos»
 ;        Presupuestos (Serie JB)         → «--seccion=presupuestos»
+;        Calendario JB (Serie JB)        → «--seccion=calendario» (dic 2026)
 ;    Cada uno con su ícono (el de su app de siempre con la marca de Serie JB) y su identidad en
 ;    la barra de tareas (AppUserModelID, la misma que usa windows/runner/main.cpp): si se ancla
 ;    un acceso a la barra de tareas, la ventana abierta desde él aparece en ese ícono.
@@ -77,11 +78,13 @@ Name: "{autoprograms}\Serie JB\{#Nombre}"; Filename: "{app}\{#Exe}"; IconFilenam
 Name: "{autoprograms}\Serie JB\Registro de Trabajo (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=trabajo"; IconFilename: "{app}\iconos\trabajo.ico"; AppUserModelID: "Boccanera.SerieJB.Trabajo"
 Name: "{autoprograms}\Serie JB\Registro de Gastos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=gastos"; IconFilename: "{app}\iconos\gastos.ico"; AppUserModelID: "Boccanera.SerieJB.Gastos"
 Name: "{autoprograms}\Serie JB\Presupuestos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=presupuestos"; IconFilename: "{app}\iconos\presupuestos.ico"; AppUserModelID: "Boccanera.SerieJB.Presupuestos"
+Name: "{autoprograms}\Serie JB\Calendario JB (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=calendario"; IconFilename: "{app}\iconos\calendario.ico"; AppUserModelID: "Boccanera.SerieJB.Calendario"
 ; escritorio
 Name: "{autodesktop}\{#Nombre}"; Filename: "{app}\{#Exe}"; IconFilename: "{app}\iconos\serie.ico"; AppUserModelID: "Boccanera.SerieJB"
 Name: "{autodesktop}\Registro de Trabajo (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=trabajo"; IconFilename: "{app}\iconos\trabajo.ico"; AppUserModelID: "Boccanera.SerieJB.Trabajo"
 Name: "{autodesktop}\Registro de Gastos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=gastos"; IconFilename: "{app}\iconos\gastos.ico"; AppUserModelID: "Boccanera.SerieJB.Gastos"
 Name: "{autodesktop}\Presupuestos (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=presupuestos"; IconFilename: "{app}\iconos\presupuestos.ico"; AppUserModelID: "Boccanera.SerieJB.Presupuestos"
+Name: "{autodesktop}\Calendario JB (Serie JB)"; Filename: "{app}\{#Exe}"; Parameters: "--seccion=calendario"; IconFilename: "{app}\iconos\calendario.ico"; AppUserModelID: "Boccanera.SerieJB.Calendario"
 
 [Registry]
 ; arranque con Windows, escondida junto al reloj (ver windows/runner/main.cpp)

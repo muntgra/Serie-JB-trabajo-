@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La letra de un día de la semana (D L M M J V S) arriba de la grilla. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/letra"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:gravity="center"
+    android:textColor="#FFA1A1AA"
+    android:textSize="11sp"
+    android:textStyle="bold" />

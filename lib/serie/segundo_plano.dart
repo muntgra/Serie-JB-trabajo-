@@ -28,6 +28,9 @@ import 'dart:ui';
 
 import 'package:workmanager/workmanager.dart';
 
+import '../calendario/datos/agenda.dart';
+import '../calendario/datos/almacen.dart' as ac;
+import '../calendario/datos/red.dart' as rc;
 import '../gastos/datos/almacen.dart' as ag;
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/red.dart' as rg;
@@ -53,29 +56,34 @@ void despachadorSegundoPlano() {
   });
 }
 
-/// Lo que hace la tarea: abrir las tres secciones, sincronizarlas y guardarlas.
+/// Lo que hace la tarea: abrir las cuatro secciones, sincronizarlas y guardarlas.
 Future<void> sincronizarEnSegundoPlano() async {
   final aT = await at.Almacen.delDispositivo(), aG = await ag.Almacen.delDispositivo(), aP = await ap.Almacen.delDispositivo();
-  if (aT.enUsoReciente() || aG.enUsoReciente() || aP.enUsoReciente()) return;
+  final aC = await ac.Almacen.delDispositivo();
+  if (aT.enUsoReciente() || aG.enUsoReciente() || aP.enUsoReciente() || aC.enUsoReciente()) return;
   final registro = Registro(almacen: aT)..abrir();
   final gastos = Gastos(almacen: aG)..abrir();
   final editor = Editor(almacen: aP)..abrir();
+  final agenda = Agenda(almacen: aC)..abrir();
   final s = SincroSerie(
     trabajo: rt.Sincronizador(registro, esServidor: false)..cargarConfig(),
     gastos: rg.Sincronizador(gastos, esServidor: false)..cargarConfig(),
     presupuestos: rp.Sincronizador(editor, esServidor: false)..cargarConfig(),
+    calendario: rc.Sincronizador(agenda, esServidor: false)..cargarConfig(),
   );
   if (!s.activa || !s.conectada) return;
   await s.trabajo!.sincronizar(auto: true);
   await s.gastos!.sincronizar(auto: true);
   await s.presupuestos!.sincronizar(auto: true);
+  if (s.calendario!.pares.isNotEmpty) await s.calendario!.sincronizar(auto: true);
   // ¿no la encontró? recorrer la red buscando la PC y probar otra vez
   if (s.noEncuentraLaPc && await s.rescatar()) {
     await s.trabajo!.sincronizar(auto: true);
     await s.gastos!.sincronizar(auto: true);
     await s.presupuestos!.sincronizar(auto: true);
+    if (s.calendario!.pares.isNotEmpty) await s.calendario!.sincronizar(auto: true);
   }
-  await Future.wait([registro.guardarAhora(), gastos.guardarAhora(), editor.guardarAhora()].map((f) => f.then((_) {}, onError: (_) {})));
+  await Future.wait([registro.guardarAhora(), gastos.guardarAhora(), editor.guardarAhora(), agenda.guardarAhora()].map((f) => f.then((_) {}, onError: (_) {})));
 }
 
 /// Se llama una vez al abrir la app (solo Android).

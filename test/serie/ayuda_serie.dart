@@ -1,13 +1,16 @@
-// AYUDA PARA LAS PRUEBAS DE SERIE JB: las tres secciones con datos INVENTADOS (nada real).
+// AYUDA PARA LAS PRUEBAS DE SERIE JB: las cuatro secciones con datos INVENTADOS (nada real).
 //   · Trabajo: unas jornadas de este mes en los tres entornos, en calles inventadas.
 //   · Gastos: el demo inventado de las pruebas de Gastos (test/gastos/datos/demo.json).
 //   · Presupuestos: la base de ejemplo inventada de sus pruebas (test/presupuestos/ayuda.dart).
+//   · Calendario: la agenda inventada de sus pruebas (test/calendario/ayuda.dart).
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:serie_jb/gastos/datos/gastos.dart';
+import 'package:serie_jb/calendario/datos/agenda.dart';
+import 'package:serie_jb/calendario/datos/red.dart' as rc;
 import 'package:serie_jb/gastos/datos/red.dart' as rg;
 import 'package:serie_jb/presupuestos/datos/red.dart' as rp;
 import 'package:serie_jb/trabajo/datos/red.dart' as rt;
@@ -16,6 +19,7 @@ import 'package:serie_jb/serie/marco.dart';
 import 'package:serie_jb/serie/secciones.dart';
 import 'package:serie_jb/trabajo/datos/registro.dart';
 
+import '../calendario/ayuda.dart' show agendaInventada;
 import '../presupuestos/ayuda.dart' show baseDeEjemplo;
 
 Future<void> cargarFuentes() async {
@@ -81,10 +85,11 @@ Editor presupuestosInventados([String modo = 'dark']) => baseDeEjemplo(modo);
 
 /// Serie JB armada como en main.dart, con datos inventados. La sincronización está (para ver su
 /// tarjeta en la pantalla general) pero apagada y sin arrancar: no abre la red.
-Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro? registro, Gastos? gastos, Editor? editor}) {
+Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro? registro, Gastos? gastos, Editor? editor, Agenda? agenda}) {
   final carpeta = Directory.systemTemp.createTempSync('serie_prefs_');
   final prefs = PrefsSerie(carpeta.path)..tema = modo;
   final r = registro ?? registroInventado(modo), g = gastos ?? gastosInventados(modo), e = editor ?? presupuestosInventados(modo);
+  final a = agenda ?? agendaInventada(tema: modo);
   final pc = forzarCelular != true;
   return SerieApp(
     registro: r,
@@ -96,6 +101,8 @@ Widget serieInventada({required Seccion inicial, String modo = 'dark', Registro?
     sincroTrabajo: rt.Sincronizador(r, esServidor: pc),
     sincroGastos: rg.Sincronizador(g, esServidor: pc),
     sincroPresupuestos: rp.Sincronizador(e, esServidor: pc),
+    agenda: a,
+    sincroCalendario: rc.Sincronizador(a, esServidor: pc),
     carpetaRespaldoAuto: Directory.systemTemp.createTempSync('serie_auto_').path,
   );
 }

@@ -1,5 +1,5 @@
 // =====================================================================================
-//  RESPALDO ÚNICO DE SERIE JB — UN solo .json con TODO (las tres secciones)
+//  RESPALDO ÚNICO DE SERIE JB — UN solo .json con TODO (las cuatro secciones)
 // =====================================================================================
 //  Dos niveles (lo pidió Javier así):
 //    · el menú ☰ de cada sección exporta e importa el .json DE ESA SECCIÓN, como en su app suelta;
@@ -12,7 +12,9 @@
 //      { "type": "serie_jb_v1", "app": "...", "savedAt": ms,
 //        "trabajo":      { respaldo de Registro de Trabajo  — "boccanera_backup_v2" },
 //        "gastos":       { respaldo de Registro de Gastos   — "boccanera_gastos_v1" },
-//        "presupuestos": { respaldo de Presupuestos         — "boccanera_presupuestos_v1" } }
+//        "presupuestos": { respaldo de Presupuestos         — "boccanera_presupuestos_v1" },
+//        "calendario":   { respaldo de Calendario JB        — "calendario_jb_v1" } }
+//  (el Calendario entró en dic 2026: un respaldo de antes no lo trae y esa sección queda igual)
 //
 //  NOMBRE: «Serie JB - Respaldo AAAA-MM.json» (sin día ni hora): dentro del mes se reemplaza el
 //  mismo archivo; al cambiar de mes sale uno nuevo al lado.
@@ -40,6 +42,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../calendario/datos/agenda.dart' as ca;
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/respaldo.dart' as rg;
 import '../gastos/ui/acciones.dart' as ag;
@@ -73,18 +76,21 @@ class PartesSerie {
   rt.Respaldo? trabajo;
   rg.Respaldo? gastos;
   Base? presupuestos;
+  /// El respaldo del Calendario, tal cual (lo lee Agenda.importar, el lector de esa sección).
+  Map<String, dynamic>? calendario;
   int savedAt = 0;
   /// Las partes que el archivo TRAÍA pero no se pudieron leer (archivo dañado o editado a mano):
   /// esas secciones quedan como estaban y se avisa.
   final fallidas = <String>[];
 
-  bool get vacio => trabajo == null && gastos == null && presupuestos == null;
+  bool get vacio => trabajo == null && gastos == null && presupuestos == null && calendario == null;
 
   /// «165 jornadas · 265 movimientos · 14 presupuestos»
   String resumen() => [
         if (trabajo != null) _n(trabajo!.jobs.length, 'jornada', 'jornadas'),
         if (gastos != null) _n(gastos!.entries.length, 'movimiento', 'movimientos'),
         if (presupuestos != null) _n(presupuestos!.lista.length, 'presupuesto', 'presupuestos'),
+        if (calendario != null) _n(calendario!['eventos'] is List ? (calendario!['eventos'] as List).length : 0, 'cosa en el calendario', 'cosas en el calendario'),
       ].join(' · ');
 }
 
@@ -105,14 +111,22 @@ PartesSerie? leerRespaldoSerie(Object? d) {
   if (d['gastos'] != null && p.gastos == null) p.fallidas.add('Registro de Gastos');
   p.presupuestos = leerBase(d['presupuestos']);
   if (d['presupuestos'] != null && p.presupuestos == null) p.fallidas.add('Presupuestos');
+  final c = d['calendario'];
+  if (c is Map && c['type'] == ca.tipoRespaldo) {
+    p.calendario = Map<String, dynamic>.from(c);
+  } else if (c != null) {
+    p.fallidas.add('Calendario JB');
+  }
   return p;
 }
 
 class RespaldoSerie {
-  RespaldoSerie({required this.registro, required this.gastos, required this.editor, required this.prefs, required this.contextoDe});
+  RespaldoSerie({required this.registro, required this.gastos, required this.editor, this.agenda, required this.prefs, required this.contextoDe});
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
+  /// El Calendario (null en pruebas viejas).
+  final ca.Agenda? agenda;
   final PrefsSerie prefs;
   /// Lleva a una sección y devuelve el contexto de su navegador (para los respaldos viejos, que
   /// se importan con la ventana de siempre de esa sección).
@@ -127,6 +141,7 @@ class RespaldoSerie {
       'trabajo': jsonDecode(registro.respaldoTexto()),
       'gastos': jsonDecode(gastos.respaldoTexto()),
       'presupuestos': jsonDecode(editor.respaldoTexto()),
+      if (agenda != null) 'calendario': jsonDecode(agenda!.respaldoTexto()),
     };
     return const JsonEncoder.withIndent(' ').convert(d);
   }
@@ -136,18 +151,19 @@ class RespaldoSerie {
         _n(registro.jornadas.length, 'jornada', 'jornadas'),
         _n(gastos.entries.length, 'movimiento', 'movimientos'),
         _n(editor.lista.length, 'presupuesto', 'presupuestos'),
+        if (agenda != null) _n(agenda!.eventos.length, 'cosa en el calendario', 'cosas en el calendario'),
       ].join(' · ');
 
   // ── Exportar ────────────────────────────────────────────────────────────────
 
   Future<void> exportar(BuildContext context, {void Function(String)? avisar}) async {
-    await Future.wait([registro.guardarAhora(), gastos.guardarAhora(), editor.guardarAhora()].map((f) => f.then((_) {}, onError: (_) {})));
+    await Future.wait([registro.guardarAhora(), gastos.guardarAhora(), editor.guardarAhora(), if (agenda != null) agenda!.guardarAhora()].map((f) => f.then((_) {}, onError: (_) {})));
     if (!context.mounted) return;
     final texto = this.texto();
     // comprobación: se vuelve a leer entero, como lo haría «Importar» (las tres partes)
     final leido = leerRespaldoSerie(jsonDecode(texto));
     final esperado = leido?.resumen() ?? '';
-    if (leido == null || leido.trabajo == null || leido.gastos == null || leido.presupuestos == null) {
+    if (leido == null || leido.trabajo == null || leido.gastos == null || leido.presupuestos == null || (agenda != null && leido.calendario == null)) {
       await _dialogo(context, 'No se guardó el respaldo', 'Al comprobarlo, no se leía completo. Tus datos siguen guardados en la app. Probá de nuevo en un rato.');
       return;
     }
@@ -282,7 +298,7 @@ class RespaldoSerie {
       }
     }
     // si no, los respaldos viejos de cada app suelta, cada uno a su sección
-    final deTrabajo = <String>[], deGastos = <String>[];
+    final deTrabajo = <String>[], deGastos = <String>[], deCalendario = <String>[];
     final lectura = ap.Lectura();
     var invalidos = 0;
     for (final t in textos) {
@@ -294,6 +310,9 @@ class RespaldoSerie {
         deTrabajo.add(t);
       } else if (d is Map && d['type'] == rg.tipoRespaldo) {
         deGastos.add(t);
+      } else if (d is Map && d['type'] == ca.tipoRespaldo && agenda != null) {
+        // (un respaldo de Calendario JB: de la sección o de la app suelta)
+        deCalendario.add(t);
       } else {
         final antes = lectura.respaldos.length + lectura.sueltos.length;
         ap.leerContenido(lectura, t);
@@ -303,8 +322,8 @@ class RespaldoSerie {
         }
       }
     }
-    if (deTrabajo.isEmpty && deGastos.isEmpty && lectura.respaldos.isEmpty && lectura.sueltos.isEmpty) {
-      await _dialogo(context, 'No se importó nada', 'Ese archivo no es un respaldo de Serie JB (ni de Registro de Trabajo, Registro de Gastos o Presupuestos).');
+    if (deTrabajo.isEmpty && deGastos.isEmpty && deCalendario.isEmpty && lectura.respaldos.isEmpty && lectura.sueltos.isEmpty) {
+      await _dialogo(context, 'No se importó nada', 'Ese archivo no es un respaldo de Serie JB (ni de Registro de Trabajo, Registro de Gastos, Presupuestos o Calendario JB).');
       return;
     }
     for (final t in deTrabajo) {
@@ -317,6 +336,17 @@ class RespaldoSerie {
       if (c == null || !c.mounted) return;
       await ag.importarTexto(c, gastos, t);
     }
+    for (final t in deCalendario) {
+      final c = await contextoDe(Seccion.calendario);
+      if (c == null || !c.mounted) return;
+      try {
+        final r = agenda!.importar(t);
+        await agenda!.guardarAhora();
+        if (c.mounted) await _dialogo(c, 'Importación exitosa', 'Calendario JB: $r.');
+      } on FormatException catch (e) {
+        if (c.mounted) await _dialogo(c, 'No se importó', e.message);
+      }
+    }
     if (lectura.respaldos.isNotEmpty || lectura.sueltos.isNotEmpty) {
       lectura.invalidos += invalidos;
       final c = await contextoDe(Seccion.presupuestos);
@@ -325,19 +355,19 @@ class RespaldoSerie {
     }
   }
 
-  /// Carga un respaldo de Serie JB en las tres secciones, preguntando una sola vez.
+  /// Carga un respaldo de Serie JB en todas las secciones, preguntando una sola vez.
   Future<bool> importarSerie(BuildContext context, PartesSerie p) async {
     if (p.vacio) {
       await _dialogo(context, 'No se importó nada', 'El respaldo de Serie JB no tiene ninguna sección que se pueda leer.');
       return false;
     }
-    final hay = registro.jornadas.isNotEmpty || gastos.entries.isNotEmpty || editor.lista.isNotEmpty;
+    final hay = registro.jornadas.isNotEmpty || gastos.entries.isNotEmpty || editor.lista.isNotEmpty || (agenda?.eventos.isNotEmpty ?? false);
     String modo = 'replace';
     if (hay) {
       final m = await _elegir(
         context,
         'Importar respaldo de Serie JB',
-        'El respaldo tiene: ${p.resumen()}${p.savedAt > 0 ? '\n(guardado el ${_fecha(p.savedAt)})' : ''}.\nAhora tenés: ${resumenActual()}.\n\nSUMAR agrega lo que falte y actualiza lo que cambió, sin borrar nada.\nREEMPLAZAR TODO deja las tres secciones exactamente como el respaldo (antes, cada una guarda una copia interna de lo que tiene).',
+        'El respaldo tiene: ${p.resumen()}${p.savedAt > 0 ? '\n(guardado el ${_fecha(p.savedAt)})' : ''}.\nAhora tenés: ${resumenActual()}.\n\nSUMAR agrega lo que falte y actualiza lo que cambió, sin borrar nada.\nREEMPLAZAR TODO deja todas las secciones exactamente como el respaldo (antes, cada una guarda una copia interna de lo que tiene).',
         [('Cancelar', ''), ('Sumar a lo que tengo', 'merge'), ('Reemplazar todo', 'replace')],
       );
       if (m == null || m.isEmpty || !context.mounted) return false;
@@ -378,6 +408,18 @@ class RespaldoSerie {
       editor.importarBase(b, reemplazar: modo == 'replace' && !(b.lista.isEmpty && editor.lista.isNotEmpty));
       await editor.guardarAhora();
       hecho.add('Presupuestos: ${_n(b.lista.length, 'presupuesto', 'presupuestos')}');
+    }
+    // Calendario JB (un respaldo sin nada en el calendario no borra lo de ahora)
+    final k = p.calendario, a = agenda;
+    if (k != null && a != null) {
+      final vacio = !(k['eventos'] is List && (k['eventos'] as List).isNotEmpty) && a.eventos.isNotEmpty;
+      try {
+        a.importar(jsonEncode(k), reemplazar: modo == 'replace' && !vacio);
+        await a.guardarAhora();
+        hecho.add('Calendario JB: ${_n(k['eventos'] is List ? (k['eventos'] as List).length : 0, 'cosa', 'cosas')}');
+      } on FormatException catch (_) {
+        p.fallidas.add('Calendario JB');
+      }
     }
     if (!context.mounted) return true;
     final aviso = p.fallidas.isEmpty ? '' : '\n\nOJO: en el archivo, ${p.fallidas.join(' y ')} no se pudo leer (está dañado). Esa parte quedó como estaba, sin tocar.';

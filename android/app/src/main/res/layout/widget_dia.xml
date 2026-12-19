@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un día de la grilla: raya a la derecha y abajo (fondo «w_celda_*», lo elige el código), y adentro
+     el número (en un círculo azul si es hoy, con el día entero en azul suave) y sus cosas como chips. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/celda"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1">
+    <LinearLayout
+        android:id="@+id/contenido"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="1.5dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="1dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="1dp">
+        <TextView
+            android:id="@+id/numero"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:textColor="#FFFAFAFA"
+            android:textSize="12.5sp" />
+        <LinearLayout
+            android:id="@+id/chips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</FrameLayout>

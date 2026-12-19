@@ -7,7 +7,7 @@
 //    antes había pestañas arriba, se sacaron para que la PC sea igual que el celular). Es lo
 //    único que se le agregó a las pantallas de las apps: un renglón para saltar a la pantalla
 //    general o a otra sección. Muestra el número ámbar de avisos pendientes ([marcasSerie]).
-//    En la PC también se pasa con Ctrl + 1 / 2 / 3 / 4 (marco.dart, _teclasNav).
+//    En la PC también se pasa con Ctrl + 1 / 2 / 3 / 4 / 5 (marco.dart, _teclasNav).
 // =====================================================================================
 
 import 'package:flutter/material.dart';
@@ -29,7 +29,7 @@ class IconoSeccion extends StatelessWidget {
 /// ¿Se muestra la fila del menú? Adentro de Serie JB, en el celular y en la PC.
 bool get hayCambiarSeccion => serie != null;
 
-/// Fila «Serie JB» del menú ☰: Inicio · Trabajo · Gastos · Presupuestos.
+/// Fila «Serie JB» del menú ☰: Inicio · Trabajo · Gastos · Presupuestos · Calendario.
 class CambiarSeccion extends StatelessWidget {
   const CambiarSeccion({super.key, required this.aca, this.antes});
   /// La sección donde está este menú (queda marcada).
@@ -73,7 +73,7 @@ class CambiarSeccion extends StatelessWidget {
               const Spacer(),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Text('Ctrl + 1 · 2 · 3 · 4', style: TextStyle(fontFamily: 'Inter', fontSize: 10.5, fontWeight: FontWeight.w500, color: tenue.withValues(alpha: 0.8))),
+                child: Text('Ctrl + 1 · 2 · 3 · 4 · 5', style: TextStyle(fontFamily: 'Inter', fontSize: 10.5, fontWeight: FontWeight.w500, color: tenue.withValues(alpha: 0.8))),
               ),
             ],
           ]),
@@ -154,10 +154,10 @@ class _OpcionState extends State<_Opcion> {
                       ),
                   ]),
                   const SizedBox(height: 4),
-                  Text(s.corto,
+                  // (cinco en una fila: el nombre se achica un poco si no entra, nunca se corta)
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(s.corto,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: on || h ? FontWeight.w700 : FontWeight.w500, color: on || h ? (oscuro ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)) : widget.tenue)),
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: on || h ? FontWeight.w700 : FontWeight.w500, color: on || h ? (oscuro ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8)) : widget.tenue))),
                 ]),
               ),
             ),

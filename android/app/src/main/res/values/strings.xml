@@ -9,4 +9,7 @@
     <string name="largo_gastos">Registro de Gastos</string>
     <string name="corto_presupuestos">Presupuestos JB</string>
     <string name="largo_presupuestos">Presupuestos</string>
+    <string name="corto_calendario">Calendario JB</string>
+    <string name="largo_calendario">Calendario JB</string>
+    <string name="widget_descripcion">El mes con tus trabajos, cumpleaños y feriados</string>
 </resources>

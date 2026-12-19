@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo del widget (oscuro): el de la app, con el brillo azul del logo arriba a la izquierda. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><gradient android:angle="270" android:startColor="#FF17181D" android:endColor="#FF0B0C0F" /><corners android:radius="26dp" /></shape></item>
+    <item><shape android:shape="rectangle"><gradient android:type="radial" android:centerX="0.08" android:centerY="0.0" android:gradientRadius="70%p" android:startColor="#4D2563EB" android:endColor="#002563EB" /><corners android:radius="26dp" /></shape></item>
+    <item><shape android:shape="rectangle"><stroke android:width="1dp" android:color="#1FFFFFFF" /><corners android:radius="26dp" /></shape></item>
+</layer-list>

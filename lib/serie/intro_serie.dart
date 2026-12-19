@@ -1,19 +1,22 @@
 // =====================================================================================
 //  INTRO ANIMADA DE SERIE JB (al abrir la app general, no un acceso directo de una sección)
 // =====================================================================================
-//  Temática: un tablero eléctrico que se energiza y junta las tres apps en una.
+//  Temática: un tablero eléctrico que se energiza y junta las CUATRO apps en una (dic 2026: entró
+//  el Calendario).
 //    1. ENCENDIDO (0–0,5 s): aparece una grilla tenue y nace un resplandor azul en el centro. Desde
 //       los bordes de la pantalla se tienden «cables» (trazos en ángulo recto, como canalizaciones)
 //       hacia el centro, con sus nodos en las esquinas.
-//    2. LLEGAN LAS TRES APPS (0,4–1,6 s): los íconos de Trabajo, Gastos y Presupuestos viajan por
-//       tres de esos cables, cada uno precedido por un pulso de corriente que deja una estela, y al
-//       llegar sueltan una chispa. Por los otros cables corren pulsos más chicos.
-//    3. SE JUNTAN (1,5–2,4 s): cada ícono se vuelve una tarjeta (gris oscuro, gris claro, azul) y
-//       las tres se apilan en el centro como en el logo; detrás aparece el cuadro con su brillo.
+//    2. LLEGAN LAS CUATRO APPS (0,3–1,7 s): los íconos de Trabajo, Gastos, Presupuestos y
+//       Calendario viajan por cuatro de esos cables (uno desde cada lado), cada uno precedido por un
+//       pulso de corriente que deja una estela, y al llegar sueltan una chispa. Por los otros
+//       cables corren pulsos más chicos.
+//    3. SE JUNTAN (1,7–2,4 s): Trabajo, Gastos y Presupuestos se vuelven las tarjetas del logo
+//       (gris oscuro, gris claro, azul) y el Calendario vuela al centro y se funde en la azul;
+//       detrás aparece el cuadro con su brillo.
 //    4. SE ENERGIZA (2,3–3,0 s): el rayo se traza sobre la tarjeta azul y se enciende con un
 //       destello; saltan arcos eléctricos alrededor y una onda expansiva recorre la pantalla.
 //    5. TÍTULO (2,7–3,7 s): «Serie JB» aparece de izquierda a derecha con un brillo que lo cruza;
-//       después «Trabajo · Gastos · Presupuestos» (cada uno con su ícono) y la firma.
+//       después «Trabajo · Gastos · Presupuestos · Calendario» (cada uno con su ícono) y la firma.
 //    6. SALIDA (3,7–4,2 s): se desvanece con un leve acercamiento y queda la pantalla general.
 //  Dura 4,2 segundos (las de cada sección, unos 3). Un toque, un clic o cualquier tecla la
 //  ADELANTA (se desvanece en 0,3 s).
@@ -42,7 +45,12 @@ const _azulClaro = Color(0xFF93C5FD);
 /// Duración de la intro de Serie JB, en segundos.
 const duracionIntroSerie = 4.2;
 
-const _secciones = [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos];
+const _secciones = [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos, Seccion.calendario];
+
+/// Cuándo sale cada app por su cable y cuánto tarda en llegar (fracción de la intro): las cuatro
+/// llegan antes de 0,40, cuando se vuelven tarjetas.
+double _salida(int i) => 0.08 + i * 0.05;
+const _viaje = 0.17;
 
 class IntroSerie extends StatefulWidget {
   const IntroSerie({super.key, required this.oscuro, required this.alTerminar, this.fijo});
@@ -179,19 +187,21 @@ class _Circuito {
     centro = Offset(w / 2, h / 2 - m * (celular ? 0.11 : 0.09));
     lado = m * (celular ? 0.34 : 0.25);
     final r = lado * 1.18;
-    // adónde llega cada app (alrededor del logo): Trabajo a la izquierda, Gastos arriba a la
-    // derecha, Presupuestos abajo a la derecha
+    // adónde llega cada app (alrededor del logo): Trabajo arriba a la izquierda, Gastos arriba a la
+    // derecha, Presupuestos abajo a la derecha y el Calendario abajo a la izquierda
     llegadas = [
-      centro + Offset(-r * 1.05, -r * 0.05),
-      centro + Offset(r * 0.78, -r * 0.62),
-      centro + Offset(r * 0.78, r * 0.62),
+      centro + Offset(-r * 0.92, -r * 0.6),
+      centro + Offset(r * 0.82, -r * 0.62),
+      centro + Offset(r * 0.82, r * 0.62),
+      centro + Offset(-r * 0.92, r * 0.6),
     ];
-    // los tres cables principales: desde un borde, en ángulo recto, hasta la llegada
-    final p0 = llegadas[0], p1 = llegadas[1], p2 = llegadas[2];
+    // los cuatro cables principales: desde un borde, en ángulo recto, hasta la llegada
+    final p0 = llegadas[0], p1 = llegadas[1], p2 = llegadas[2], p3 = llegadas[3];
     principales = [
-      _cable([Offset(-20, h * 0.78), Offset(w * 0.12, h * 0.78), Offset(w * 0.12, p0.dy), p0]),
+      _cable([Offset(-20, h * 0.16), Offset(w * 0.12, h * 0.16), Offset(w * 0.12, p0.dy), p0]),
       _cable([Offset(w * 0.86, -20), Offset(w * 0.86, h * 0.10), Offset(p1.dx, h * 0.10), p1]),
       _cable([Offset(w + 20, h * 0.86), Offset(w * 0.80, h * 0.86), Offset(w * 0.80, p2.dy), p2]),
+      _cable([Offset(w * 0.18, h + 20), Offset(w * 0.18, h * 0.9), Offset(w * 0.08, h * 0.9), Offset(w * 0.08, p3.dy), p3]),
     ];
     // cables de adorno (más tenues), desde los bordes hacia un anillo alrededor del centro
     final rr = lado * 1.9;
@@ -253,16 +263,17 @@ class _Escena extends StatelessWidget {
     final tenue = oscuro ? const Color(0xFFA1A1AA) : const Color(0xFF71717A);
     final m = c.m;
 
-    // ── los íconos de las tres apps, viajando por sus cables ──
+    // ── los íconos de las cuatro apps, viajando por sus cables ──
     final tamIcono = c.lado * 0.5;
     final iconos = <Widget>[];
-    for (var i = 0; i < 3; i++) {
-      final desde = 0.10 + i * 0.07;
-      final e = Curves.easeInOutCubic.transform(_seg(t, desde, desde + 0.24));
-      final seVa = _seg(t, 0.38, 0.45); // se vuelve tarjeta
+    for (var i = 0; i < _secciones.length; i++) {
+      final desde = _salida(i);
+      final e = Curves.easeInOutCubic.transform(_seg(t, desde, desde + _viaje));
+      final seVa = _seg(t, 0.40, 0.47); // se vuelve tarjeta (el Calendario: vuela al centro)
       if (e <= 0 || seVa >= 1) continue;
-      final p = c.principales[i].punto(e);
-      final llego = _seg(t, desde + 0.24, desde + 0.30);
+      var p = c.principales[i].punto(e);
+      if (i == 3) p = Offset.lerp(p, c.centro, Curves.easeInCubic.transform(seVa))!;
+      final llego = _seg(t, desde + _viaje, desde + _viaje + 0.06);
       final escala = 0.75 + 0.25 * Curves.easeOutBack.transform(llego);
       iconos.add(Positioned(
         left: p.dx - tamIcono / 2,
@@ -288,7 +299,7 @@ class _Escena extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Image.asset(imagenDe(_secciones[i]), width: tamTit * 0.34, height: tamTit * 0.34, filterQuality: FilterQuality.medium),
             SizedBox(width: tamTit * 0.09),
-            Text(['TRABAJO', 'GASTOS', 'PRESUPUESTOS'][i], style: TextStyle(fontFamily: 'Inter', fontSize: tamTit * 0.22, fontWeight: FontWeight.w700, letterSpacing: tamTit * 0.035, color: tenue, decoration: TextDecoration.none)),
+            Text(['TRABAJO', 'GASTOS', 'PRESUPUESTOS', 'CALENDARIO'][i], style: TextStyle(fontFamily: 'Inter', fontSize: tamTit * 0.22, fontWeight: FontWeight.w700, letterSpacing: tamTit * 0.035, color: tenue, decoration: TextDecoration.none)),
           ]),
         ),
       );
@@ -349,7 +360,7 @@ class _Escena extends StatelessWidget {
             ),
           ),
         ),
-        // «Trabajo · Gastos · Presupuestos», cada uno con su ícono
+        // «Trabajo · Gastos · Presupuestos · Calendario», cada uno con su ícono
         Positioned(
           left: 8,
           right: 8,
@@ -362,6 +373,8 @@ class _Escena extends StatelessWidget {
               chip(1, 0.78),
               punto(0.81),
               chip(2, 0.82),
+              punto(0.85),
+              chip(3, 0.86),
             ]),
           ),
         ),
@@ -427,26 +440,26 @@ class _PintorFondo extends CustomPainter {
       final fp = _seg(t, 0.28 + i * 0.03, 0.52 + i * 0.03);
       if (fp > 0 && fp < 1) _pulso(canvas, cab, fp, m * 0.0045, 0.12, 0.7 * apaga);
     }
-    // 4. los tres cables principales, más marcados, con el pulso que trae cada app
+    // 4. los cuatro cables principales, más marcados, con el pulso que trae cada app
     final pp = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1.4, m * 0.0028)
       ..strokeJoin = StrokeJoin.round
       ..color = _azul.withValues(alpha: (oscuro ? 0.5 : 0.4) * apaga);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < c.principales.length; i++) {
       final cab = c.principales[i];
-      final desde = 0.10 + i * 0.07;
-      final f = Curves.easeOutCubic.transform(_seg(t, 0.03 + i * 0.03, desde + 0.12));
+      final desde = _salida(i);
+      final f = Curves.easeOutCubic.transform(_seg(t, 0.02 + i * 0.025, desde + 0.10));
       if (f <= 0) continue;
       canvas.drawPath(cab.hasta(f), pp);
       for (final q in cab.puntos.skip(1).take(cab.puntos.length - 2)) {
         canvas.drawCircle(q, m * 0.005 * f, Paint()..color = _azul.withValues(alpha: 0.7 * apaga));
       }
       // el pulso va un poco delante del ícono
-      final e = Curves.easeInOutCubic.transform(_seg(t, desde, desde + 0.24));
+      final e = Curves.easeInOutCubic.transform(_seg(t, desde, desde + _viaje));
       if (e > 0 && e < 1) _pulso(canvas, cab, math.min(1, e + 0.04), m * 0.008, 0.22, 1);
       // chispa al llegar
-      final ch = _seg(t, desde + 0.24, desde + 0.34);
+      final ch = _seg(t, desde + _viaje, desde + _viaje + 0.1);
       if (ch > 0 && ch < 1) _chispas(canvas, c.llegadas[i], m * 0.09, ch, i * 17);
     }
   }
@@ -490,7 +503,8 @@ class _PintorFondo extends CustomPainter {
   bool shouldRepaint(_PintorFondo o) => o.t != t || o.oscuro != oscuro || o.c != c;
 }
 
-/// El logo armándose: las tres tarjetas que llegan y se apilan, el cuadro detrás, el rayo que se
+/// El logo armándose: las tres tarjetas del logo (Trabajo, Gastos, Presupuestos; el Calendario
+/// se funde en el centro) que llegan y se apilan, el cuadro detrás, el rayo que se
 /// traza y se enciende, los arcos eléctricos y la onda expansiva.
 class _PintorLogo extends CustomPainter {
   _PintorLogo({required this.t, required this.c, required this.oscuro});
@@ -506,7 +520,7 @@ class _PintorLogo extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final aparecen = _seg(t, 0.38, 0.45);
+    final aparecen = _seg(t, 0.40, 0.47);
     if (aparecen <= 0) return;
     final k = c.lado / 64;
     final o = c.centro - Offset(c.lado / 2, c.lado / 2);
@@ -530,7 +544,7 @@ class _PintorLogo extends CustomPainter {
 
     // 2. las tres tarjetas: salen de donde llegó cada app y se apilan (atrás la gris oscura)
     for (var i = 0; i < 3; i++) {
-      final desde = 0.40 + i * 0.035;
+      final desde = 0.41 + i * 0.03;
       final e = Curves.easeInOutCubic.transform(_seg(t, desde, desde + 0.14));
       final destino = c.tarjeta(i);
       final tamIcono = c.lado * 0.5;

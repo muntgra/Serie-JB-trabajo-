@@ -35,6 +35,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../gastos/datos/gastos.dart';
+import '../calendario/datos/agenda.dart' as ca;
 import '../presupuestos/datos/editor.dart';
 import '../trabajo/datos/registro.dart';
 import 'respaldo_serie.dart' show tipoRespaldoSerie;
@@ -56,10 +57,12 @@ String carpetaRespaldoAuto() {
 RespaldoAuto? respaldoAutoSerie;
 
 class RespaldoAuto {
-  RespaldoAuto({required this.registro, required this.gastos, required this.editor, String? carpeta, this.demora = const Duration(seconds: 3)}) : carpeta = carpeta ?? carpetaRespaldoAuto();
+  RespaldoAuto({required this.registro, required this.gastos, required this.editor, this.agenda, String? carpeta, this.demora = const Duration(seconds: 3)}) : carpeta = carpeta ?? carpetaRespaldoAuto();
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
+  /// El Calendario (null en pruebas viejas).
+  final ca.Agenda? agenda;
   final String carpeta;
   final Duration demora;
 
@@ -82,6 +85,7 @@ class RespaldoAuto {
     registro.addListener(_cambio);
     gastos.addListener(_cambio);
     editor.addListener(_cambio);
+    agenda?.addListener(_cambio);
     // (al abrir: si no hay respaldo automático todavía o quedó viejo, se arma uno)
     _cambio();
   }
@@ -93,6 +97,7 @@ class RespaldoAuto {
     registro.removeListener(_cambio);
     gastos.removeListener(_cambio);
     editor.removeListener(_cambio);
+    agenda?.removeListener(_cambio);
   }
 
   void _cambio() {
@@ -115,6 +120,7 @@ class RespaldoAuto {
         'trabajo': jsonDecode(registro.respaldoTexto()),
         'gastos': jsonDecode(gastos.respaldoTexto()),
         'presupuestos': jsonDecode(editor.respaldoTexto()),
+        if (agenda != null) 'calendario': jsonDecode(agenda!.respaldoTexto()),
       };
       final huella = sha256.convert(utf8.encode(jsonEncode(_sinHoras(partes)))).toString();
       if (huella == _huella && archivo.existsSync()) return false;
@@ -173,7 +179,7 @@ class RespaldoAuto {
       if (!archivo.existsSync()) return null;
       final d = jsonDecode(archivo.readAsStringSync());
       if (d is! Map) return null;
-      return _cuenta({'trabajo': d['trabajo'], 'gastos': d['gastos'], 'presupuestos': d['presupuestos']});
+      return _cuenta({'trabajo': d['trabajo'], 'gastos': d['gastos'], 'presupuestos': d['presupuestos'], 'calendario': d['calendario']});
     } catch (_) {
       return null;
     }
@@ -211,13 +217,13 @@ String get leemeRespaldoAuto => _leeme;
 const _leeme = '''RESPALDO AUTOMÁTICO DE SERIE JB (Trabajo)
 ==========================================
 
-Esta carpeta la llena Serie JB sola, cada vez que cambiás algo (en cualquiera de las tres
+Esta carpeta la llena Serie JB sola, cada vez que cambiás algo (en cualquiera de las
 secciones: Registro de Trabajo, Registro de Gastos y Presupuestos).
 
   · «Serie JB - Respaldo automático.json»  →  SIEMPRE lo último.
   · «Serie JB - AAAA-MM-DD.json»            →  cómo quedó cada día (los últimos 30 días).
 
-Cada archivo tiene TODO (las tres secciones). Podés copiarlo a un pendrive o a la nube por las
+Cada archivo tiene TODO (todas las secciones). Podés copiarlo a un pendrive o a la nube por las
 dudas. Para usarlo: Serie JB → pantalla general → Respaldo → Importar respaldo, y elegí el
 archivo.
 

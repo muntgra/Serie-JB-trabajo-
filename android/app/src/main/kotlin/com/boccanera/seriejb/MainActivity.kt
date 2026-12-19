@@ -1,11 +1,16 @@
 package com.boccanera.seriejb
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.app.ActivityCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,6 +40,17 @@ import io.flutter.plugin.common.MethodChannel
 //     · «reemplazar»: escribe directo sobre el respaldo del mes guardado antes (sin preguntar
 //       dónde). Si ya no existe o Android no deja, da error y Dart vuelve a «guardar».
 //
+//  5. CALENDARIO JB (dic 2026; lo nativo del Calendario está en Motor.kt, ServicioCalendario.kt,
+//     WidgetCalendario.kt, CalendarioGoogle.kt y ArranqueReceiver.kt):
+//     · MOTOR COMPARTIDO: la pantalla usa el motor de Flutter que queda siempre vivo (Motor.kt) y
+//       NO lo destruye al cerrarse: así los avisos, el widget, Gemini y la sincronización siguen
+//       de fondo (como la música). Si la pantalla se abre de nuevo con el motor ya andando, Dart no
+//       vuelve a arrancar: se le avisa con «abrir» qué sección pidió el ícono.
+//     · WIDGET: un toque en un día (o el +) abre la sección Calendario y se lo pasa a Dart
+//       (Motor.pedir).
+//     · canales «calendariojb/guardar_como» (el .json del Calendario) y «calendariojb/actividad»
+//       (el cartel de Android para leer el calendario de Google).
+//
 //  4. «MANDAR A LA IA» (canal "seriejb/compartir"): el «Compartir» de Android con el prompt entero,
 //     como texto («texto») o como archivo .txt («archivo», ArchivoCompartido.kt: llega siempre entero).
 //  El resto de la app es Flutter.
@@ -48,11 +64,38 @@ class MainActivity : FlutterActivity() {
     /// true = el pedido de «Guardar como» en curso es el respaldo de Serie JB (devuelve {nombre, uri}).
     private var esRespaldo = false
 
+    private val pedidoPermiso = 47325
+    private var resultadoPermiso: MethodChannel.Result? = null
+    /// true si el motor ya estaba andando al abrir esta pantalla (ver onCreate).
+    private var motorViejo = false
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        motorViejo = Motor.existe()
+        return Motor.obtener(context)
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) delWidget(intent)
+        // (el motor ya corría —la app seguía viva de fondo—: Dart no vuelve a preguntar «inicial»,
+        //  así que se le dice ahora qué sección pidió el ícono)
+        if (motorViejo) seccionDe(intent)?.let { canalSerie?.invokeMethod("abrir", it) }
+    }
+
+    private fun delWidget(i: Intent?) {
+        if (i == null || !(i.hasExtra("dia") || i.hasExtra("nuevo"))) return
+        Motor.pedir(i.getStringExtra("dia"), i.getBooleanExtra("nuevo", false))
+        i.removeExtra("dia")
+        i.removeExtra("nuevo")
+    }
+
     /// La sección del ícono (alias) o del atajo con que se abrió; null si fue un link u otra cosa.
     private fun seccionDe(intent: Intent?): String? {
         if (intent == null) return null
         intent.getStringExtra("seccion")?.let { s ->
-            if (s == "trabajo" || s == "gastos" || s == "presupuestos" || s == "inicio") return s
+            if (s == "trabajo" || s == "gastos" || s == "presupuestos" || s == "calendario" || s == "inicio") return s
         }
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) return null
         val clase = intent.component?.className ?: return "inicio"
@@ -60,6 +103,7 @@ class MainActivity : FlutterActivity() {
             clase.endsWith(".Trabajo") -> "trabajo"
             clase.endsWith(".Gastos") -> "gastos"
             clase.endsWith(".Presupuestos") -> "presupuestos"
+            clase.endsWith(".Calendario") -> "calendario"
             else -> "inicio"
         }
     }
@@ -67,6 +111,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        delWidget(intent)
         val s = seccionDe(intent) ?: return
         canalSerie?.invokeMethod("abrir", s)
     }
@@ -78,7 +123,7 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "inicial") result.success(seccionDe(intent)) else result.notImplemented()
             }
         }
-        for (canal in listOf("registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como")) {
+        for (canal in listOf("registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como", "calendariojb/guardar_como")) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, canal).setMethodCallHandler { call, result -> guardarComo(call, result, false) }
         }
         // «Mandar a la IA»: el prompt va directo a la app elegida (sin portapapeles: lib/serie/compartir.dart)
@@ -121,6 +166,14 @@ class MainActivity : FlutterActivity() {
                 result.success(false)
             }
         }
+        // Calendario: el permiso de Android para leer el calendario de Google (lo de Gemini)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "calendariojb/actividad").setMethodCallHandler { call, result ->
+            if (call.method != "pedirPermisoCalendario") return@setMethodCallHandler result.notImplemented()
+            if (Motor.hayPermiso(applicationContext)) return@setMethodCallHandler result.success(true)
+            resultadoPermiso?.success(false)
+            resultadoPermiso = result
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), pedidoPermiso)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/respaldo").setMethodCallHandler { call, result ->
             when (call.method) {
                 "guardar" -> guardarComo(call, result, true)
@@ -128,6 +181,25 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    // La pantalla se cierra pero el motor sigue (Motor.kt): se sueltan los canales que dependen de
+    // ESTA pantalla (los vuelve a poner la próxima que se abra).
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        val m = flutterEngine.dartExecutor.binaryMessenger
+        for (canal in listOf("seriejb/abrir", "registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como", "calendariojb/guardar_como", "seriejb/compartir", "calendariojb/actividad", "seriejb/respaldo")) {
+            MethodChannel(m, canal).setMethodCallHandler(null)
+        }
+        canalSerie = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != pedidoPermiso) return
+        val r = resultadoPermiso
+        resultadoPermiso = null
+        r?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
     }
 
     private fun guardarComo(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result, respaldo: Boolean) {

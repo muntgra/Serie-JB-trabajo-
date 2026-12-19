@@ -1,4 +1,4 @@
-// CAPTURAS DE PANTALLA DE SERIE JB (para revisar a ojo): la pantalla general y las tres secciones
+// CAPTURAS DE PANTALLA DE SERIE JB (para revisar a ojo): la pantalla general y las cuatro secciones
 // adentro del marco, en la PC y en el celular (las dos con la fila «Serie JB» arriba del menú
 // ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
 // --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
@@ -106,12 +106,17 @@ void main() {
       await t.pumpWidget(serieInventada(inicial: Seccion.inicio, modo: modo));
       await asentar(t);
       await foto(t, 'S01-$m-pc-general');
-      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos].indexed) {
+      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos, Seccion.calendario].indexed) {
         serie!.irA(s);
         await asentar(t);
         await foto(t, 'S0${i + 2}-$m-pc-${s.clave}');
         // el menú ☰ de la sección en la PC: arriba de todo, la fila «Serie JB» (como en el celular)
-        final menu = find.byTooltip(s == Seccion.trabajo ? 'Gestión y Entornos' : s == Seccion.gastos ? 'Menú' : 'Menú (también arrastrando desde el borde izquierdo)');
+        final menu = find.byTooltip(switch (s) {
+          Seccion.trabajo => 'Gestión y Entornos',
+          Seccion.gastos => 'Menú',
+          Seccion.calendario => 'Menú (Gestión y Datos)',
+          _ => 'Menú (también arrastrando desde el borde izquierdo)',
+        });
         if (menu.evaluate().isEmpty) {
           errores.add('${s.clave} PC $modo: no encontré el botón ☰');
           continue;
@@ -124,7 +129,7 @@ void main() {
           errores.add('${s.clave} PC $modo: el menú no tiene la fila «Serie JB»');
           continue;
         }
-        final destino = s == Seccion.presupuestos ? Seccion.trabajo : Seccion.values[s.index + 1];
+        final destino = s == Seccion.calendario ? Seccion.trabajo : Seccion.values[s.index + 1];
         await t.tap(find.descendant(of: fila, matching: find.text(destino.corto)));
         await asentar(t);
         if (serie!.actual != destino) errores.add('${s.clave} PC $modo: la fila del menú no llevó a ${destino.clave}');
@@ -149,12 +154,16 @@ void main() {
       await t.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
       await asentar(t);
       await foto(t, 'C02-$m-celular-general-abajo');
-      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos].indexed) {
+      for (final (i, s) in [Seccion.trabajo, Seccion.gastos, Seccion.presupuestos, Seccion.calendario].indexed) {
         serie!.irA(s);
         await asentar(t);
         await foto(t, 'C0${3 + 2 * i}-$m-celular-${s.clave}');
         // el menú ☰ de la sección (arriba a la izquierda), con la fila «Serie JB»
-        await t.tapAt(s == Seccion.presupuestos ? const Offset(26, 28) : const Offset(30, 46));
+        if (s == Seccion.calendario) {
+          await t.tap(find.byTooltip('Menú').first);
+        } else {
+          await t.tapAt(s == Seccion.presupuestos ? const Offset(26, 28) : const Offset(30, 46));
+        }
         await asentar(t);
         await foto(t, 'C0${4 + 2 * i}-$m-celular-${s.clave}-menu');
         if (find.byType(CambiarSeccion).evaluate().isEmpty) errores.add('${s.clave} $modo: no se abrió el menú con la fila «Serie JB»');

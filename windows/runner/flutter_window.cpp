@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <mmsystem.h>
+
 #include <optional>
 #include <string>
 
@@ -66,13 +68,38 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         if (call.method_name() == "aviso") {
           std::string titulo, texto;
+          bool fuerte = false;
           if (const auto* m = std::get_if<flutter::EncodableMap>(call.arguments())) {
             auto t = m->find(flutter::EncodableValue("titulo"));
             auto x = m->find(flutter::EncodableValue("texto"));
+            auto f = m->find(flutter::EncodableValue("fuerte"));
             if (t != m->end()) if (const auto* v = std::get_if<std::string>(&t->second)) titulo = *v;
             if (x != m->end()) if (const auto* v = std::get_if<std::string>(&x->second)) texto = *v;
+            if (f != m->end()) if (const auto* v = std::get_if<bool>(&f->second)) fuerte = *v;
           }
-          AvisoBandeja(Ancho(titulo), Ancho(texto));
+          AvisoBandeja(Ancho(titulo), Ancho(texto), fuerte);
+          result->Success();
+        } else if (call.method_name() == "alarma") {
+          // AVISO DEL CALENDARIO (pedido de Javier: «que suene de todo»): suena la alarma de
+          // Windows en bucle (hasta «callar» o un minuto, lo corta Dart: lib/calendario/ui/
+          // alerta.dart) y el botón de la barra de tareas titila hasta que se mira la ventana.
+          const wchar_t* sonidos[] = {L"C:\\Windows\\Media\\Alarm01.wav", L"C:\\Windows\\Media\\Alarm02.wav", L"C:\\Windows\\Media\\Windows Notify Calendar.wav"};
+          bool sono = false;
+          for (const auto* snd : sonidos) {
+            if (::GetFileAttributesW(snd) != INVALID_FILE_ATTRIBUTES) {
+              sono = ::PlaySoundW(snd, nullptr, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT) != FALSE;
+              if (sono) break;
+            }
+          }
+          if (!sono) ::PlaySoundW(L"SystemExclamation", nullptr, SND_ALIAS | SND_ASYNC);
+          FLASHWINFO fw{};
+          fw.cbSize = sizeof(fw);
+          fw.hwnd = GetHandle();
+          fw.dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG;
+          ::FlashWindowEx(&fw);
+          result->Success();
+        } else if (call.method_name() == "callar") {
+          ::PlaySoundW(nullptr, nullptr, 0);
           result->Success();
         } else {
           result->NotImplemented();
@@ -221,11 +248,13 @@ void FlutterWindow::MenuBandeja() {
   if (elegido == kSalir) bandeja_channel_->InvokeMethod("salir", nullptr);
 }
 
-void FlutterWindow::AvisoBandeja(const std::wstring& titulo, const std::wstring& texto) {
+void FlutterWindow::AvisoBandeja(const std::wstring& titulo, const std::wstring& texto, bool fuerte) {
   if (!bandeja_puesta_) return;
   NOTIFYICONDATAW n = bandeja_;
   n.uFlags = NIF_INFO;
-  n.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  // (los avisos del Calendario —«fuerte»— van como advertencia grande y sin respetar el «no
+  //  molestar»: Javier pidió que se vean sí o sí)
+  n.dwInfoFlags = fuerte ? (NIIF_WARNING | NIIF_LARGE_ICON) : (NIIF_INFO | NIIF_RESPECT_QUIET_TIME);
   wcsncpy_s(n.szInfoTitle, titulo.c_str(), _TRUNCATE);
   wcsncpy_s(n.szInfo, texto.c_str(), _TRUNCATE);
   ::Shell_NotifyIconW(NIM_MODIFY, &n);

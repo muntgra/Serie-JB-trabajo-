@@ -8,8 +8,9 @@
 //      cada sección sigue en su menú ☰) y la apariencia de esta pantalla (Automático / Claro /
 //      Oscuro). Quedan a mano sin ocupar lugar.
 //    · SALUDO y el resumen del mes, en una línea.
-//    · LAS TRES SECCIONES: una tarjeta cada una, con su número del mes bien grande (jornadas,
-//      saldo, presupuestos esperando respuesta). Tocarla lleva a esa sección.
+//    · LAS SECCIONES: una tarjeta cada una, con su número del mes bien grande (jornadas,
+//      saldo, presupuestos esperando respuesta, trabajos agendados por hacer). Tocarla lleva a esa
+//      sección. (El Calendario entró en dic 2026.)
 //    · COMPARTIDO POR LAS TRES: la sincronización con el celular (UNA para las tres:
 //      lib/serie/sincro_serie.dart), los contactos y los lugares frecuentes (los mismos en Trabajo
 //      y Presupuestos: lib/serie/frecuentes_serie.dart; se editan acá, con las ventanas completas).
@@ -23,6 +24,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../calendario/datos/agenda.dart' as ca;
+import '../calendario/datos/modelo.dart' as cm show TipoEvento;
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/util.dart' as ug show money, moneyShort;
 import '../presupuestos/datos/editor.dart';
@@ -79,10 +82,12 @@ String fechaCorta(String iso) {
 }
 
 class InicioSerie extends StatelessWidget {
-  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, required this.avisos, this.sincro, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto, this.alVerTrabajos, this.alVerPresupuestos});
+  const InicioSerie({super.key, required this.registro, required this.gastos, required this.editor, this.agenda, required this.avisos, this.sincro, required this.modoTema, required this.alCambiarTema, required this.alAnotar, required this.alPresupuesto, this.alVerTrabajos, this.alVerPresupuestos});
   final Registro registro;
   final Gastos gastos;
   final Editor editor;
+  /// Calendario JB (null en pruebas viejas: entonces no hay tarjeta).
+  final ca.Agenda? agenda;
   final AvisosSerie avisos;
   /// La sincronización única (null en las pruebas sin red).
   final SincroSerie? sincro;
@@ -112,7 +117,7 @@ class InicioSerie extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.fondo,
       body: ListenableBuilder(
-        listenable: Listenable.merge([registro, gastos, editor, avisos, ?sincro]),
+        listenable: Listenable.merge([registro, gastos, editor, ?agenda, avisos, ?sincro]),
         builder: (c, _) => LayoutBuilder(builder: (c, cons) {
           final angosto = cons.maxWidth < 720;
           final hoy = DateTime.now();
@@ -158,6 +163,7 @@ class InicioSerie extends StatelessWidget {
               detalle: borradores > 0 ? _plural(borradores, 'borrador por mandar', 'borradores por mandar') : (editor.lista.isEmpty ? 'Todavía no hay ninguno' : 'Ninguno por mandar'),
               avisos: lista.where((a) => a.tipo == TipoAviso.presupuesto).length,
             ),
+            if (agenda != null) _tarjetaCalendario(agenda!, angosto, nombreMes),
           ];
 
           final saludo = hoy.hour < 6 ? 'Buenas noches' : (hoy.hour < 13 ? 'Buen día' : (hoy.hour < 20 ? 'Buenas tardes' : 'Buenas noches'));
@@ -196,27 +202,35 @@ class InicioSerie extends StatelessWidget {
                       Text('$saludo, Javier', style: _ts(angosto ? 26 : 34, w: FontWeight.w800, c: p.fuerte, ls: -0.8, h: 1.15)),
                       const SizedBox(height: 6),
                       Text(
-                        lista.isEmpty ? 'Todo en orden entre tus tres secciones.' : 'Hay ${_plural(lista.length, 'cosa', 'cosas')} para revisar entre tus secciones.',
+                        lista.isEmpty ? 'Todo en orden entre tus secciones.' : 'Hay ${_plural(lista.length, 'cosa', 'cosas')} para revisar entre tus secciones.',
                         style: _ts(angosto ? 14 : 15.5, c: p.tenue, h: 1.4),
                       ),
                       SizedBox(height: angosto ? 20 : 30),
-                      // ── Las tres secciones ──
+                      // ── Las secciones (PC: cuatro en una fila si entran; si no, de a dos) ──
                       if (angosto)
                         Column(children: [
                           for (final t in tarjetas) Padding(padding: const EdgeInsets.only(bottom: 10), child: t),
                         ])
                       else
-                        IntrinsicHeight(
-                          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                            for (var i = 0; i < tarjetas.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 16),
-                              Expanded(child: tarjetas[i]),
+                        Builder(builder: (_) {
+                          final porFila = cons.maxWidth >= 1040 || tarjetas.length < 4 ? tarjetas.length : 2;
+                          return Column(children: [
+                            for (var f = 0; f < tarjetas.length; f += porFila) ...[
+                              if (f > 0) const SizedBox(height: 16),
+                              IntrinsicHeight(
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                  for (var i = f; i < f + porFila && i < tarjetas.length; i++) ...[
+                                    if (i > f) const SizedBox(width: 16),
+                                    Expanded(child: tarjetas[i]),
+                                  ],
+                                ]),
+                              ),
                             ],
-                          ]),
-                        ),
+                          ]);
+                        }),
                       SizedBox(height: angosto ? 26 : 36),
-                      // ── Lo compartido por las tres ──
-                      Text('Compartido por las tres', style: _ts(angosto ? 16 : 17, w: FontWeight.w800, c: p.fuerte, ls: -0.2)),
+                      // ── Lo compartido por todas ──
+                      Text('Compartido por todas', style: _ts(angosto ? 16 : 17, w: FontWeight.w800, c: p.fuerte, ls: -0.2)),
                       const SizedBox(height: 12),
                       Builder(builder: (c) {
                         final s = sincro;
@@ -235,7 +249,7 @@ class InicioSerie extends StatelessWidget {
                             icono: Ic.grupo,
                             color: const Color(0xFFA855F7),
                             titulo: 'Contactos',
-                            sub: '${_plural(editor.contactos.length, 'contacto', 'contactos')} · Trabajo y Presupuestos',
+                            sub: '${_plural(editor.contactos.length, 'contacto', 'contactos')} · ${agenda != null ? 'Trabajo, Presupuestos y Calendario' : 'Trabajo y Presupuestos'}',
                             angosto: angosto,
                             alTocar: () => abrirContactos(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: true)),
                           ),
@@ -243,21 +257,21 @@ class InicioSerie extends StatelessWidget {
                             icono: Ic.pin,
                             color: const Color(0xFF10B981),
                             titulo: 'Lugares frecuentes',
-                            sub: '${_plural(editor.lugares.length, 'lugar', 'lugares')} · Trabajo y Presupuestos',
+                            sub: '${_plural(editor.lugares.length, 'lugar', 'lugares')} · ${agenda != null ? 'Trabajo, Presupuestos y Calendario' : 'Trabajo y Presupuestos'}',
                             angosto: angosto,
                             alTocar: () => abrirLugares(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: false)),
                           ),
-                          // la papelera de las tres secciones juntas (lib/serie/papelera_serie.dart)
+                          // la papelera de todas las secciones juntas (lib/serie/papelera_serie.dart)
                           Builder(builder: (_) {
-                            final nT = registro.papelera().length, nG = gastos.papelera().length, nP = editor.enPapelera;
-                            final total = nT + nG + nP;
+                            final nT = registro.papelera().length, nG = gastos.papelera().length, nP = editor.enPapelera, nC = agenda?.papelera().length ?? 0;
+                            final total = nT + nG + nP + nC;
                             return _Mosaico(
                               icono: IcG.trash,
                               color: const Color(0xFFEF4444),
                               titulo: 'Papelera',
-                              sub: total == 0 ? 'Vacía · las tres secciones' : '${_plural(total, 'cosa borrada', 'cosas borradas')} · se pueden restaurar',
+                              sub: total == 0 ? 'Vacía · todas las secciones' : '${_plural(total, 'cosa borrada', 'cosas borradas')} · se pueden restaurar',
                               angosto: angosto,
-                              alTocar: () => abrirPapeleraSerie(context, registro, gastos, editor),
+                              alTocar: () => abrirPapeleraSerie(context, registro, gastos, editor, agenda),
                             );
                           }),
                         ];
@@ -292,7 +306,7 @@ class InicioSerie extends StatelessWidget {
                       Text(
                         esCelular
                             ? 'Cada sección tiene además su propio ícono. Para pasar de una a otra: la fila «Serie JB» arriba de todo en el menú de cada sección.'
-                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: la fila «Serie JB» arriba del menú ☰ de cada sección, Ctrl + 1 · 2 · 3 · 4, o los botones Atrás / Adelante del mouse.',
+                            : 'Cada sección tiene además su acceso directo. Para pasar de una a otra: la fila «Serie JB» arriba del menú ☰ de cada sección, Ctrl + 1 · 2 · 3 · 4 · 5, o los botones Atrás / Adelante del mouse.',
                         textAlign: TextAlign.center,
                         style: _ts(11.5, c: p.tenue, h: 1.5),
                       ),
@@ -306,6 +320,35 @@ class InicioSerie extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La tarjeta del Calendario: los trabajos que quedan por hacer este mes y lo próximo que viene.
+_Tarjeta _tarjetaCalendario(ca.Agenda a, bool angosto, String nombreMes) {
+  final ahora = DateTime.now();
+  final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+  final finMes = DateTime(ahora.year, ahora.month + 1, 0);
+  var trabajos = 0;
+  String? proximo;
+  for (var d = hoy; !d.isAfter(finMes); d = DateTime(d.year, d.month, d.day + 1)) {
+    for (final o in a.delDia(d)) {
+      final e = o.evento;
+      if (e == null || ca.Agenda.yaPaso(o, ahora)) continue;
+      if (e.tipo == cm.TipoEvento.trabajo) trabajos++;
+      if (proximo == null && !e.permanente) {
+        final cuando = d == hoy ? 'Hoy' : (d.difference(hoy).inDays == 1 ? 'Mañana' : '${d.day}/${d.month}');
+        proximo = '$cuando${e.todoElDia ? '' : ' ${e.horaInicio}'} · ${e.titulo}';
+      }
+    }
+  }
+  return _Tarjeta(
+    seccion: Seccion.calendario,
+    angosto: angosto,
+    numero: '$trabajos',
+    unidad: trabajos == 1 ? 'trabajo por hacer' : 'trabajos por hacer',
+    detalle: proximo == null ? 'Nada agendado en lo que queda de $nombreMes' : 'Próximo: $proximo',
+    // (los trabajos que ya pasaron y esperan «¿Qué pasó?»)
+    avisos: a.paraRevisar(ahora: ahora).length,
+  );
 }
 
 // ── Tarjeta de una sección ──────────────────────────────────────────────────────────

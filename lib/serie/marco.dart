@@ -1,12 +1,14 @@
 // =====================================================================================
-//  EL MARCO DE SERIE JB: una ventana, una pantalla general y las tres secciones
+//  EL MARCO DE SERIE JB: una ventana, una pantalla general y las cuatro secciones
 // =====================================================================================
 //  CÓMO ESTÁ ARMADO
 //    MaterialApp (tema de la pantalla general)
 //      └ builder → _Marco
 //            (sin pestañas: en PC y celular se pasa de una a otra con la fila «Serie JB» del
-//             menú ☰ de cada sección, lib/serie/cambiar.dart; en la PC también Ctrl + 1…4)
-//            └ IndexedStack: [pantalla general, Trabajo, Gastos, Presupuestos]
+//             menú ☰ de cada sección, lib/serie/cambiar.dart; en la PC también Ctrl + 1…5)
+//            └ IndexedStack: [pantalla general, Trabajo, Gastos, Presupuestos, Calendario]
+//    (dic 2026: entró la quinta, Calendario JB: lib/calendario/app.dart. Sus avisos grandes los
+//     pone el marco arriba de todo, y su «Lo hice» ofrece anotar la jornada en Trabajo.)
 //    Cada sección tiene SU tema y SU Navigator (lib/<sección>/app.dart), y queda AL LADO del
 //    Navigator de la pantalla general (no adentro). Por eso las ventanitas y diálogos de una
 //    sección se abren dentro de ella, igual que en su app suelta, y sus reglas («solo con la
@@ -41,6 +43,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:window_manager/window_manager.dart';
 
+import '../calendario/app.dart';
+import '../calendario/datos/agenda.dart' as ca;
+import '../calendario/datos/modelo.dart' as cm;
+import '../calendario/datos/recordatorios.dart' as cr;
+import '../calendario/datos/red.dart' as rc;
+import '../calendario/datos/sistema.dart' as cs;
+import '../calendario/datos/puente.dart' as cp;
+import '../calendario/ui/alerta.dart' as cal;
 import '../gastos/app.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/red.dart' as rg;
@@ -59,6 +69,8 @@ import '../trabajo/ui/inicio.dart' as it;
 import 'avisos_serie.dart';
 import 'cambiar.dart';
 import 'detalle_aviso.dart';
+import 'calendario_serie.dart';
+import 'frecuentes_calendario.dart';
 import 'frecuentes_serie.dart';
 import 'inicio_serie.dart';
 import 'intro_serie.dart';
@@ -160,6 +172,11 @@ class SerieApp extends StatefulWidget {
     this.sincroTrabajo,
     this.sincroGastos,
     this.sincroPresupuestos,
+    this.agenda,
+    this.sincroCalendario,
+    this.recordatorios,
+    this.sistema,
+    this.ahoraCalendario,
     this.introGeneral = true,
     this.escondida = false,
     this.carpetaRespaldoAuto,
@@ -173,6 +190,15 @@ class SerieApp extends StatefulWidget {
   final rt.Sincronizador? sincroTrabajo;
   final rg.Sincronizador? sincroGastos;
   final rp.Sincronizador? sincroPresupuestos;
+  /// CALENDARIO JB (dic 2026): sus datos, su sincronizador, los avisos (recordatorios) y, en el
+  /// celular, lo del sistema (siempre activa, Google Calendar / Gemini, el widget). Si no se pasa
+  /// la agenda (pruebas viejas), la sección arranca vacía.
+  final ca.Agenda? agenda;
+  final rc.Sincronizador? sincroCalendario;
+  final cr.Recordatorios? recordatorios;
+  final cs.Sistema? sistema;
+  /// Pruebas: la «hora de ahora» del Calendario.
+  final DateTime? ahoraCalendario;
   /// La intro animada de Serie JB al abrir la pantalla general (las pruebas la apagan).
   final bool introGeneral;
   /// Arrancó con Windows, sin ventana («--escondida»): sin intro; la ventana se arma al mostrarla.
@@ -186,6 +212,11 @@ class SerieApp extends StatefulWidget {
 
 class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingObserver, TickerProviderStateMixin {
   late final SerieNav nav = serie = SerieNav(widget.inicial);
+  /// Los datos del Calendario (los de main.dart, o vacíos en pruebas viejas).
+  late final ca.Agenda _agenda = widget.agenda ?? ca.Agenda();
+  /// Los avisos GRANDES del Calendario («¡Ahora! Cambiar tablero»): arriba de todo, en cualquier
+  /// sección (lib/calendario/ui/alerta.dart).
+  final _avisosCal = ValueNotifier<List<cr.Aviso>>([]);
   final _navGeneral = GlobalKey<NavigatorState>();
   final _navs = {for (final s in Seccion.values) s: GlobalKey<NavigatorState>()};
   final _scopes = {for (final s in Seccion.values) s: FocusScopeNode(debugLabel: 'serie-${s.clave}')};
@@ -230,7 +261,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     HardwareKeyboard.instance.addHandler(_teclasNav);
     _anterior = nav.actual;
     // el respaldo único (lo usan la pantalla general y el menú de cada sección)
-    respaldoSerie = RespaldoSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, prefs: widget.prefs, contextoDe: _contextoDe);
+    respaldoSerie = RespaldoSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, agenda: _agenda, prefs: widget.prefs, contextoDe: _contextoDe);
     // aviso al guardar: lo que ya estaba no avisa
     _firmas.addAll(_firmasDeJornadas());
     widget.registro.addListener(_cambioJornadas);
@@ -252,8 +283,18 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       WidgetsBinding.instance.addPostFrameCallback((_) => _conectarConLink(pendiente!));
     }
     _frecuentes.iniciar();
+    _frecuentesCal.iniciar();
+    // ── el Calendario dentro de Serie JB ──
+    // · la hora de un aviso: la tarjeta grande arriba de todo (y en la PC la ventana se muestra)
+    widget.recordatorios?.alAvisar = _avisoCalendario;
+    // · un toque en el widget del celular (un día o el +): va al Calendario (Sistema.pedido lo lee
+    //   su pantalla)
+    widget.sistema?.pedido.addListener(_pedidoWidget);
+    if (widget.sistema?.pedido.value != null) nav.irA(Seccion.calendario);
+    // · «¿Qué pasó? → Lo hice» con un trabajo: ofrecer anotarlo en el Registro de Trabajo
+    cp.alHechoEnSerie = _hechoEnCalendario;
     // el número de avisos de la fila «Serie JB» del menú ☰ (lib/serie/cambiar.dart)
-    _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _avisos])..addListener(_marcas);
+    _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _agenda, _avisos])..addListener(_marcas);
     // si el aviso del cartel quedó contestado (en el otro aparato, al sincronizar), el cartel se va
     _avisos.addListener(_avisoVigente);
     _marcasYa();
@@ -288,6 +329,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _sincro.removeListener(_revisarSegundoPlano);
     _sincro.dispose();
     _frecuentes.dispose();
+    _frecuentesCal.dispose();
+    widget.sistema?.pedido.removeListener(_pedidoWidget);
+    if (identical(cp.alHechoEnSerie, _hechoEnCalendario)) cp.alHechoEnSerie = null;
+    _avisosCal.dispose();
     _cambiosMarcas?.removeListener(_marcas);
     _tMarcas?.cancel();
     _respaldoAuto.dispose();
@@ -318,6 +363,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       Seccion.trabajo: l.where((a) => a.tipo == TipoAviso.trabajo).length,
       Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos).length,
       Seccion.presupuestos: l.where((a) => a.tipo == TipoAviso.presupuesto).length,
+      // (Calendario: los trabajos que ya pasaron y esperan «¿Qué pasó?»)
+      Seccion.calendario: _agenda.paraRevisar(ahora: widget.ahoraCalendario).length,
     };
     final antes = marcasSerie.value;
     if (m.length != antes.length || m.entries.any((e) => antes[e.key] != e.value)) marcasSerie.value = m;
@@ -378,6 +425,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   bool _toastPresupuesto = false;
   String? _toastHecho;
   VoidCallback? _toastDeshacer;
+  /// El nombre del botón del cartel de confirmación («Deshacer», o «Anotar en Trabajo»).
+  String _toastAccion = 'Deshacer';
   Timer? _tToast;
 
   void _cambioJornadas() {
@@ -479,14 +528,16 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     }
   }
 
-  void _toastListo(String texto, {VoidCallback? deshacer}) {
+  void _toastListo(String texto, {VoidCallback? deshacer, String accion = 'Deshacer'}) {
     _tToast?.cancel();
     setState(() {
       _toastAviso = null;
       _toastHecho = texto;
       _toastDeshacer = deshacer;
+      _toastAccion = accion;
     });
-    _tToast = Timer(const Duration(seconds: 7), _cerrarToast);
+    // (una pregunta —«¿Lo anotás en Trabajo?»— da más tiempo que una confirmación)
+    _tToast = Timer(Duration(seconds: accion == 'Deshacer' ? 7 : 25), _cerrarToast);
   }
 
   /// Contexto para las ventanas que abre un aviso (la sección a la vista, o la pantalla general).
@@ -544,16 +595,60 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   }
 
   // ── Sincronización única y contactos / lugares compartidos ─────────────────────
-  late final SincroSerie _sincro = SincroSerie(trabajo: widget.sincroTrabajo, gastos: widget.sincroGastos, presupuestos: widget.sincroPresupuestos);
+  late final SincroSerie _sincro = SincroSerie(trabajo: widget.sincroTrabajo, gastos: widget.sincroGastos, presupuestos: widget.sincroPresupuestos, calendario: widget.sincroCalendario);
   late final FrecuentesSerie _frecuentes = FrecuentesSerie(registro: widget.registro, editor: widget.editor);
-  late final RespaldoAuto _respaldoAuto = RespaldoAuto(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, carpeta: widget.carpetaRespaldoAuto);
+  late final FrecuentesCalendario _frecuentesCal = FrecuentesCalendario(editor: widget.editor, agenda: _agenda);
+  late final RespaldoAuto _respaldoAuto = RespaldoAuto(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, agenda: _agenda, carpeta: widget.carpetaRespaldoAuto);
+
+  // ── El Calendario dentro de Serie JB ─────────────────────────────────────────────
+
+  /// Llegó la hora de algo de la agenda: la tarjeta grande (arriba de todo, en cualquier sección).
+  /// En la PC además la ventana se muestra aunque estuviera junto al reloj (la alarma y el titileo
+  /// de la barra los pone el runner: canal «seriejb/bandeja», «alarma»).
+  void _avisoCalendario(cr.Aviso a) {
+    _avisosCal.value = [a, for (final x in _avisosCal.value) if (x.clave != a.clave) x];
+    if (Platform.isWindows) _mostrar();
+  }
+
+  /// El widget del celular pidió abrir un día (o agendar): al Calendario.
+  void _pedidoWidget() {
+    if (widget.sistema?.pedido.value != null) nav.irA(Seccion.calendario);
+  }
+
+  /// «¿Qué pasó? → Lo hice» con un TRABAJO del Calendario: ofrece anotarlo en el Registro de
+  /// Trabajo (abre «Nueva Jornada» ya llena; se revisa y se guarda a mano, y de ahí sigue el aviso
+  /// de siempre de Gastos).
+  void _hechoEnCalendario(cm.Evento e, int cobro, bool cobrado, String nota) {
+    if (!mounted || e.tipo != cm.TipoEvento.trabajo) return;
+    final j = jornadaDesdeEvento(e, cobro: cobro, cobrado: cobrado, nota: nota, entorno: _avisos.entornoPropio);
+    _toastListo('«${e.titulo}» quedó en Hechos. ¿Lo anotás en el Registro de Trabajo?', deshacer: () {
+      _cerrarToast();
+      _anotarJornada(j);
+    }, accion: 'Anotar en Trabajo');
+  }
+
+  /// Va a Trabajo y abre «Nueva Jornada» con [j] (sin guardarla).
+  Future<void> _anotarJornada(Map<String, dynamic> j) async {
+    final c = await _contextoDe(Seccion.trabajo);
+    if (c == null || !mounted) return;
+    for (var i = 0; i < 3 && _inicioTrabajo.currentState == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final t = _inicioTrabajo.currentState;
+    if (t == null || !mounted) return;
+    if (t.formularioSucio) {
+      _toastListo('Tenés una jornada sin guardar en Trabajo: guardala o descartala y volvé a probar.');
+      return;
+    }
+    t.abrirFormulario(deIA: j);
+  }
 
   /// El QR único de la PC abrió la app (o llegó con la app abierta): conecta las tres.
   Future<void> _conectarConLink(Uri u) async {
     nav.irA(Seccion.inicio);
     final error = await _sincro.conectarConLink(u);
     if (!mounted) return;
-    _toastListo(error == null ? 'Conectado con la PC: las tres secciones se sincronizan solas.' : 'No se pudo conectar: $error');
+    _toastListo(error == null ? 'Conectado con la PC: todas las secciones se sincronizan solas.' : 'No se pudo conectar: $error');
   }
 
   /// Lleva a la sección [s] (armándola si hace falta) y devuelve el contexto de su navegador.
@@ -645,17 +740,19 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   bool? _ultimoDir;
   static const _canalNav = MethodChannel('seriejb/nav');
 
-  // PC: Ctrl + 1 / 2 / 3 / 4 → Inicio / Trabajo / Gastos / Presupuestos (lo mismo que la fila
+  // PC: Ctrl + 1 / 2 / 3 / 4 / 5 → Inicio / Trabajo / Gastos / Presupuestos / Calendario (lo mismo que la fila
   // «Serie JB» del menú ☰, sin abrirlo). Ninguna sección usa Ctrl + número para otra cosa.
   static final _teclasSeccion = {
     LogicalKeyboardKey.digit1: Seccion.inicio,
     LogicalKeyboardKey.digit2: Seccion.trabajo,
     LogicalKeyboardKey.digit3: Seccion.gastos,
     LogicalKeyboardKey.digit4: Seccion.presupuestos,
+    LogicalKeyboardKey.digit5: Seccion.calendario,
     LogicalKeyboardKey.numpad1: Seccion.inicio,
     LogicalKeyboardKey.numpad2: Seccion.trabajo,
     LogicalKeyboardKey.numpad3: Seccion.gastos,
     LogicalKeyboardKey.numpad4: Seccion.presupuestos,
+    LogicalKeyboardKey.numpad5: Seccion.calendario,
   };
 
   static final _teclasFisicas = {
@@ -663,6 +760,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     PhysicalKeyboardKey.digit2: Seccion.trabajo,
     PhysicalKeyboardKey.digit3: Seccion.gastos,
     PhysicalKeyboardKey.digit4: Seccion.presupuestos,
+    PhysicalKeyboardKey.digit5: Seccion.calendario,
   };
 
   bool _teclasNav(KeyEvent e) {
@@ -785,6 +883,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       widget.registro.guardarAhora().then((_) {}, onError: (_) {}),
       widget.gastos.guardarAhora().then((_) {}, onError: (_) {}),
       widget.editor.guardarAhora().then((_) {}, onError: (_) {}),
+      _agenda.guardarAhora().then((_) {}, onError: (_) {}),
     ]);
   }
 
@@ -796,6 +895,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       if (widget.sincroTrabajo != null) widget.sincroTrabajo!.primerPlano,
       if (widget.sincroGastos != null) widget.sincroGastos!.primerPlano,
       if (widget.sincroPresupuestos != null) widget.sincroPresupuestos!.primerPlano,
+      if (widget.sincroCalendario != null) widget.sincroCalendario!.primerPlano,
     ];
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden || state == AppLifecycleState.detached) {
       _guardarTodo();
@@ -815,6 +915,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         widget.registro.recargarSiCambioAfuera();
         widget.gastos.recargarSiCambioAfuera();
         widget.editor.recargarSiCambioAfuera();
+        // (el Calendario: lo agendado con Gemini / Google Calendar entra al volver)
+        widget.sistema?.traerGoogle();
       }
       // el celular sincroniza al volver a la app (si está activada)
       for (final f in sincros) {
@@ -827,7 +929,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   Timer? _enUso, _tRescate;
   bool? _segundoPlanoProgramado;
 
-  /// Marca «la app está abierta» (cada 30 s) en las tres secciones: la tarea de segundo plano no
+  /// Marca «la app está abierta» (cada 30 s) en las cuatro secciones: la tarea de segundo plano no
   /// toca nada mientras tanto (no se pisan).
   void _marcarEnUso(bool si) {
     _enUso?.cancel();
@@ -836,6 +938,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       widget.registro.almacen?.marcarEnUso();
       widget.gastos.almacen?.marcarEnUso();
       widget.editor.almacen?.marcarEnUso();
+      _agenda.almacen?.marcarEnUso();
     }
 
     if (si) {
@@ -847,6 +950,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       widget.registro.almacen?.soltarEnUso();
       widget.gastos.almacen?.soltarEnUso();
       widget.editor.almacen?.soltarEnUso();
+      _agenda.almacen?.soltarEnUso();
     }
   }
 
@@ -856,6 +960,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       widget.sincroTrabajo?.sincronizar(auto: true);
       widget.sincroGastos?.sincronizar(auto: true);
       widget.sincroPresupuestos?.sincronizar(auto: true);
+      widget.sincroCalendario?.sincronizar(auto: true);
     }
   }
 
@@ -975,6 +1080,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       Seccion.trabajo => SeccionTrabajo(registro: widget.registro, sincro: widget.sincroTrabajo, nav: _navs[s]!, inicio: _inicioTrabajo, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
       Seccion.gastos => SeccionGastos(gastos: widget.gastos, sincro: widget.sincroGastos, nav: _navs[s]!, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
       Seccion.presupuestos => SeccionPresupuestos(editor: widget.editor, sincro: widget.sincroPresupuestos, nav: _navs[s]!, inicio: _inicioPresupuestos, intro: intro, alTema: (o) => _temaDeSeccion(s, o)),
+      Seccion.calendario => SeccionCalendario(agenda: _agenda, sincro: widget.sincroCalendario, recordatorios: widget.recordatorios, sistema: widget.sistema, nav: _navs[s]!, intro: intro, ahora: widget.ahoraCalendario, alTema: (o) => _temaDeSeccion(s, o)),
     };
   }
 
@@ -1008,6 +1114,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           registro: widget.registro,
           gastos: widget.gastos,
           editor: widget.editor,
+          agenda: _agenda,
           avisos: _avisos,
           modoTema: _modoTema,
           alCambiarTema: _cambiarTema,
@@ -1092,12 +1199,16 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                       },
                       alPresupuesto: () => _hacerPresupuesto(_toastAviso!),
                       alDeshacer: _toastDeshacer,
+                      accion: _toastAccion,
                       alCerrar: _cerrarToast,
                     ),
                   ),
                 ),
               ),
             ),
+          // los avisos GRANDES del Calendario (la hora de un trabajo), en cualquier sección; al tocar
+          // «Listo» se calla la alarma de la PC
+          cal.Alertas(avisos: _avisosCal),
           // la intro de Serie JB, encima de todo mientras dura (se adelanta tocando)
           if (_intro) Positioned.fill(child: IntroSerie(oscuro: _oscuroGeneral, alTerminar: () => setState(() => _intro = false))),
         ]),
@@ -1117,7 +1228,7 @@ String _plataSerie(int n) {
 /// COMPACTO (qué pasó, cuánto y el botón principal); «Ver más» lo DESPLIEGA con todo el detalle
 /// (lib/serie/detalle_aviso.dart) y todos los botones. Desplegado no se cierra solo.
 class _CartelAviso extends StatefulWidget {
-  const _CartelAviso({required this.oscuro, required this.aviso, required this.avisos, required this.fuente, required this.sinPresupuesto, required this.hecho, required this.alAnotar, required this.alEsperar, required this.alPresupuesto, required this.alDeshacer, required this.alCerrar, required this.alDesplegar});
+  const _CartelAviso({required this.oscuro, required this.aviso, required this.avisos, required this.fuente, required this.sinPresupuesto, required this.hecho, required this.alAnotar, required this.alEsperar, required this.alPresupuesto, required this.alDeshacer, required this.alCerrar, required this.alDesplegar, this.accion = 'Deshacer'});
   final bool oscuro;
   final Aviso? aviso;
   final AvisosSerie avisos;
@@ -1126,6 +1237,8 @@ class _CartelAviso extends StatefulWidget {
   final String? hecho;
   final VoidCallback alAnotar, alEsperar, alPresupuesto, alCerrar;
   final VoidCallback? alDeshacer;
+  /// El nombre del botón de la confirmación («Deshacer» o «Anotar en Trabajo»).
+  final String accion;
   final ValueChanged<bool> alDesplegar;
   @override
   State<_CartelAviso> createState() => _CartelAvisoState();
@@ -1176,7 +1289,7 @@ class _CartelAvisoState extends State<_CartelAviso> {
         const Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF10B981)),
         const SizedBox(width: 10),
         Flexible(child: Text(widget.hecho ?? '', style: ts(13.5, w: FontWeight.w600, c: fuerte))),
-        if (widget.alDeshacer != null) ...[const SizedBox(width: 12), boton('Deshacer', widget.alDeshacer!)],
+        if (widget.alDeshacer != null) ...[const SizedBox(width: 12), boton(widget.accion, widget.alDeshacer!, principal: widget.accion != 'Deshacer')],
         const SizedBox(width: 4),
         IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue)),
       ]);

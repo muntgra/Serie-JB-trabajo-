@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una cosa de un día en el widget: el título sobre el color suave de su tipo, con la rayita
+     a la izquierda (como los chips de la grilla de la app). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chip"
+    android:layout_width="match_parent"
+    android:layout_height="15dp"
+    android:layout_marginTop="1.5dp"
+    android:ellipsize="none"
+    android:gravity="center_vertical"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:paddingStart="4.5dp"
+    android:paddingEnd="1dp"
+    android:singleLine="true"
+    android:textColor="#FFFAFAFA"
+    android:textSize="9.5sp" />

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EL WIDGET (lo arma WidgetCalendario.kt). Arriba: el logo, el mes («2026 · Calendario JB»
+     abajo), ‹ › y el +. Abajo: las letras de los días y la GRILLA del mes, cuadriculada como la de la
+     app (cada semana es widget_semana.xml y cada día widget_dia.xml). Los colores (claro / oscuro)
+     los pone el código según el tema de la app: este archivo trae los del oscuro. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/raiz"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/w_fondo_o"
+    android:paddingBottom="10dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="12dp">
+        <ImageView
+            android:id="@+id/logo"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="Calendario JB"
+            android:src="@drawable/w_logo" />
+        <LinearLayout
+            android:id="@+id/titulos"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/mes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FFFAFAFA"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FFA1A1AA"
+                android:textSize="11sp" />
+        </LinearLayout>
+        <ImageView
+            android:id="@+id/anterior"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/w_nav_o"
+            android:padding="7dp"
+            android:contentDescription="Mes anterior"
+            android:src="@drawable/w_ic_izq" />
+        <ImageView
+            android:id="@+id/siguiente"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/w_nav_o"
+            android:padding="7dp"
+            android:contentDescription="Mes siguiente"
+            android:src="@drawable/w_ic_der" />
+        <ImageView
+            android:id="@+id/nuevo"
+            android:layout_width="46dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/w_boton_mas"
+            android:padding="7dp"
+            android:contentDescription="Agendar"
+            android:src="@drawable/w_ic_mas" />
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/cabecera"
+        android:layout_width="match_parent"
+        android:layout_height="20dp"
+        android:layout_marginStart="11dp"
+        android:layout_marginEnd="11dp"
+        android:orientation="horizontal" />
+    <LinearLayout
+        android:id="@+id/semanas"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/w_grilla_o"
+        android:orientation="vertical"
+        android:padding="1dp" />
+</LinearLayout>

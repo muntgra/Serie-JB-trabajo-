@@ -20,12 +20,15 @@ val hayFirmaFija = firma.getProperty("storeFile") != null
 
 android {
     namespace = "com.boccanera.seriejb"
-    compileSdk = flutter.compileSdkVersion
+    // (flutter_local_notifications del Calendario pide un Android SDK nuevo para compilar)
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // (flutter_local_notifications del Calendario usa fechas de Java 8+ también en Android viejos)
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -72,4 +75,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // (Calendario: notificación fija y permisos: NotificationCompat, ServiceCompat, ActivityCompat)
+    implementation("androidx.core:core-ktx:1.13.1")
 }

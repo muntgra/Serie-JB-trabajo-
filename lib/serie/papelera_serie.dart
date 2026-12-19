@@ -1,13 +1,14 @@
 // =====================================================================================
 //  PAPELERA GENERAL DE SERIE JB (dic 2026)
 // =====================================================================================
-//  Un solo lugar para ver TODO lo borrado en las tres secciones (pantalla general →
+//  Un solo lugar para ver TODO lo borrado en las cuatro secciones (pantalla general →
 //  «Compartido por las tres» → Papelera). Cada sección sigue teniendo su papelera de siempre
 //  (y sus datos no cambian): esto solo la JUNTA y la ordena por cuándo se borró, con la marca de
 //  la sección de cada cosa:
 //    · Registro de Trabajo → jornadas  (Registro.papelera / restaurarBorrado / borrarDefinitivo)
 //    · Registro de Gastos  → movimientos (Gastos.papelera / restaurarBorrado / borrarDefinitivo)
 //    · Presupuestos        → presupuestos (Editor.papelera / restaurar / eliminarDefinitivo)
+//    · Calendario JB       → lo de la agenda (Agenda.papelera / restaurar / borrarDefinitivo)
 //  Se puede filtrar por sección, RESTAURAR (vuelve tal cual estaba; si están sincronizados,
 //  vuelve también en el otro aparato) o BORRAR PARA SIEMPRE (pregunta antes). Lo borrado hace más
 //  de 180 días se va solo, como en cada sección.
@@ -15,6 +16,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../calendario/datos/agenda.dart' as ca;
 import '../gastos/datos/gastos.dart';
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/ui/estilo.dart' show abrirVentana;
@@ -36,7 +38,7 @@ class Borrado {
 }
 
 /// Todo lo que está en las tres papeleras, lo borrado más recientemente primero.
-List<Borrado> papeleraGeneral(Registro r, Gastos g, Editor e) {
+List<Borrado> papeleraGeneral(Registro r, Gastos g, Editor e, [ca.Agenda? a]) {
   final l = <Borrado>[];
   String t(Object? x) => '${x ?? ''}'.trim();
   for (final (clave, hora, j) in r.papelera()) {
@@ -77,7 +79,19 @@ List<Borrado> papeleraGeneral(Registro r, Gastos g, Editor e) {
       borrar: () => e.eliminarDefinitivo(p.id),
     ));
   }
-  l.sort((a, b) => b.hora.compareTo(a.hora));
+  if (a != null) {
+    for (final (clave, hora, ev) in a.papelera()) {
+      l.add(Borrado(
+        seccion: Seccion.calendario,
+        hora: hora,
+        titulo: ev.titulo.isEmpty ? 'Algo del calendario' : '«${ev.titulo}»',
+        detalle: [fechaCorta(ev.fecha), if (!ev.todoElDia && ev.horaInicio.isNotEmpty) ev.horaInicio, if (ev.contacto.isNotEmpty) ev.contacto, if (ev.importe > 0) plataAviso(ev.importe)].join(' · '),
+        restaurar: () => a.restaurar(clave),
+        borrar: () => a.borrarDefinitivo(clave),
+      ));
+    }
+  }
+  l.sort((x, y) => y.hora.compareTo(x.hora));
   return l;
 }
 
@@ -91,14 +105,15 @@ String haceCuanto(int ms, [DateTime? ahora]) {
   return 'hace ${d.inDays} días';
 }
 
-Future<void> abrirPapeleraSerie(BuildContext context, Registro r, Gastos g, Editor e) =>
-    abrirVentana<void>(context, cerrarAfuera: true, builder: (c) => _VentanaPapelera(r: r, g: g, e: e));
+Future<void> abrirPapeleraSerie(BuildContext context, Registro r, Gastos g, Editor e, [ca.Agenda? a]) =>
+    abrirVentana<void>(context, cerrarAfuera: true, builder: (c) => _VentanaPapelera(r: r, g: g, e: e, a: a));
 
 class _VentanaPapelera extends StatefulWidget {
-  const _VentanaPapelera({required this.r, required this.g, required this.e});
+  const _VentanaPapelera({required this.r, required this.g, required this.e, this.a});
   final Registro r;
   final Gastos g;
   final Editor e;
+  final ca.Agenda? a;
   @override
   State<_VentanaPapelera> createState() => _VentanaPapeleraState();
 }
@@ -131,9 +146,9 @@ class _VentanaPapeleraState extends State<_VentanaPapelera> {
     final p = PalSerie.de(context);
     final angosto = MediaQuery.sizeOf(context).width < 640;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.r, widget.g, widget.e]),
+      listenable: Listenable.merge([widget.r, widget.g, widget.e, ?widget.a]),
       builder: (c, _) {
-        final todo = papeleraGeneral(widget.r, widget.g, widget.e);
+        final todo = papeleraGeneral(widget.r, widget.g, widget.e, widget.a);
         int n(Seccion s) => todo.where((b) => b.seccion == s).length;
         final lista = _filtro == null ? todo : todo.where((b) => b.seccion == _filtro).toList();
         Widget chip(Seccion? s, String texto, int cuantos) {
@@ -174,7 +189,7 @@ class _VentanaPapeleraState extends State<_VentanaPapelera> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Papelera general', style: _ts(18, w: FontWeight.w800, c: p.fuerte)),
-                      Text('Lo borrado en las tres secciones (últimos 180 días)', maxLines: 2, style: _ts(12.5, c: p.tenue)),
+                      Text('Lo borrado en todas las secciones (últimos 180 días)', maxLines: 2, style: _ts(12.5, c: p.tenue)),
                     ]),
                   ),
                   IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: p.tenue), tooltip: 'Cerrar'),
@@ -187,6 +202,7 @@ class _VentanaPapeleraState extends State<_VentanaPapelera> {
                   chip(Seccion.trabajo, angosto ? 'Trabajo' : 'Registro de Trabajo', n(Seccion.trabajo)),
                   chip(Seccion.gastos, angosto ? 'Gastos' : 'Registro de Gastos', n(Seccion.gastos)),
                   chip(Seccion.presupuestos, 'Presupuestos', n(Seccion.presupuestos)),
+                  if (widget.a != null) chip(Seccion.calendario, 'Calendario', n(Seccion.calendario)),
                 ]),
               ),
               Container(height: 1, color: p.borde),
@@ -220,11 +236,12 @@ class _VentanaPapeleraState extends State<_VentanaPapelera> {
                       style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
                       onPressed: () async {
                         final cuantos = lista.length;
-                        final donde = _filtro == null ? 'de las tres secciones' : 'de ${_filtro!.nombre}';
+                        final donde = _filtro == null ? 'de todas las secciones' : 'de ${_filtro!.nombre}';
                         if (!await _confirmar('¿Vaciar la papelera?', 'Se borran para siempre $cuantos ${cuantos == 1 ? 'cosa' : 'cosas'} $donde. No se puede deshacer.', 'Vaciar')) return;
                         if (_filtro == null || _filtro == Seccion.trabajo) widget.r.vaciarPapelera();
                         if (_filtro == null || _filtro == Seccion.gastos) widget.g.vaciarPapelera();
                         if (_filtro == null || _filtro == Seccion.presupuestos) widget.e.vaciarPapelera();
+                        if (_filtro == null || _filtro == Seccion.calendario) widget.a?.vaciarPapelera();
                       },
                       icon: const Icon(Icons.delete_forever_rounded, size: 18),
                       label: Text(_filtro == null ? 'Vaciar todo' : 'Vaciar esta sección'),
@@ -256,7 +273,7 @@ class _FilaState extends State<_Fila> {
     final p = PalSerie.de(context);
     final b = widget.b;
     TextStyle ts(double s, {FontWeight w = FontWeight.w400, Color? c}) => TextStyle(fontFamily: 'Inter', fontSize: s, fontWeight: w, color: c, height: 1.35);
-    final color = switch (b.seccion) { Seccion.trabajo => const Color(0xFF3B82F6), Seccion.gastos => const Color(0xFF10B981), _ => const Color(0xFFF59E0B) };
+    final color = switch (b.seccion) { Seccion.trabajo => const Color(0xFF3B82F6), Seccion.gastos => const Color(0xFF10B981), Seccion.calendario => const Color(0xFF0EA5E9), _ => const Color(0xFFF59E0B) };
     final acciones = Row(mainAxisSize: MainAxisSize.min, children: [
       TextButton.icon(onPressed: b.restaurar, icon: const Icon(Icons.restore_rounded, size: 18), label: const Text('Restaurar')),
       IconButton(onPressed: widget.alBorrar, tooltip: 'Borrar para siempre', icon: Icon(Icons.delete_forever_rounded, size: 20, color: p.tenue)),

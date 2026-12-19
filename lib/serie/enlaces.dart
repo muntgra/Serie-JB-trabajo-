@@ -8,7 +8,7 @@
 //
 //  · TELÉFONO: un toque abre un menú: «WhatsApp» (wa.me, abre la app de WhatsApp en el celular y
 //    WhatsApp / WhatsApp Web en la PC), «Llamar» (solo en el celular) y «Copiar el número».
-//    [numeroWhatsApp] pasa el número como se escribe en Argentina («11 5124-9004», «15 5124-9004»,
+//    [numeroWhatsApp] pasa el número como se escribe en Argentina («11 5555-0000», «15 5555-0000»,
 //    «011 15 …», «+54 9 11 …») al formato internacional que pide WhatsApp (549 + área + número).
 //  · DIRECCIÓN: un toque abre Google Maps. Si el lugar tiene su link guardado, ese; si no, Maps
 //    busca la dirección («Ecuador 1460, Buenos Aires») — [linkMapa].
@@ -39,13 +39,13 @@ String? numeroWhatsApp(String tel) {
     return '549${_sin15(d)}';
   }
   if (d.startsWith('0')) d = d.substring(1); // 011…
-  // sin característica: «15 5124-9004» o «5124-9004» → área 11
+  // sin característica: «15 5555-0000» o «5555-0000» → área 11
   if (d.length == 10 && d.startsWith('15')) return '54911${d.substring(2)}';
   if (d.length == 8) return '54911$d';
   return '549${_sin15(d)}';
 }
 
-/// «11 15 5124-9004» → «11 5124-9004» (el 15 de los celulares no va en WhatsApp).
+/// «11 15 5555-0000» → «11 5555-0000» (el 15 de los celulares no va en WhatsApp).
 String _sin15(String d) {
   if (d.length == 12) {
     for (final area in [2, 3, 4]) {

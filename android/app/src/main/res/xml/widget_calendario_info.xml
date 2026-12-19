@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El widget del mes. Se actualiza al instante cuando cambia algo (la app avisa), a la medianoche
+     en punto (alarma propia) y cuando cambia la hora del celular; updatePeriodMillis es solo un
+     respaldo. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="250dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="4"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="180dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_calendario"
+    android:previewImage="@mipmap/ic_launcher"
+    android:description="@string/widget_descripcion"
+    android:widgetCategory="home_screen" />

@@ -11,6 +11,27 @@
          permiso la primera vez). Si el celular no tiene cámara, la app se instala igual. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- ── CALENDARIO JB (dic 2026) ─────────────────────────────────────────────────────────
+         RECORDATORIOS: avisos a la hora justa aunque la app esté cerrada, y que sigan programados
+         después de reiniciar el celular (lib/calendario/datos/recordatorios.dart). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Avisos y widget a la hora EXACTA: es (también) una app de calendario. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Avisos de la agenda «a pantalla completa»: encienden la pantalla como una alarma. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- SIEMPRE ACTIVA: la notificación fija que no deja que Android duerma la app
+         (ServicioCalendario.kt), y el pedido para que la batería no la frene. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- GOOGLE CALENDAR / GEMINI: SOLO LEER lo que agendás en Google Calendar (por ejemplo,
+         hablándole a Gemini) para que aparezca en el Calendario (CalendarioGoogle.kt). Nunca
+         escribe ni borra nada de Google. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <application
         android:label="@string/app_name"
@@ -46,6 +67,7 @@
                 <data android:scheme="seriejbtrabajo" android:host="conectar" />
                 <data android:scheme="seriejbgastos" android:host="conectar" />
                 <data android:scheme="seriejbpresupuestos" android:host="conectar" />
+                <data android:scheme="seriejbcalendario" android:host="conectar" />
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
             <!-- atajos al mantener apretado el ícono (res/xml/shortcuts.xml) -->
@@ -88,9 +110,61 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".Calendario"
+            android:targetActivity=".MainActivity"
+            android:label="@string/corto_calendario"
+            android:icon="@mipmap/ic_calendario"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- ── CALENDARIO JB ──
+             WIDGET de la pantalla de inicio: el mes interactivo (WidgetCalendario.kt; los datos los
+             deja la app: lib/calendario/datos/widget_inicio.dart). -->
+        <receiver android:name=".WidgetCalendario" android:exported="true" android:label="@string/corto_calendario">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calendario_info" />
+        </receiver>
+        <!-- SIEMPRE ACTIVA (ServicioCalendario.kt) -->
+        <service
+            android:name=".ServicioCalendario"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Agenda personal: mantiene al día los recordatorios, el widget del calendario y la sincronización local con la PC del usuario." />
+        </service>
+        <!-- Al prender el celular o actualizar la app: arranca «Siempre activa» y redibuja el widget. -->
+        <receiver android:name=".ArranqueReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        <!-- Recordatorios programados (flutter_local_notifications) -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
         <!-- «Mandar a la IA» → «Como archivo»: el prompt como .txt (ArchivoCompartido.kt). -->
         <provider
             android:name=".ArchivoCompartido"

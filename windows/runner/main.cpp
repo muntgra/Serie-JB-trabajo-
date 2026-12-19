@@ -39,7 +39,7 @@ std::string SeccionPedida(const wchar_t* command_line) {
     s.push_back(static_cast<char>(towlower(*p)));
     ++p;
   }
-  if (s == "trabajo" || s == "gastos" || s == "presupuestos") return s;
+  if (s == "trabajo" || s == "gastos" || s == "presupuestos" || s == "calendario") return s;
   return "inicio";
 }
 
@@ -48,6 +48,7 @@ const wchar_t* IdentidadDe(const std::string& seccion) {
   if (seccion == "trabajo") return L"Boccanera.SerieJB.Trabajo";
   if (seccion == "gastos") return L"Boccanera.SerieJB.Gastos";
   if (seccion == "presupuestos") return L"Boccanera.SerieJB.Presupuestos";
+  if (seccion == "calendario") return L"Boccanera.SerieJB.Calendario";
   return L"Boccanera.SerieJB";
 }
 

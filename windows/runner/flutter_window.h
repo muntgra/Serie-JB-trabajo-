@@ -58,7 +58,7 @@ class FlutterWindow : public Win32Window {
   void PonerBandeja();
   void SacarBandeja();
   void MenuBandeja();
-  void AvisoBandeja(const std::wstring& titulo, const std::wstring& texto);
+  void AvisoBandeja(const std::wstring& titulo, const std::wstring& texto, bool fuerte = false);
 
 };
 

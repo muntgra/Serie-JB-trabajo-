@@ -1,5 +1,5 @@
 name: serie_jb
-description: "Serie JB (Trabajo) — Registro de Trabajo, Registro de Gastos y Presupuestos de Javier Boccanera en una sola app para Windows y Android."
+description: "Serie JB (Trabajo) — Registro de Trabajo, Registro de Gastos, Presupuestos y Calendario JB de Javier Boccanera en una sola app para Windows y Android."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -29,6 +29,10 @@ dependencies:
   mobile_scanner: ^7.0.0
   # celular: sincronizar con la app cerrada (lib/serie/segundo_plano.dart)
   workmanager: ^0.10.6
+  # Calendario JB (lib/calendario/): avisos programados, zonas horarias y el widget del celular
+  flutter_local_notifications: ^23.2.0
+  timezone: any
+  home_widget: ^0.11.0
 
 dev_dependencies:
   flutter_lints: any

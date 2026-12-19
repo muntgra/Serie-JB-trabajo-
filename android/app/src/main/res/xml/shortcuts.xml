@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Atajos al mantener apretado el ícono de Serie JB: las tres secciones. MainActivity.kt lee el
+<!-- Atajos al mantener apretado el ícono de Serie JB: las cuatro secciones. MainActivity.kt lee el
      dato «seccion» y lib/serie/marco.dart abre esa sección. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="trabajo" android:enabled="true" android:icon="@mipmap/ic_trabajo"
@@ -18,6 +18,12 @@
         android:shortcutShortLabel="@string/corto_presupuestos" android:shortcutLongLabel="@string/largo_presupuestos">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="com.boccanera.seriejb" android:targetClass="com.boccanera.seriejb.MainActivity">
             <extra android:name="seccion" android:value="presupuestos" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="calendario" android:enabled="true" android:icon="@mipmap/ic_calendario"
+        android:shortcutShortLabel="@string/corto_calendario" android:shortcutLongLabel="@string/largo_calendario">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.boccanera.seriejb" android:targetClass="com.boccanera.seriejb.MainActivity">
+            <extra android:name="seccion" android:value="calendario" />
         </intent>
     </shortcut>
 </shortcuts>

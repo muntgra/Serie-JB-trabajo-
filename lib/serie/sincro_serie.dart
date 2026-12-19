@@ -1,5 +1,6 @@
 // =====================================================================================
-//  SINCRONIZACIÓN DE SERIE JB — UNA SOLA, PARA LAS TRES SECCIONES
+//  SINCRONIZACIÓN DE SERIE JB — UNA SOLA, PARA TODAS LAS SECCIONES (Trabajo, Gastos,
+//  Presupuestos y, desde dic 2026, el Calendario)
 // =====================================================================================
 //  Serie JB es UNA app: la PC y el celular se conectan UNA vez y se sincronizan las tres
 //  secciones juntas. Por eso la sincronización está en la pantalla general y ya no en el menú ☰
@@ -35,6 +36,8 @@ import '../gastos/datos/red.dart' as rg;
 import '../gastos/ui/sincro_ui.dart' as ug;
 import '../presupuestos/datos/red.dart' as rp;
 import '../presupuestos/ui/sincro_ui.dart' as up;
+import '../calendario/datos/red.dart' as rc;
+import '../calendario/ui/sincro_ui.dart' as uc;
 import '../trabajo/datos/red.dart' as rt;
 import '../trabajo/ui/sincro_ui.dart' as ut;
 import 'inicio_serie.dart' show PalSerie;
@@ -49,7 +52,7 @@ const esquemaSerie = 'seriejb';
 bool esLinkSerie(Uri? u) => u != null && u.scheme == esquemaSerie && u.host == 'conectar';
 
 class SincroSerie extends ChangeNotifier {
-  SincroSerie({this.trabajo, this.gastos, this.presupuestos}) {
+  SincroSerie({this.trabajo, this.gastos, this.presupuestos, this.calendario}) {
     for (final s in _todos) {
       s.addListener(notifyListeners);
     }
@@ -57,26 +60,35 @@ class SincroSerie extends ChangeNotifier {
   final rt.Sincronizador? trabajo;
   final rg.Sincronizador? gastos;
   final rp.Sincronizador? presupuestos;
+  /// Calendario JB (entró en dic 2026). Puede faltar (pruebas viejas): entonces no cuenta.
+  final rc.Sincronizador? calendario;
 
   /// Las tres están (en las pruebas y si algo falló al arrancar, puede faltar alguna).
   bool get disponible => trabajo != null && gastos != null && presupuestos != null;
-  List<ChangeNotifier> get _todos => [?trabajo, ?gastos, ?presupuestos];
+  List<ChangeNotifier> get _todos => [?trabajo, ?gastos, ?presupuestos, ?calendario];
 
   bool get esServidor => trabajo?.esServidor ?? true;
   /// PC: las tres atienden (sus servidores están abiertos).
-  bool get serviciosListos => (trabajo?.servidorAndando ?? false) && (gastos?.servidorAndando ?? false) && (presupuestos?.servidorAndando ?? false);
+  bool get serviciosListos => (trabajo?.servidorAndando ?? false) && (gastos?.servidorAndando ?? false) && (presupuestos?.servidorAndando ?? false) && (calendario?.servidorAndando ?? true);
+  // (el Calendario no cuenta: si las otras están prendidas, main.dart lo prende también)
   bool get activa => trabajo?.activa == true && gastos?.activa == true && presupuestos?.activa == true;
-  bool get ocupado => trabajo?.ocupado == true || gastos?.ocupado == true || presupuestos?.ocupado == true;
+  bool get ocupado => trabajo?.ocupado == true || gastos?.ocupado == true || presupuestos?.ocupado == true || calendario?.ocupado == true;
+  // (el Calendario entró después, dic 2026: si el celular se había emparejado antes, las otras tres
+  //  siguen conectadas y sincronizando; el Calendario se suma al volver a escanear el QR, y la
+  //  ventana de sincronización avisa «Calendario: sin conectar» con su botón)
   bool get conectada => (trabajo?.pares.isNotEmpty ?? false) && (gastos?.pares.isNotEmpty ?? false) && (presupuestos?.pares.isNotEmpty ?? false);
+  /// El Calendario está emparejado (o no hay Calendario).
+  bool get calendarioConectado => calendario?.pares.isNotEmpty ?? true;
   String get nombreOtro => trabajo?.otro?.nombre ?? gastos?.otro?.nombre ?? presupuestos?.otro?.nombre ?? '';
-  int get ultimoContacto => [trabajo?.ultimoContacto ?? 0, gastos?.ultimoContacto ?? 0, presupuestos?.ultimoContacto ?? 0].reduce(min);
-  String? get problema => trabajo?.problema ?? gastos?.problema ?? presupuestos?.problema ?? trabajo?.errorServidor ?? gastos?.errorServidor ?? presupuestos?.errorServidor;
+  int get ultimoContacto => [trabajo?.ultimoContacto ?? 0, gastos?.ultimoContacto ?? 0, presupuestos?.ultimoContacto ?? 0, if (calendario != null) calendario!.ultimoContacto].reduce(min);
+  String? get problema => trabajo?.problema ?? gastos?.problema ?? presupuestos?.problema ?? calendario?.problema ?? trabajo?.errorServidor ?? gastos?.errorServidor ?? presupuestos?.errorServidor ?? calendario?.errorServidor;
 
   /// Para «Más opciones»: (nombre, estado, qué pasa si algo anda mal).
   List<(String, EstadoSerie, String?)> get detallePorSeccion => [
         ('Registro de Trabajo', _de(trabajo?.estado.name), trabajo?.errorServidor ?? trabajo?.problema),
         ('Registro de Gastos', _de(gastos?.estado.name), gastos?.errorServidor ?? gastos?.problema),
         ('Presupuestos', _de(presupuestos?.estado.name), presupuestos?.errorServidor ?? presupuestos?.problema),
+        if (calendario != null) ('Calendario JB', _de(calendario?.estado.name), calendario?.errorServidor ?? calendario?.problema),
       ];
 
   /// Una línea por sección: (nombre, estado).
@@ -84,6 +96,7 @@ class SincroSerie extends ChangeNotifier {
         ('Registro de Trabajo', _de(trabajo?.estado.name)),
         ('Registro de Gastos', _de(gastos?.estado.name)),
         ('Presupuestos', _de(presupuestos?.estado.name)),
+        if (calendario != null) ('Calendario JB', _de(calendario?.estado.name)),
       ];
 
   static EstadoSerie _de(String? n) => switch (n) {
@@ -106,6 +119,7 @@ class SincroSerie extends ChangeNotifier {
       if (trabajo != null) trabajo!.activar(v),
       if (gastos != null) gastos!.activar(v),
       if (presupuestos != null) presupuestos!.activar(v),
+      if (calendario != null) calendario!.activar(v),
     ]);
   }
 
@@ -128,7 +142,7 @@ class SincroSerie extends ChangeNotifier {
     final v = _vence;
     // (5 intentos equivocados en cualquier sección: código nuevo para las tres; ver
     // demasiadosIntentos en red.dart)
-    final bloqueado = (trabajo?.demasiadosIntentos ?? false) || (gastos?.demasiadosIntentos ?? false) || (presupuestos?.demasiadosIntentos ?? false);
+    final bloqueado = (trabajo?.demasiadosIntentos ?? false) || (gastos?.demasiadosIntentos ?? false) || (presupuestos?.demasiadosIntentos ?? false) || (calendario?.demasiadosIntentos ?? false);
     if (nuevo || bloqueado || _codigo == null || v == null || ahora.isAfter(v.subtract(const Duration(seconds: 30))) || _reposiciones > _maxReposiciones) {
       _codigo = (Random.secure().nextInt(900000) + 100000).toString();
       _vence = ahora.add(const Duration(minutes: 10));
@@ -145,6 +159,8 @@ class SincroSerie extends ChangeNotifier {
     if (t != null) poner(t.codigo, () => t.ponerCodigo(c, vence));
     if (g != null) poner(g.codigo, () => g.ponerCodigo(c, vence));
     if (p != null) poner(p.codigo, () => p.ponerCodigo(c, vence));
+    final k = calendario;
+    if (k != null) poner(k.codigo, () => k.ponerCodigo(c, vence));
     return c;
   }
 
@@ -156,7 +172,8 @@ class SincroSerie extends ChangeNotifier {
         't': trabajo?.miId ?? '',
         'g': gastos?.miId ?? '',
         'p': presupuestos?.miId ?? '',
-        'v': '${rt.protocoloSincro}.${rg.protocoloSincro}.${rp.protocoloSincro}',
+        'k': calendario?.miId ?? '',
+        'v': '${rt.protocoloSincro}.${rg.protocoloSincro}.${rp.protocoloSincro}.${rc.protocoloSincro}',
       }).toString();
 
   // ── Celular ──
@@ -183,10 +200,24 @@ class SincroSerie extends ChangeNotifier {
     if (e2 != null) errores.add('Gastos: $e2');
     final e3 = await p.emparejar(pp, codigo);
     if (e3 != null) errores.add('Presupuestos: $e3');
+    // el Calendario (si la PC lo tiene: una PC con una Serie JB anterior no lo atiende)
+    String? e4;
+    final k = calendario;
+    if (k != null) {
+      final pk = await k.saludar(ip);
+      if (pk == null) {
+        e4 = 'La PC no tiene el Calendario: actualizá Serie JB en la PC y conectá de nuevo.';
+      } else if (pk.protocolo != rc.protocoloSincro) {
+        e4 = 'La PC y el celular tienen versiones distintas de Serie JB. Actualizá las dos.';
+      } else {
+        e4 = await k.emparejar(pk, codigo);
+      }
+      if (e4 != null) errores.add('Calendario: $e4');
+    }
     if (errores.isEmpty) return null;
-    // si fallaron las tres con lo mismo, un solo mensaje
-    final unico = {e1, e2, e3}.whereType<String>().toSet();
-    return unico.length == 1 && errores.length == 3 ? unico.single : errores.join('\n');
+    // si fallaron todas con lo mismo, un solo mensaje
+    final unico = {e1, e2, e3, e4}.whereType<String>().toSet();
+    return unico.length == 1 && errores.length >= 3 ? unico.single : errores.join('\n');
   }
 
   /// Conecta con la PC del QR único. null si salió bien; si no, el mensaje.
@@ -231,6 +262,8 @@ class SincroSerie extends ChangeNotifier {
     if (t != null) await una('Trabajo', t.sincronizar(confirmar: (r) => ut.confirmarBorradosGrandes(context, r)));
     if (g != null && context.mounted) await una('Gastos', g.sincronizar(confirmar: (r) => ug.confirmarBorradosGrandes(context, r)));
     if (p != null && context.mounted) await una('Presupuestos', p.sincronizar(confirmar: (r) => up.confirmarBorradosGrandes(context, r)));
+    final k = calendario;
+    if (k != null && context.mounted) await una('Calendario', k.sincronizar(confirmar: (r) => uc.confirmarBorradosGrandes(context, r)));
     return partes.isEmpty ? 'Todo al día.' : partes.join('\n');
   }
 
@@ -242,7 +275,7 @@ class SincroSerie extends ChangeNotifier {
   //  emparejada (por su id). Al encontrarla, se anota la dirección en las tres secciones.
 
   /// Alguna sección no encuentra la PC (celular conectado).
-  bool get noEncuentraLaPc => !esServidor && activa && conectada && [trabajo?.problema, gastos?.problema, presupuestos?.problema].any((p) => p != null);
+  bool get noEncuentraLaPc => !esServidor && activa && conectada && [trabajo?.problema, gastos?.problema, presupuestos?.problema, calendario?.problema].any((p) => p != null);
 
   bool _rescatando = false;
   DateTime? _ultimoRescate;
@@ -311,6 +344,9 @@ class SincroSerie extends ChangeNotifier {
           for (final par in [...?presupuestos?.pares]) {
             par.ip = ip;
           }
+          for (final par in [...?calendario?.pares]) {
+            par.ip = ip;
+          }
           return true;
         }
       }
@@ -332,6 +368,9 @@ class SincroSerie extends ChangeNotifier {
     }
     for (final p in [...?presupuestos?.pares]) {
       presupuestos!.olvidar(p);
+    }
+    for (final p in [...?calendario?.pares]) {
+      calendario!.olvidar(p);
     }
   }
 
@@ -421,7 +460,8 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
   Widget build(BuildContext context) {
     final p = PalSerie.de(context);
     final e = s.estado;
-    final sinConectar = !s.conectada;
+    // (también si solo falta el Calendario: un celular emparejado antes de que existiera)
+    final sinConectar = !s.conectada || !s.calendarioConectado;
     final mostrarQr = s.esServidor && s.activa && (sinConectar || _otroCelular);
     return Dialog(
       backgroundColor: p.tarjeta,
@@ -484,6 +524,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
       if (s.trabajo?.errorServidor != null) 'Trabajo: ${s.trabajo!.errorServidor}',
       if (s.gastos?.errorServidor != null) 'Gastos: ${s.gastos!.errorServidor}',
       if (s.presupuestos?.errorServidor != null) 'Presupuestos: ${s.presupuestos!.errorServidor}',
+      if (s.calendario?.errorServidor != null) 'Calendario: ${s.calendario!.errorServidor}',
     ];
     if (errores.isNotEmpty) {
       return Container(
@@ -680,7 +721,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
           ),
         const Divider(height: 20),
         if (s.esServidor && s.conectada) fila('Conectar otro celular', 'Muestra el QR de nuevo.', 'Mostrar QR', () => setState(() => _otroCelular = true)),
-        if (!s.esServidor && !s.conectada)
+        if (!s.esServidor && sinConectar)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [
@@ -695,7 +736,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
               context: context,
               builder: (c) => AlertDialog(
                 title: const Text('Desconectar'),
-                content: const Text('La PC y el celular dejan de sincronizarse (las tres secciones) hasta que los vuelvas a conectar con el QR. No se borra ningún dato: cada uno se queda con todo lo suyo.'),
+                content: const Text('La PC y el celular dejan de sincronizarse (todas las secciones) hasta que los vuelvas a conectar con el QR. No se borra ningún dato: cada uno se queda con todo lo suyo.'),
                 actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Desconectar'))],
               ),
             );

@@ -2,11 +2,14 @@
 //  SERIE JB (TRABAJO) — Javier Boccanera · una sola app para Windows y Android
 // =====================================================================================
 //  QUÉ ES
-//    Las tres apps del día a día de trabajo de Javier juntas en UNA sola aplicación:
+//    Las cuatro apps del día a día de trabajo de Javier juntas en UNA sola aplicación:
 //      · Registro de Trabajo JB   (jornadas, entornos Tío José / Papá (Luis) / Trabajos Propios,
 //                                  cobros, contactos, lugares, PDF, IA);
 //      · Registro de Gastos JB    (gastos e ingresos personales, categorías, PDF, IA);
-//      · Presupuestos JB          (presupuestos de electricista, PDF para el cliente, IA).
+//      · Presupuestos JB          (presupuestos de electricista, PDF para el cliente, IA);
+//      · Calendario JB            (dic 2026: la agenda de trabajos y lo personal, feriados de
+//                                  Argentina, cumpleaños, avisos con alarma, widget del celular,
+//                                  Gemini / Google Calendar, IA).
 //    Cada sección es EXACTAMENTE la app suelta (mismo código, misma pantalla, mismos entornos);
 //    lo nuevo es lo que las une: una instalación, una ventana, una pantalla general y un acceso
 //    directo por sección.
@@ -22,10 +25,10 @@
 //    · Desinstalar Serie JB saca todo junto (es una sola app).
 //
 //  MAPA DEL CÓDIGO
-//    lib/main.dart          arranque: una sola copia, datos de las tres secciones, ventana.
+//    lib/main.dart          arranque: una sola copia, datos de las cuatro secciones, ventana.
 //    lib/serie/             lo de Serie JB:
 //      marco.dart           la ventana (sin pestañas: se pasa con el menú ☰), la pantalla general y las
-//                           tres secciones; guardar/cerrar, «atrás», tema del sistema.
+//                           cuatro secciones; guardar/cerrar, «atrás», tema del sistema.
 //      inicio_serie.dart    la pantalla general (resumen del mes de cada sección).
 //      secciones.dart       las secciones, por dónde se llega a cada una, links pendientes.
 //      cambiar.dart         íconos de las secciones y la fila «Serie JB» del menú ☰ (celular).
@@ -34,6 +37,12 @@
 //    lib/trabajo/           el Registro de Trabajo (código de su app; app.dart = su raíz).
 //    lib/gastos/            el Registro de Gastos (ídem).
 //    lib/presupuestos/      Presupuestos (ídem).
+//    lib/calendario/        Calendario JB (ídem; app.dart = su raíz). Su parte nativa de Android
+//                           (widget, servicio «siempre activa», motor que queda vivo, Google
+//                           Calendar) está en android/app/src/main/kotlin/.../seriejb/.
+//                           CELULAR SIEMPRE ACTIVO: este main() puede correr SIN PANTALLA (al prender
+//                           el celular arranca el servicio del Calendario): nada acá puede depender
+//                           de que haya una ventana.
 //    Lo que se les cambió a las apps al traerlas (y nada más):
 //      · su carpeta de datos (datos/almacen.dart → lib/serie/rutas.dart): Serie JB arranca VACÍA y
 //        nunca toca los datos de las apps sueltas;
@@ -51,7 +60,7 @@
 //       («--escondida») y queda junto al reloj; la X guarda todo y la esconde ahí; se cierra del
 //       todo con clic derecho en el ícono → «Salir». Ícono y menú: nativos, sin plugins
 //       (windows/runner/flutter_window.cpp); en Dart: lib/serie/marco.dart («Segundo plano»).
-//    3b. UN SOLO RESPALDO (.json) con las tres secciones: lib/serie/respaldo_serie.dart.
+//    3b. UN SOLO RESPALDO (.json) con las cuatro secciones: lib/serie/respaldo_serie.dart.
 //    4. El AppId del instalador y la firma del APK no se cambian nunca (actualizar sin perder datos).
 //    5. Nada de Mac / iPhone: solo Windows y Android.
 // =====================================================================================
@@ -62,6 +71,12 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'calendario/datos/agenda.dart';
+import 'calendario/datos/almacen.dart' as ac;
+import 'calendario/datos/recordatorios.dart';
+import 'calendario/datos/red.dart' as rc;
+import 'calendario/datos/sistema.dart';
+import 'calendario/datos/widget_inicio.dart';
 import 'gastos/datos/almacen.dart' as ag;
 import 'gastos/datos/gastos.dart';
 import 'gastos/datos/red.dart' as rg;
@@ -107,12 +122,13 @@ Future<void> main(List<String> args) async {
   // Celular: sincronizar también con la app cerrada (lib/serie/segundo_plano.dart)
   await iniciarSegundoPlano();
 
-  // Los datos de las tres secciones (cada una en su carpeta, como sus apps sueltas).
+  // Los datos de las cuatro secciones (cada una en su carpeta, como sus apps sueltas).
   final registro = Registro(almacen: await at.Almacen.delDispositivo())
     ..abrir()
     ..irAlMesDeHoy();
   final gastos = Gastos(almacen: await ag.Almacen.delDispositivo())..abrir();
   final editor = Editor(almacen: await ap.Almacen.delDispositivo())..abrir();
+  final agenda = Agenda(almacen: await ac.Almacen.delDispositivo())..abrir();
   final prefs = PrefsSerie(await carpetaGeneral());
 
   if (_escritorio) {
@@ -128,6 +144,12 @@ Future<void> main(List<String> args) async {
   final sTrabajo = rt.Sincronizador(registro);
   final sGastos = rg.Sincronizador(gastos);
   final sPresupuestos = rp.Sincronizador(editor);
+  final sCalendario = rc.Sincronizador(agenda);
+  // Calendario: avisos (Android: notificaciones programadas; PC: globito + alarma + tarjeta),
+  // el widget del celular y lo del sistema (siempre activa, Google Calendar / Gemini)
+  final recordatorios = Recordatorios(agenda);
+  final widgetInicio = WidgetInicio(agenda);
+  final sistema = Sistema(agenda);
   runApp(SerieApp(
     registro: registro,
     gastos: gastos,
@@ -138,10 +160,22 @@ Future<void> main(List<String> args) async {
     sincroTrabajo: sTrabajo,
     sincroGastos: sGastos,
     sincroPresupuestos: sPresupuestos,
+    agenda: agenda,
+    sincroCalendario: sCalendario,
+    recordatorios: recordatorios,
+    sistema: Sistema.disponible ? sistema : null,
   ));
   sTrabajo.iniciar();
   sGastos.iniciar();
   sPresupuestos.iniciar();
+  // El Calendario entró después (dic 2026): si la sincronización ya estaba prendida, se prende
+  // también la suya (en la PC abre su servidor, así el celular lo empareja al escanear el QR).
+  sCalendario.iniciar().then((_) {
+    if (sTrabajo.activa && !sCalendario.activa) sCalendario.activar(true);
+  });
+  recordatorios.iniciar();
+  widgetInicio.iniciar();
+  sistema.iniciar();
 }
 
 Future<void> _restaurarVentana(PrefsSerie prefs) async {
