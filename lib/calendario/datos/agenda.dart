@@ -857,10 +857,31 @@ class Agenda extends ChangeNotifier {
   /// contactos y lugares) o una lista de feriados. [reemplazar]: solo para el de Calendario JB.
   /// Devuelve qué entró, en palabras, o lanza FormatException si no se entiende.
   String importar(String texto, {bool reemplazar = false}) {
-    final r = _importar(texto, reemplazar: reemplazar);
+    // (AUDITORÍA dic 2026: la cuenta de importaciones sube ANTES de tocar nada. Serie JB
+    //  —lib/serie/frecuentes_calendario.dart— escucha cada cambio: si la cuenta subía después,
+    //  el primer aviso de «Reemplazar» se tomaba como contactos BORRADOS a mano y se borraban
+    //  también en Presupuestos y en Trabajo. Con la cuenta ya subida, después de importar se
+    //  UNEN, que nunca borra.)
     importaciones++;
-    notifyListeners();
-    return r;
+    try {
+      return _importar(texto, reemplazar: reemplazar);
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// El MISMO evento ya agendado con otro id (mismo tipo, mismo título —sin importar mayúsculas
+  /// ni acentos—, misma hora y el mismo día; o el mismo día del año, si se repite todos los
+  /// años). Lo usan «Importar → Sumar» y «Pegar de la IA» para no duplicar.
+  Evento? equivalente(Evento e) {
+    final t = normal(e.titulo);
+    String diaDelAnio(String f) => f.length >= 10 ? f.substring(5, 10) : f;
+    for (final x in eventos.values) {
+      if (x.id == e.id || x.tipo != e.tipo || x.repetir != e.repetir || x.horaInicio != e.horaInicio || normal(x.titulo) != t) continue;
+      if (x.fecha == e.fecha) return x;
+      if (x.repetir == Repetir.anual && diaDelAnio(x.fecha) == diaDelAnio(e.fecha)) return x;
+    }
+    return null;
   }
 
   String _importar(String texto, {bool reemplazar = false}) {
@@ -893,16 +914,27 @@ class Agenda extends ChangeNotifier {
       if (reemplazar) {
         final antes = Map<String, Object?>.from(elementos());
         cargarSinSync(d.cast<String, dynamic>());
-        // (para la sincronización: lo de ahora que no está en el respaldo cuenta como borrado)
-        _huellas = {for (final e in antes.entries) e.key: jsonEncode(e.value)};
+        // (para la sincronización: lo de ahora que no está en el respaldo cuenta como borrado —los
+        //  eventos van a la papelera—. Los CONTACTOS y LUGARES no: son de todas las secciones de
+        //  Serie JB, y si contaran como «eliminados a mano» ya no volverían a unirse desde
+        //  Presupuestos y Trabajo, que los siguen teniendo)
+        _huellas = {
+          for (final e in antes.entries)
+            if (!e.key.startsWith('c:') && !e.key.startsWith('l:')) e.key: jsonEncode(e.value),
+        };
         marcarCambio();
         return 'Listo: quedó todo como el respaldo (${eventos.length} ${eventos.length == 1 ? 'evento' : 'eventos'})';
       }
-      var ne = 0, nc = 0;
+      var ne = 0, nc = 0, iguales = 0;
       for (final x in (d['eventos'] is List ? d['eventos'] as List : const [])) {
         final e = Evento.leer(x);
         if (e == null) continue;
         final ya = eventos[e.id];
+        // (el mismo cumpleaños o la misma cita ya cargada a mano, con otro id: no se duplica)
+        if (ya == null && equivalente(e) != null) {
+          iguales++;
+          continue;
+        }
         if (ya == null || e.modificado > ya.modificado) {
           eventos[e.id] = e;
           ne++;
@@ -917,8 +949,14 @@ class Agenda extends ChangeNotifier {
         if (f != null && !feriadosExtra.any((y) => y.fecha == f.fecha && y.nombre == f.nombre)) feriadosExtra.add(f);
       }
       nc = _sumarFrecuentes(d);
+      // (lo que vino de Google Calendar: así no se vuelve a traer como nuevo)
+      if (d['google'] is Map) {
+        for (final g in (d['google'] as Map).entries) {
+          if (idValido.hasMatch('${g.key}') && g.value is String) google.putIfAbsent('${g.key}', () => g.value as String);
+        }
+      }
       marcarCambio();
-      return 'Sumado: $ne ${ne == 1 ? 'evento' : 'eventos'}${nc > 0 ? ' y $nc ${nc == 1 ? 'contacto o lugar' : 'contactos o lugares'}' : ''}';
+      return 'Sumado: $ne ${ne == 1 ? 'evento' : 'eventos'}${nc > 0 ? ' y $nc ${nc == 1 ? 'contacto o lugar' : 'contactos o lugares'}' : ''}${iguales > 0 ? ' ($iguales ya ${iguales == 1 ? 'estaba y no se repitió' : 'estaban y no se repitieron'})' : ''}';
     }
     // Serie JB (los contactos están en su parte de Presupuestos) o Presupuestos JB
     final fuente = d['presupuestos'] is Map ? d['presupuestos'] as Map : d;
@@ -952,6 +990,19 @@ class Agenda extends ChangeNotifier {
         }
         if (ya.email.isEmpty && c.email.isNotEmpty) {
           ya.email = c.email;
+          cambio = true;
+        }
+        // (lo demás que le falte, sin pisar lo que ya tiene)
+        if (ya.cuit.isEmpty && c.cuit.isNotEmpty) {
+          ya.cuit = c.cuit;
+          cambio = true;
+        }
+        if (ya.contacto.isEmpty && c.contacto.isNotEmpty) {
+          ya.contacto = c.contacto;
+          cambio = true;
+        }
+        if (ya.notas.trim().isEmpty && c.notas.trim().isNotEmpty) {
+          ya.notas = c.notas;
           cambio = true;
         }
         for (final dir in c.direcciones) {

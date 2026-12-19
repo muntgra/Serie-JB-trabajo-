@@ -128,6 +128,9 @@ LecturaIA leerCodigoIA(String texto, Agenda a) {
   }
   if (cosas == null) return LecturaIA([], [], error: 'Ese código no es de Calendario JB (falta «cosas»).');
   final ok = <Evento>[], mal = <String>[];
+  // (de a 100 por vez; si vienen más, se avisa cuántas quedaron afuera, en vez de perderlas
+  //  sin decir nada)
+  if (cosas.length > 100) mal.add('Venían ${cosas.length} cosas: se leen 100 por vez. Pegá el resto en otra tanda (o usá ☰ → Importar con un .json).');
   for (final c in cosas.take(100)) {
     if (c is! Map) continue;
     final m = Map<String, dynamic>.from(c);
@@ -169,6 +172,15 @@ LecturaIA leerCodigoIA(String texto, Agenda a) {
     }
     final l = e.calle.isEmpty ? null : a.lugarDe(e.calle, e.altura.split(' ').first);
     if (l != null && e.link.isEmpty) e.link = l.link;
+    // (AUDITORÍA dic 2026: pegar dos veces el mismo código, o que la IA repita algo, no duplica)
+    if (a.equivalente(e) != null) {
+      mal.add('«${e.titulo}»: ya está en tu agenda');
+      continue;
+    }
+    if (ok.any((x) => x.tipo == e.tipo && x.repetir == e.repetir && x.horaInicio == e.horaInicio && normal(x.titulo) == normal(e.titulo) && x.fecha == e.fecha)) {
+      mal.add('«${e.titulo}»: venía repetido en el código');
+      continue;
+    }
     ok.add(e);
   }
   if (ok.isEmpty && mal.isEmpty) return LecturaIA([], [], error: 'El código no trae nada para agendar.');

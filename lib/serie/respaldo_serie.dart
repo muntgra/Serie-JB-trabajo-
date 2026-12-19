@@ -163,7 +163,10 @@ class RespaldoSerie {
     // comprobación: se vuelve a leer entero, como lo haría «Importar» (las tres partes)
     final leido = leerRespaldoSerie(jsonDecode(texto));
     final esperado = leido?.resumen() ?? '';
-    if (leido == null || leido.trabajo == null || leido.gastos == null || leido.presupuestos == null || (agenda != null && leido.calendario == null)) {
+    // (el Calendario se comprueba a fondo: se vuelve a cargar en una agenda aparte y tiene que
+    //  tener exactamente lo mismo —eventos, contactos, lugares, hechos, feriados—)
+    final calendarioEntero = agenda == null || (leido?.calendario != null && (ca.Agenda()..cargar(leido!.calendario)).elementos().length == agenda!.elementos().length);
+    if (leido == null || leido.trabajo == null || leido.gastos == null || leido.presupuestos == null || (agenda != null && leido.calendario == null) || !calendarioEntero) {
       await _dialogo(context, 'No se guardó el respaldo', 'Al comprobarlo, no se leía completo. Tus datos siguen guardados en la app. Probá de nuevo en un rato.');
       return;
     }
