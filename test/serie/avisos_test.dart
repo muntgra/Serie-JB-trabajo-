@@ -1,11 +1,13 @@
 // PRUEBAS DE LOS AVISOS ENTRE SECCIONES (lib/serie/avisos_serie.dart) Y DEL CARTEL AL GUARDAR UNA
 // JORNADA. Todo con datos INVENTADOS.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serie_jb/gastos/datos/gastos.dart';
 import 'package:serie_jb/gastos/datos/sincro.dart' as sg;
+import 'package:serie_jb/trabajo/datos/sincro.dart' as st;
 import 'package:serie_jb/serie/detalle_aviso.dart';
 import 'package:serie_jb/trabajo/datos/respaldo.dart' as rt;
 import 'package:serie_jb/presupuestos/datos/editor.dart';
@@ -51,6 +53,8 @@ Gastos _gastos(List<Map<String, dynamic>> movs) => Gastos()
     ],
     'entries': movs,
   });
+
+Map<String, dynamic> jsonDecodeMapa(String t) => jsonDecode(t) as Map<String, dynamic>;
 
 PrefsSerie _prefs() => PrefsSerie(Directory.systemTemp.createTempSync('serie_avisos_').path);
 
@@ -281,6 +285,18 @@ void main() {
     expect(pc.av.faltantesEnGastos(hoy: hoy)['papa1'], 15000);
   });
 
+  test('cuando llega del otro aparato el ingreso anotado, los avisos AVISAN el cambio (el cartel y «Para revisar» lo sacan)', () {
+    final cel = armar(), pc = armar();
+    var avisados = 0;
+    pc.av.addListener(() => avisados++);
+    final jose = cel.av.lista(hoy: hoy).firstWhere((x) => x.id == 'jose3');
+    cel.av.anotarEnGastos(jose, fuente: 's0');
+    final r = sg.fusionar(cel.g.estadoSincro(), pc.g.estadoSincro());
+    pc.g.aplicarEstadoSincro(r.estado);
+    expect(avisados, greaterThan(0));
+    expect(pc.av.lista(hoy: hoy).any((x) => x.clave == jose.clave), isFalse);
+  });
+
   test('lo contestado en versiones anteriores (preferencias del aparato) se pasa a Gastos una vez', () {
     final d = armar();
     final prefs = _prefs()..avisos = {'descartados': ['g:jose3'], 'esperando': ['g:papa1'], 'fuentes': {'Otro Jefe': 's2'}};
@@ -400,6 +416,54 @@ void main() {
       await t.tap(find.text('Deshacer'));
       await asentar(t);
       expect(g.entries.length, antes);
+      await t.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('si el ingreso se anota en el OTRO aparato, el cartel de acá se va solo', (t) async {
+      forzarCelular = false;
+      t.view.physicalSize = const Size(1600, 950);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final r = registroInventado();
+      final g = gastosInventados();
+      await t.pumpWidget(serieInventada(inicial: Seccion.trabajo, registro: r, gastos: g));
+      await asentar(t);
+      final h = DateTime.now();
+      r.guardarJornada(_j('nueva2', 'Trabajos Propios', isoDiaSerie(h), 34000));
+      await t.pump(const Duration(seconds: 3));
+      await asentar(t);
+      expect(find.text('Cobro sin anotar en Gastos'), findsOneWidget);
+      // en el otro aparato (con los mismos datos) se anota el ingreso, y llega por la sincronización
+      final otroR = Registro()..cargar(jsonDecodeMapa(r.respaldoTexto()));
+      final otroG = Gastos()..cargar(g.snapshot());
+      final otro = AvisosSerie(registro: otroR, gastos: otroG, editor: Editor(), prefs: _prefs());
+      final a = otro.lista().firstWhere((x) => x.id == 'nueva2' && x.tipo == TipoAviso.gastos);
+      otro.anotarEnGastos(a, fuente: '${otroG.srcs.first['id']}');
+      final res = sg.fusionar(otroG.estadoSincro(), g.estadoSincro());
+      g.aplicarEstadoSincro(res.estado);
+      await asentar(t);
+      expect(find.text('Cobro sin anotar en Gastos'), findsNothing, reason: 'ya se anotó en el otro aparato');
+      await t.pump(const Duration(seconds: 8));
+    });
+
+    testWidgets('una jornada que LLEGA del otro aparato no muestra el cartel acá (queda en «Para revisar»)', (t) async {
+      forzarCelular = false;
+      t.view.physicalSize = const Size(1600, 950);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final r = registroInventado();
+      final g = gastosInventados();
+      await t.pumpWidget(serieInventada(inicial: Seccion.trabajo, registro: r, gastos: g));
+      await asentar(t);
+      // el otro aparato guarda una jornada cobrada; llega por la sincronización de Trabajo
+      final otroR = Registro()..cargar(jsonDecodeMapa(r.respaldoTexto()));
+      otroR.guardarJornada(_j('delotro', 'Trabajos Propios', isoDiaSerie(DateTime.now()), 35000));
+      final res = st.fusionar(otroR.estadoSincro(), r.estadoSincro());
+      r.aplicarEstadoSincro(res.estado);
+      await t.pump(const Duration(seconds: 3));
+      await asentar(t);
+      expect(r.jornadas.containsKey('delotro'), isTrue);
+      expect(find.text('Cobro sin anotar en Gastos'), findsNothing, reason: 'se pregunta en el aparato que la anotó');
       await t.pump(const Duration(seconds: 8));
     });
 

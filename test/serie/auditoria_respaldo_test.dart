@@ -187,6 +187,25 @@ void main() {
     });
   });
 
+  test('Presupuestos: un contacto que volvió (mismo id, más nuevo que su borrado) no se pierde al exportar e importar', () {
+    final e = Editor();
+    final c = pf.Contacto(nombre: 'Cliente Que Volvió', telefono: '11 0000-0099');
+    e.guardarContacto(c);
+    e.eliminarContacto(c);
+    expect(e.borrados.containsKey('c:${c.id}'), isTrue);
+    // vuelve con el mismo id (como al importar un respaldo con «Sumar»)
+    final d = jsonDecode(e.respaldoTexto()) as Map<String, dynamic>;
+    (d['contactos'] as List).add({...c.toJson(), 'modificado': DateTime.now().millisecondsSinceEpoch + 1000});
+    final b = leerBase(d)!;
+    expect(b.contactos.map((x) => x.nombre), contains('Cliente Que Volvió'));
+    final otro = Editor()..importarBase(b, reemplazar: false);
+    expect(otro.contactos.map((x) => x.nombre), contains('Cliente Que Volvió'));
+    // y al revés: si el borrado es más nuevo que el contacto, queda borrado
+    final d2 = jsonDecode(e.respaldoTexto()) as Map<String, dynamic>;
+    (d2['contactos'] as List).add({...c.toJson(), 'modificado': 1});
+    expect(leerBase(d2)!.contactos, isEmpty);
+  });
+
   group('Calendario: «Pegar de la IA»', () {
     const codigo = '{"calendario_jb": 1, "cosas": ['
         '{"tipo": "cumple", "titulo": "Amigo Inventado", "fecha": "1995-04-04", "anioNacimiento": 1995},'

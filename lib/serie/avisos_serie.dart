@@ -147,7 +147,13 @@ class AvisosSerie extends ChangeNotifier {
   // (o cambie el día). Sin esto se recalculaba varias veces por cada letra escrita.
   late final Listenable _modelos = Listenable.merge([registro, gastos, editor]);
   final _cache = <String, List<Aviso>>{};
-  void _olvidar() => _cache.clear();
+  // (y AVISA: si lo que llega del otro aparato contesta un aviso —el ingreso anotado en Gastos,
+  //  un «Ya está»—, el cartel de abajo y «Para revisar» lo sacan en el momento. Antes solo se
+  //  borraba la cuenta guardada y el cartel quedaba en pantalla en el otro aparato)
+  void _olvidar() {
+    _cache.clear();
+    notifyListeners();
+  }
 
   @override
   void dispose() {
@@ -170,7 +176,6 @@ class AvisosSerie extends ChangeNotifier {
   void _poner(Map<String, Map<String, dynamic>?> cambios) {
     gastos.ponerSerieVarias(cambios);
     _olvidar();
-    notifyListeners();
   }
 
   void descartar(Aviso a) => descartarVarios([a.clave]);

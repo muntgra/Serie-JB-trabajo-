@@ -435,6 +435,10 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _firmas
       ..clear()
       ..addAll(ahora);
+    // (lo que LLEGA del otro aparato no pregunta acá: la pregunta la contesta quien anotó la
+    // jornada; si queda sin contestar, sigue en «Para revisar», que se actualiza sola. Antes la PC
+    // mostraba el cartel aunque en el celular ya se hubiera anotado el ingreso)
+    if (widget.registro.desdeSincro) return;
     // (muchas jornadas de golpe = un respaldo importado o la primera sincronización: no se
     // pregunta nada en el momento; lo que haga falta queda en «Para revisar»)
     if (cambiadas.isEmpty || cambiadas.length > 3) return;
@@ -477,6 +481,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _estados
       ..clear()
       ..addAll(ahora);
+    if (widget.editor.desdeSincro) return; // (llegó del otro aparato: se pregunta allá)
     if (nuevos.isEmpty || nuevos.length > 3) return;
     final a = _avisos.aceptadosSinJornada().where((x) => nuevos.contains(x.id) && !_avisos.descartados.contains(x.clave)).firstOrNull;
     if (a == null) return;

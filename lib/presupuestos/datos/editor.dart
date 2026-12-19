@@ -165,15 +165,28 @@ Base? _leerBase(Object? d) {
   }
   final contactos = <Contacto>[], lugares = <Lugar>[];
   final idsC = <String>{}, idsL = <String>{};
+  // (AUDITORÍA dic 2026: un contacto que está Y figura como borrado —se volvió a agregar con el
+  //  mismo id— vale si es más nuevo que el borrado; antes se descartaba siempre y un respaldo
+  //  así perdía ese contacto al importarlo)
+  bool vale(String k, int modificado) {
+    final b = borrados[k];
+    if (b == null) return true;
+    if (modificado > (b['t'] as num)) {
+      borrados.remove(k);
+      return true;
+    }
+    return false;
+  }
+
   for (final x in (d['contactos'] is List ? d['contactos'] as List : const []).take(maxFrecuentes)) {
     final c = Contacto.leer(x);
-    if (c == null || borrados.containsKey('c:${c.id}')) continue;
+    if (c == null || !vale('c:${c.id}', c.modificado)) continue;
     if (!idsC.add(c.id)) c.id = idNuevo();
     contactos.add(c);
   }
   for (final x in (d['lugares'] is List ? d['lugares'] as List : const []).take(maxFrecuentes)) {
     final l = Lugar.leer(x);
-    if (l == null || borrados.containsKey('l:${l.id}')) continue;
+    if (l == null || !vale('l:${l.id}', l.modificado)) continue;
     if (!idsL.add(l.id)) l.id = idNuevo();
     lugares.add(l);
   }
@@ -777,6 +790,7 @@ class Editor extends ChangeNotifier {
       final i = contactos.indexWhere((x) => x.id == c.id);
       if (i < 0) {
         contactos.add(c);
+        borrados.remove('c:${c.id}'); // (vuelve: ya no está borrado)
       } else if (c.modificado > contactos[i].modificado) {
         contactos[i] = c;
       }
@@ -785,6 +799,7 @@ class Editor extends ChangeNotifier {
       final i = lugares.indexWhere((x) => x.id == l.id || x.clave == l.clave);
       if (i < 0) {
         lugares.add(l);
+        borrados.remove('l:${l.id}'); // (vuelve: ya no está borrado)
       } else if (lugares[i].id == l.id && l.modificado > lugares[i].modificado) {
         lugares[i] = l;
       } else if (lugares[i].id != l.id) {
@@ -1193,7 +1208,20 @@ class Editor extends ChangeNotifier {
   /// Aplica el resultado de una sincronización. Lo que llega se valida como un respaldo. El
   /// presupuesto abierto sigue abierto (si lo cambiaron del otro lado, el formulario se rearma;
   /// si lo eliminaron, se vuelve a la lista). Un presupuesto nuevo todavía vacío no se pierde.
+  /// true mientras se aplica lo que llegó del otro aparato (Serie JB no pregunta «¿Lo anoto en
+  /// Trabajo?» en el aparato que lo recibe: ver lib/serie/marco.dart).
+  bool desdeSincro = false;
+
   void aplicarEstadoSincro(Map<String, dynamic> est) {
+    desdeSincro = true;
+    try {
+      _aplicarEstadoSincro(est);
+    } finally {
+      desdeSincro = false;
+    }
+  }
+
+  void _aplicarEstadoSincro(Map<String, dynamic> est) {
     final items = est['items'] is Map ? est['items'] as Map : const {};
     final pres = <Map>[], cons = <Map>[], lugs = <Map>[];
     Map? datos;

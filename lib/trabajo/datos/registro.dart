@@ -310,7 +310,20 @@ class Registro extends ChangeNotifier {
 
   /// Aplica el resultado de una sincronización (mismo formato que estadoSincro). Conserva el
   /// orden de lo que ya estaba, la vista y el tema de este aparato.
+  /// true mientras se aplica lo que llegó del otro aparato (Serie JB: el cartel «¿Lo anoto en
+  /// Gastos?» se pregunta solo en el aparato donde se anotó la jornada, no en el que la recibe).
+  bool desdeSincro = false;
+
   void aplicarEstadoSincro(Map<String, dynamic> est) {
+    desdeSincro = true;
+    try {
+      _aplicarEstadoSincro(est);
+    } finally {
+      desdeSincro = false;
+    }
+  }
+
+  void _aplicarEstadoSincro(Map<String, dynamic> est) {
     final items = Map<String, dynamic>.from(est['items'] as Map);
     List<T> ordenar<T>(String pre, Iterable<String> locales, T Function(Object? v) conv) {
       final loc = locales.toSet(); // (sin repetidos: dos lugares idénticos quedan como uno)
