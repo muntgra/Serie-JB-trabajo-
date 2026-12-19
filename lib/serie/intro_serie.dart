@@ -367,15 +367,22 @@ class _Escena extends StatelessWidget {
           top: yTit + tamTit * 1.42,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              chip(0, 0.74),
-              punto(0.77),
-              chip(1, 0.78),
-              punto(0.81),
-              chip(2, 0.82),
-              punto(0.85),
-              chip(3, 0.86),
-            ]),
+            // (en el celular, en dos renglones: las cuatro en uno quedaban muy chicas)
+            child: c.celular
+                ? Column(mainAxisSize: MainAxisSize.min, children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: [chip(0, 0.70), punto(0.725), chip(1, 0.735)]),
+                    SizedBox(height: tamTit * 0.18),
+                    Row(mainAxisSize: MainAxisSize.min, children: [chip(2, 0.77), punto(0.795), chip(3, 0.805)]),
+                  ])
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    chip(0, 0.70),
+                    punto(0.725),
+                    chip(1, 0.735),
+                    punto(0.76),
+                    chip(2, 0.77),
+                    punto(0.795),
+                    chip(3, 0.805),
+                  ]),
           ),
         ),
         // firma

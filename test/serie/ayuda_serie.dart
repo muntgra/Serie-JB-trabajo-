@@ -28,6 +28,9 @@ Future<void> cargarFuentes() async {
     inter.addFont(rootBundle.load('assets/fuentes/Inter-$w.ttf'));
   }
   await inter.load();
+  // (los íconos de Material, que usa el Calendario; sin esto en las capturas salen cuadraditos)
+  final iconos = FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+  await iconos.load();
 }
 
 String _dia(int d) {
