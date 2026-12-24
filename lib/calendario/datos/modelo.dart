@@ -298,6 +298,9 @@ String normal(String s) {
 /// Clave de una dirección («ecuador|1460»): la misma calle y altura es el mismo lugar.
 String claveLugar(String calle, String altura) => '${normal(calle)}|${altura.trim().toLowerCase()}';
 
+/// Tope de las notas de contactos y lugares (el mismo que Presupuestos: maxTexto).
+const maxTextoFrecuentes = 20000;
+
 class Direccion {
   Direccion({this.calle = '', this.altura = '', this.depto = '', this.detalle = ''});
   String calle, altura, depto, detalle;
@@ -308,22 +311,28 @@ class Direccion {
     if (d is! Map) return null;
     final c = _str(d['calle'], 200).trim();
     if (c.isEmpty) return null;
-    return Direccion(calle: c, altura: _str(d['altura'], 20).trim(), depto: _str(d['depto'], 40).trim(), detalle: _str(d['detalle'], 60).trim());
+    // (topes IGUALES a los de Presupuestos —lib/presupuestos/datos/frecuentes.dart—: los contactos
+    // y lugares son los mismos en toda Serie JB; con un tope más chico acá, un depto, unas notas
+    // largas o la dirección 21 se cortaban y el recorte volvía a Presupuestos al sincronizar.
+    // Auditoría dic 2026)
+    return Direccion(calle: c, altura: _str(d['altura'], 20).trim(), depto: _str(d['depto'], 100).trim(), detalle: _str(d['detalle'], 60).trim());
   }
 }
 
 class Contacto {
-  Contacto({String? id, this.nombre = '', this.telefono = '', this.email = '', this.cuit = '', this.contacto = '', this.notas = '', List<Direccion>? direcciones, int? modificado})
+  Contacto({String? id, this.nombre = '', this.apellido = '', this.telefono = '', this.email = '', this.cuit = '', this.contacto = '', this.notas = '', List<Direccion>? direcciones, int? modificado})
       : id = id ?? idNuevo(),
         direcciones = direcciones ?? [],
         modificado = modificado ?? DateTime.now().millisecondsSinceEpoch;
-  String id, nombre, telefono, email, cuit, contacto, notas;
+  /// [apellido] (dic 2026): qué parte del final del nombre es el apellido, como en Presupuestos.
+  String id, nombre, apellido, telefono, email, cuit, contacto, notas;
   final List<Direccion> direcciones;
   int modificado;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'nombre': nombre,
+        if (apellido.isNotEmpty) 'apellido': apellido,
         'telefono': telefono,
         'email': email,
         'cuit': cuit,
@@ -341,13 +350,14 @@ class Contacto {
     return Contacto(
       id: idValido.hasMatch(i) ? i : null,
       nombre: nombre,
+      apellido: _str(d['apellido'], 100).trim(),
       telefono: _str(d['telefono'], 100).trim(),
       email: _str(d['email'], 200).trim(),
-      cuit: _str(d['cuit'], 40).trim(),
-      contacto: _str(d['contacto'], 200).trim(),
-      notas: _str(d['notas'], 4000),
+      cuit: _str(d['cuit'], 100).trim(),
+      contacto: _str(d['contacto'], 500).trim(),
+      notas: _str(d['notas'], maxTextoFrecuentes),
       direcciones: [
-        if (d['direcciones'] is List) ...(d['direcciones'] as List).take(20).map(Direccion.leer).whereType<Direccion>(),
+        if (d['direcciones'] is List) ...(d['direcciones'] as List).take(30).map(Direccion.leer).whereType<Direccion>(),
       ],
       modificado: _int(d['modificado'], DateTime.now().millisecondsSinceEpoch),
     );
@@ -375,7 +385,7 @@ class Lugar {
       calle: calle,
       altura: _str(d['altura'], 20).trim(),
       link: _str(d['link'], 2000).trim(),
-      notas: _str(d['notas'], 4000),
+      notas: _str(d['notas'], maxTextoFrecuentes),
       modificado: _int(d['modificado'], DateTime.now().millisecondsSinceEpoch),
     );
   }

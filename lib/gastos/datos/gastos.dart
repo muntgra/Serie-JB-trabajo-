@@ -237,22 +237,7 @@ class Gastos extends ChangeNotifier {
 
   /// Lo de Serie JB que viene de un archivo o de otro aparato: solo claves cortas con valores
   /// chicos (un archivo raro no puede meter cualquier cosa). Tope de 5000 elementos.
-  static Map<String, Map<String, dynamic>> _serieValida(Object? v) {
-    final out = <String, Map<String, dynamic>>{};
-    if (v is! Map) return out;
-    for (final e in v.entries) {
-      if (out.length >= 5000) break;
-      final k = '${e.key}';
-      final x = e.value;
-      if (k.isEmpty || k.length > 300 || x is! Map) continue;
-      final limpio = <String, dynamic>{
-        for (final c in x.entries)
-          if ('${c.key}'.length <= 20 && (c.value is num || (c.value is String && (c.value as String).length <= 200) || c.value is bool)) '${c.key}': c.value,
-      };
-      out[k] = limpio;
-    }
-    return out;
-  }
+  static Map<String, Map<String, dynamic>> _serieValida(Object? v) => serieValida(v);
 
   /// SERIE JB: pone (o saca, con null) una respuesta de «Para revisar». Cuenta como cambio: se
   /// guarda y viaja al otro aparato con la sincronización.
@@ -823,11 +808,17 @@ class Gastos extends ChangeNotifier {
       entries = [...b.entries];
       _raros = [];
       customYears = [...b.customYears];
+      // (lo contestado en «Para revisar»: el del respaldo; uno viejo sin eso no borra lo de ahora)
+      if (b.serie.isNotEmpty) serie = {for (final e in b.serie.entries) e.key: Map<String, dynamic>.from(e.value)};
       entraron = b.entries.length;
     } else {
       final cm = unirLista(cats, b.cats), sm = unirLista(srcs, b.srcs);
       for (final y in b.customYears) {
         if (!customYears.contains(y)) customYears.add(y);
+      }
+      // (lo contestado en «Para revisar» que acá no estaba; lo de acá manda)
+      for (final e in b.serie.entries) {
+        serie.putIfAbsent(e.key, () => Map<String, dynamic>.from(e.value));
       }
       for (final e in b.entries) {
         if (tengo.contains(e['id'])) continue;

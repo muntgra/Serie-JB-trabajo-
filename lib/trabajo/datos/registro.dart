@@ -973,12 +973,16 @@ class Registro extends ChangeNotifier {
   }
 
   /// null si salió bien; si no, el mensaje. [indice] -1 = nuevo.
-  String? guardarContacto(int indice, {required String nombre, required String telefono, required String descripcion, required List<Map<String, String>> direcciones}) {
+  /// [apellido] (dic 2026, lo trae la ventana única de Contactos por lib/serie/frecuentes_serie.
+  /// dart): null = el que ya tenía queda igual.
+  String? guardarContacto(int indice, {required String nombre, required String telefono, required String descripcion, required List<Map<String, String>> direcciones, String? apellido}) {
     final name = nombre.trim();
     if (name.isEmpty) return 'El nombre es obligatorio.';
     // (el mismo nombre sin tildes, mayúsculas ni puntos es el mismo contacto: no se repite)
     final existe = contactos.indexWhere((c) => normalFrec(c['name'].toString()) == normalFrec(name));
-    final c = <String, dynamic>{'name': name, 'phone': telefono.trim(), 'description': descripcion};
+    final previo = indice > -1 && indice < contactos.length ? contactos[indice]['apellido'] : null;
+    final ap = (apellido ?? (previo is String ? previo : '')).trim();
+    final c = <String, dynamic>{'name': name, 'phone': telefono.trim(), 'description': descripcion, if (ap.isNotEmpty) 'apellido': ap};
     _ponerDirecciones(c, direccionesDe({'addresses': direcciones}));
     if (indice > -1) {
       if (existe != -1 && existe != indice) return 'Ya existe otro contacto con ese nombre.';
@@ -1072,6 +1076,7 @@ class Registro extends ChangeNotifier {
       final nombre = '${q['name']}';
       final dirs = [...direccionesDe(q, lugares)];
       for (final o in g.skip(1)) {
+        if ('${q['apellido'] ?? ''}'.trim().isEmpty && '${o['apellido'] ?? ''}'.trim().isNotEmpty) q['apellido'] = o['apellido'];
         final tq = (q['phone'] ?? '').toString().trim(), to = (o['phone'] ?? '').toString().trim();
         String dig(String t) => t.replaceAll(RegExp(r'\D'), '');
         if (tq.isEmpty) {
@@ -1162,7 +1167,13 @@ class Registro extends ChangeNotifier {
   void aplicarRespaldo(Respaldo snap, String modo) {
     if (modo == 'replace') jornadas.clear();
     for (final j in snap.jobs) {
-      jornadas[j['id'] as String] = j;
+      final id = j['id'] as String;
+      // SUMAR (auditoría dic 2026): si la jornada ya está y la de acá es MÁS NUEVA (la editaste
+      // después de hacer ese respaldo), queda la de acá. Antes el respaldo la pisaba con la
+      // versión vieja y se perdía lo último que habías cambiado.
+      final ya = jornadas[id];
+      if (modo != 'replace' && ya != null && numSeguro(ya['updatedAt']) > numSeguro(j['updatedAt'])) continue;
+      jornadas[id] = j;
     }
     if (modo == 'replace') {
       if (snap.locations != null) lugares = snap.locations!;

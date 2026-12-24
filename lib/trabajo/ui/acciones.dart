@@ -144,7 +144,7 @@ Future<bool> importarTexto(BuildContext context, Registro r, String texto) async
   var modo = 'merge';
   final tengo = r.jornadas.keys.toSet();
   final repetidas = snap.jobs.where((j) => tengo.contains(j['id'])).length;
-  final extra = (snap.discarded > 0 ? '\n\n${snap.discarded} registros del archivo no son válidos y se van a descartar.' : '') + (repetidas > 0 ? '\n\n$repetidas de esas jornadas ya existen acá: al COMBINAR se actualizan con la versión del respaldo.' : '');
+  final extra = (snap.discarded > 0 ? '\n\n${snap.discarded} registros del archivo no son válidos y se van a descartar.' : '') + (repetidas > 0 ? '\n\n$repetidas de esas jornadas ya existen acá: al COMBINAR queda la versión más nueva de cada una (lo que editaste después del respaldo no se pisa).' : '');
   if (!snap.legacy && !tieneDatos(local)) {
     modo = 'replace';
   } else if (!snap.legacy) {

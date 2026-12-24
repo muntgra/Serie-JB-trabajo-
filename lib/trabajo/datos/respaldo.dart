@@ -161,6 +161,8 @@ Respaldo parsearRespaldo(dynamic data) {
       for (final c in out.contacts!)
         {
           'name': _str(c['name']),
+          // (dic 2026: qué parte del nombre es el apellido; lo carga la ventana única de Contactos)
+          if (_str(c['apellido']).trim().isNotEmpty) 'apellido': _str(c['apellido']).trim(),
           'phone': _str(c['phone']),
           'description': limpiarNota(_str(c['description'])),
           if (_str(c['place']).trim().isNotEmpty) 'place': _str(c['place']).trim(),

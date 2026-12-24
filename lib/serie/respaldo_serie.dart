@@ -370,7 +370,7 @@ class RespaldoSerie {
       final m = await _elegir(
         context,
         'Importar respaldo de Serie JB',
-        'El respaldo tiene: ${p.resumen()}${p.savedAt > 0 ? '\n(guardado el ${_fecha(p.savedAt)})' : ''}.\nAhora tenés: ${resumenActual()}.\n\nSUMAR agrega lo que falte y actualiza lo que cambió, sin borrar nada.\nREEMPLAZAR TODO deja todas las secciones exactamente como el respaldo (antes, cada una guarda una copia interna de lo que tiene).',
+        'El respaldo tiene: ${p.resumen()}${p.savedAt > 0 ? '\n(guardado el ${_fecha(p.savedAt)})' : ''}.\nAhora tenés: ${resumenActual()}.\n\nSUMAR agrega lo que falte sin borrar nada; si algo está en los dos lados, queda lo más nuevo (en Gastos, lo tuyo).\nREEMPLAZAR TODO deja todas las secciones exactamente como el respaldo (antes, cada una guarda una copia interna de lo que tiene).',
         [('Cancelar', ''), ('Sumar a lo que tengo', 'merge'), ('Reemplazar todo', 'replace')],
       );
       if (m == null || m.isEmpty || !context.mounted) return false;

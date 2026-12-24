@@ -993,6 +993,10 @@ class Agenda extends ChangeNotifier {
           cambio = true;
         }
         // (lo demás que le falte, sin pisar lo que ya tiene)
+        if (ya.apellido.isEmpty && c.apellido.isNotEmpty) {
+          ya.apellido = c.apellido;
+          cambio = true;
+        }
         if (ya.cuit.isEmpty && c.cuit.isNotEmpty) {
           ya.cuit = c.cuit;
           cambio = true;

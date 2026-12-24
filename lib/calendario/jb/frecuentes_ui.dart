@@ -242,6 +242,7 @@ class _ContactosState extends State<_Contactos> {
     final c = Contacto(
       id: viejo?.id,
       nombre: nombre,
+      apellido: viejo != null && viejo.nombre == nombre ? viejo.apellido : '',
       telefono: _tel.text.trim(),
       email: _email.text.trim(),
       cuit: _cuit.text.trim(),

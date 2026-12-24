@@ -31,12 +31,14 @@ String _s(Object? v) => (v ?? '').toString().trim();
 
 /// Contacto en la forma común (todo lo que tienen los dos).
 class _C {
-  _C(this.nombre, this.telefono, this.email, this.cuit, this.contacto, this.notas, this.dirs);
+  _C(this.nombre, this.telefono, this.email, this.cuit, this.contacto, this.notas, this.dirs, [this.apellido = '']);
   final String nombre, telefono, email, cuit, contacto, notas;
+  /// (dic 2026) el apellido viaja; uno vacío nunca borra el del otro lado.
+  final String apellido;
   /// (calle, altura, depto, detalle)
   final List<(String, String, String, String)> dirs;
   String get clave => pf.normalFrec(nombre);
-  String get firma => jsonEncode([nombre, telefono, email, cuit, contacto, notas, [for (final d in dirs) '${d.$1}|${d.$2}|${d.$3}|${d.$4}']]);
+  String get firma => jsonEncode([nombre, telefono, email, cuit, contacto, notas, [for (final d in dirs) '${d.$1}|${d.$2}|${d.$3}|${d.$4}'], apellido]);
 }
 
 class _L {
@@ -59,12 +61,12 @@ class FrecuentesCalendario {
   // ── lectura ──
   List<_C> _contactosP() => [
         for (final c in editor.contactos)
-          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), c.email.trim(), c.cuit.trim(), c.contacto.trim(), c.notas.trim(), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.depto.trim(), d.detalle.trim())]),
+          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), c.email.trim(), c.cuit.trim(), c.contacto.trim(), c.notas.trim(), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.depto.trim(), d.detalle.trim())], c.apellido.trim()),
       ];
   List<_L> _lugaresP() => [for (final l in editor.lugares) _L(l.calle.trim(), l.altura.trim(), l.link.trim(), l.notas.trim())];
   List<_C> _contactosC() => [
         for (final c in agenda.contactos)
-          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), c.email.trim(), c.cuit.trim(), c.contacto.trim(), c.notas.trim(), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.depto.trim(), d.detalle.trim())]),
+          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), c.email.trim(), c.cuit.trim(), c.contacto.trim(), c.notas.trim(), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.depto.trim(), d.detalle.trim())], c.apellido.trim()),
       ];
   List<_L> _lugaresC() => [for (final l in agenda.lugares) _L(l.calle.trim(), l.altura.trim(), l.link.trim(), l.notas.trim())];
 
@@ -148,7 +150,7 @@ class FrecuentesCalendario {
             }
           }
           String o(String x, String y) => x.isNotEmpty ? x : y;
-          final m = _C(a.nombre, o(a.telefono, b.telefono), o(a.email, b.email), o(a.cuit, b.cuit), o(a.contacto, b.contacto), o(a.notas, b.notas), dirs.take(pf.maxDirecciones).toList());
+          final m = _C(a.nombre, o(a.telefono, b.telefono), o(a.email, b.email), o(a.cuit, b.cuit), o(a.contacto, b.contacto), o(a.notas, b.notas), dirs.take(pf.maxDirecciones).toList(), o(a.apellido, b.apellido));
           if (m.firma != a.firma) _ponerContactoP(m);
           if (m.firma != b.firma) _ponerContactoC(m);
         }
@@ -248,9 +250,11 @@ class FrecuentesCalendario {
     final x = editor.contactos.where((y) => pf.normalFrec(y.nombre) == buscar).firstOrNull;
     final dirs = [for (final d in c.dirs) pf.Direccion(calle: d.$1, altura: d.$2, depto: d.$3, detalle: d.$4)];
     if (x != null) {
-      if (_contactosP().where((y) => y.clave == pf.normalFrec(x.nombre)).firstOrNull?.firma == c.firma) return;
+      final ap = c.apellido.isNotEmpty ? c.apellido : x.apellido.trim();
+      if (_contactosP().where((y) => y.clave == pf.normalFrec(x.nombre)).firstOrNull?.firma == _C(c.nombre, c.telefono, c.email, c.cuit, c.contacto, c.notas, c.dirs, ap).firma) return;
       x
         ..nombre = c.nombre
+        ..apellido = ap
         ..telefono = c.telefono
         ..email = c.email
         ..cuit = c.cuit
@@ -262,7 +266,7 @@ class FrecuentesCalendario {
       editor.guardarContacto(x);
     } else {
       final id = pf.idEstable('c', 'contacto|${c.clave}');
-      editor.guardarContacto(pf.Contacto(id: editor.contactos.any((y) => y.id == id) ? null : id, nombre: c.nombre, telefono: c.telefono, email: c.email, cuit: c.cuit, contacto: c.contacto, notas: c.notas, direcciones: dirs));
+      editor.guardarContacto(pf.Contacto(id: editor.contactos.any((y) => y.id == id) ? null : id, nombre: c.nombre, apellido: c.apellido, telefono: c.telefono, email: c.email, cuit: c.cuit, contacto: c.contacto, notas: c.notas, direcciones: dirs));
     }
   }
 
@@ -300,9 +304,11 @@ class FrecuentesCalendario {
     final x = agenda.contactos.where((y) => pf.normalFrec(y.nombre) == buscar).firstOrNull;
     final dirs = [for (final d in c.dirs) cm.Direccion(calle: d.$1, altura: d.$2, depto: d.$3, detalle: d.$4)];
     if (x != null) {
-      if (_contactosC().where((y) => y.clave == pf.normalFrec(x.nombre)).firstOrNull?.firma == c.firma) return;
+      final ap = c.apellido.isNotEmpty ? c.apellido : x.apellido.trim();
+      if (_contactosC().where((y) => y.clave == pf.normalFrec(x.nombre)).firstOrNull?.firma == _C(c.nombre, c.telefono, c.email, c.cuit, c.contacto, c.notas, c.dirs, ap).firma) return;
       x
         ..nombre = c.nombre
+        ..apellido = ap
         ..telefono = c.telefono
         ..email = c.email
         ..cuit = c.cuit
@@ -315,7 +321,7 @@ class FrecuentesCalendario {
     } else {
       // (el MISMO id estable que en Presupuestos: en la PC y en el celular es uno solo)
       final id = pf.idEstable('c', 'contacto|${c.clave}');
-      agenda.guardarContacto(cm.Contacto(id: agenda.contactos.any((y) => y.id == id) ? null : id, nombre: c.nombre, telefono: c.telefono, email: c.email, cuit: c.cuit, contacto: c.contacto, notas: c.notas, direcciones: dirs));
+      agenda.guardarContacto(cm.Contacto(id: agenda.contactos.any((y) => y.id == id) ? null : id, nombre: c.nombre, apellido: c.apellido, telefono: c.telefono, email: c.email, cuit: c.cuit, contacto: c.contacto, notas: c.notas, direcciones: dirs));
     }
   }
 

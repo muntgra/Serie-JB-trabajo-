@@ -25,6 +25,9 @@
 //  · sincronizacion.json: la sincronización PC ↔ celular (activada, el aparato conectado y su
 //    clave). Es de este aparato: nunca va en el respaldo.
 //  · Antes de que una sincronización cambie algo: copia «antes-de-sincronizar-<hora>.json».
+//  · AUDITORÍA dic 2026 (como las otras secciones): una copia por MES (copias\mensual-AAAA-MM.json,
+//    las últimas 12: la del mes que terminó, tal como quedó) y una base VACÍA nunca reemplaza a una
+//    con datos sin dejar antes una copia aparte (copias\antes-de-vaciar-<hora>.json).
 //  · en-uso (celular): marca «la app está abierta» para que la sincronización con la app cerrada
 //    no escriba al mismo tiempo que la app.
 // =====================================================================================
@@ -64,7 +67,7 @@ class Almacen {
   }
 
   final String carpeta;
-  static const copiasAGuardar = 10, copiasDiarias = 14;
+  static const copiasAGuardar = 10, copiasDiarias = 14, mesesAGuardar = 12;
 
   String get _sep => Platform.pathSeparator;
   File get archivo => File('$carpeta${_sep}presupuestos.json');
@@ -156,11 +159,45 @@ class Almacen {
   /// Escribe todo de forma segura (tmp + renombrar). La primera vez de cada día deja una copia.
   void escribir(String texto) {
     Directory(carpeta).createSync(recursive: true);
+    _antesDeVaciar(texto);
+    _copiaDelMes();
     _copiaDelDia();
     final tmp = File('${archivo.path}.tmp');
     tmp.writeAsStringSync(texto, flush: true);
     tmp.renameSync(archivo.path);
     _horaPropia = _horaArchivo();
+  }
+
+  /// ¿Tiene presupuestos, contactos o lugares?
+  static bool tieneDatos(Map? d) => d != null && [d['presupuestos'], d['contactos'], d['lugares']].any((x) => x is List && x.isNotEmpty);
+
+  /// Si lo que se va a escribir no tiene nada y el archivo de ahora sí, primero una copia aparte
+  /// (nunca se borra: se puede restaurar a mano o la abre sola la app si el archivo se daña).
+  void _antesDeVaciar(String texto) {
+    try {
+      if (!archivo.existsSync()) return;
+      final nuevo = jsonDecode(texto);
+      if (tieneDatos(nuevo is Map ? nuevo : null)) return;
+      if (!tieneDatos(_leerArchivo(archivo))) return;
+      dirCopias.createSync(recursive: true);
+      archivo.copySync('${dirCopias.path}${_sep}antes-de-vaciar-${DateTime.now().millisecondsSinceEpoch}.json');
+    } catch (_) {}
+  }
+
+  /// La primera vez que se guarda en un mes nuevo, antes de escribir: el archivo tal como quedó el
+  /// mes anterior («mensual-2026-11.json», las últimas 12).
+  void _copiaDelMes() {
+    try {
+      if (!archivo.existsSync()) return;
+      final m = archivo.lastModifiedSync();
+      final hoy = DateTime.now();
+      if (m.year == hoy.year && m.month == hoy.month) return;
+      final f = File('${dirCopias.path}${_sep}mensual-${m.year}-${m.month.toString().padLeft(2, '0')}.json');
+      if (f.existsSync()) return;
+      dirCopias.createSync(recursive: true);
+      archivo.copySync(f.path);
+      _podar((x) => x.startsWith('mensual-'), mesesAGuardar);
+    } catch (_) {}
   }
 
   /// Copias de la carpeta «copias» que cumplen [filtro], la más nueva primero.

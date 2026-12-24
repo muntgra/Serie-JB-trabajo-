@@ -24,11 +24,34 @@ const maxRespaldoBytes = 30 * 1024 * 1024, _maxMovs = 200000, _maxT = 2000;
 final _idSeguro = RegExp(r'^(?!(__proto__|constructor|prototype)$)[\w.\-]{1,64}$');
 
 class Respaldo {
-  Respaldo({required this.cats, required this.srcs, required this.entries, required this.customYears, required this.descartados, this.themeMode});
+  Respaldo({required this.cats, required this.srcs, required this.entries, required this.customYears, required this.descartados, this.themeMode, Map<String, Map<String, dynamic>>? serie}) : serie = serie ?? {};
   final List<Map<String, dynamic>> cats, srcs, entries;
   final List<int> customYears;
   final int descartados;
   final String? themeMode;
+  /// SERIE JB: lo contestado en «Para revisar» (descartados, «todavía no me pagaron», la fuente de
+  /// cada entorno, la categoría de los gastos de la jornada…). Auditoría dic 2026: antes el respaldo
+  /// lo llevaba pero al importarlo se perdía, y en un aparato nuevo volvían a aparecer avisos que
+  /// ya habías contestado.
+  final Map<String, Map<String, dynamic>> serie;
+}
+
+/// Las respuestas de «Para revisar» de un archivo, solo lo que tiene forma válida (claves de hasta
+/// 300 letras, valores cortos: números, textos o sí/no). Lo usan la carga y el respaldo.
+Map<String, Map<String, dynamic>> serieValida(Object? v) {
+  final out = <String, Map<String, dynamic>>{};
+  if (v is! Map) return out;
+  for (final e in v.entries) {
+    if (out.length >= 5000) break;
+    final k = '${e.key}';
+    final x = e.value;
+    if (k.isEmpty || k.length > 300 || x is! Map) continue;
+    out[k] = <String, dynamic>{
+      for (final c in x.entries)
+        if ('${c.key}'.length <= 20 && (c.value is num || (c.value is String && (c.value as String).length <= 200) || c.value is bool)) '${c.key}': c.value,
+    };
+  }
+  return out;
 }
 
 /// Resultado de leer un archivo: un respaldo válido, o por qué no.
@@ -130,6 +153,7 @@ LecturaRespaldo parsearRespaldo(dynamic d) {
     customYears: cy,
     descartados: lista.length - entries.length,
     themeMode: (tm == 'auto' || tm == 'light' || tm == 'dark') ? tm as String : null,
+    serie: serieValida(d['serie']),
   ));
 }
 

@@ -11,6 +11,8 @@
 //    · contacto: nombre, teléfono, notas y direcciones (calle + altura + su detalle corto:
 //      «Oficina», «Casa»). Lo que solo tiene
 //      Presupuestos (email, CUIT, con quién tratás, piso/depto) queda allá, sin tocarse.
+//      El APELLIDO (dic 2026) viaja también, así el respaldo de Trabajo solo lo lleva; si un lado
+//      no lo tiene, nunca le borra el suyo al otro (en Trabajo no se edita).
 //    · lugar: calle (en Trabajo, «Calle y Esquina» si tiene esquina), altura, link de Google Maps
 //      y notas. Los entornos del lugar (solo Trabajo) quedan en Trabajo.
 //  Cómo se reconoce «el mismo»: contacto por el NOMBRE (sin tildes ni mayúsculas); lugar por
@@ -54,13 +56,15 @@ const borradoMasivo = 3;
 
 /// Contacto en la forma común.
 class _C {
-  _C(this.nombre, this.telefono, this.notas, this.dirs);
+  _C(this.nombre, this.telefono, this.notas, this.dirs, [this.apellido = '']);
   final String nombre, telefono, notas;
+  /// Qué parte del final del nombre es el apellido (ver partesNombre); '' si no se sabe.
+  final String apellido;
   /// (calle, altura, detalle): el detalle es «Oficina», «Casa»… ('label' en Trabajo, 'detalle' en
   /// Presupuestos).
   final List<(String, String, String)> dirs;
   String get clave => normalFrec(nombre);
-  String get firma => jsonEncode([nombre, telefono, notas, [for (final d in dirs) '${d.$1}|${d.$2}|${d.$3}']]);
+  String get firma => jsonEncode([nombre, telefono, notas, [for (final d in dirs) '${d.$1}|${d.$2}|${d.$3}'], apellido]);
 }
 
 /// Lugar en la forma común.
@@ -96,7 +100,7 @@ class FrecuentesSerie {
   // ── lectura ──
   List<_C> _contactosT() => [
         for (final c in registro.contactos)
-          if (_s(c['name']).isNotEmpty) _C(_s(c['name']), _s(c['phone']), _textoT(c['description']), [for (final d in registro.direccionesContacto(c)) (_s(d['street']), _s(d['altura']), _s(d['label']))]),
+          if (_s(c['name']).isNotEmpty) _C(_s(c['name']), _s(c['phone']), _textoT(c['description']), [for (final d in registro.direccionesContacto(c)) (_s(d['street']), _s(d['altura']), _s(d['label']))], _s(c['apellido'])),
       ];
   List<_L> _lugaresT() => [
         for (final l in registro.lugares)
@@ -104,7 +108,7 @@ class FrecuentesSerie {
       ];
   List<_C> _contactosP() => [
         for (final c in editor.contactos)
-          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), _textoP(c.notas), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())]),
+          if (c.nombre.trim().isNotEmpty) _C(c.nombre.trim(), c.telefono.trim(), _textoP(c.notas), [for (final d in c.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())], c.apellido.trim()),
       ];
   List<_L> _lugaresP() => [
         for (final l in editor.lugares) _L(l.calle.trim(), l.altura.trim(), l.link.trim(), _textoP(l.notas)),
@@ -186,7 +190,7 @@ class FrecuentesSerie {
               dirs[i] = (dirs[i].$1, dirs[i].$2, d.$3); // (el detalle que tenga uno de los dos)
             }
           }
-          final m = _C(a.nombre, a.telefono.isNotEmpty ? a.telefono : b.telefono, a.notas.isNotEmpty ? a.notas : b.notas, dirs.take(maxDirecciones).toList());
+          final m = _C(a.nombre, a.telefono.isNotEmpty ? a.telefono : b.telefono, a.notas.isNotEmpty ? a.notas : b.notas, dirs.take(maxDirecciones).toList(), a.apellido.isNotEmpty ? a.apellido : b.apellido);
           if (m.firma != a.firma) _ponerContactoT(m);
           if (m.firma != b.firma) _ponerContactoP(m);
         }
@@ -300,12 +304,12 @@ class FrecuentesSerie {
     final i = registro.contactos.indexWhere((x) => normalFrec(_s(x['name'])) == buscar);
     if (i >= 0) {
       final x = registro.contactos[i];
-      final actual = _C(_s(x['name']), _s(x['phone']), _textoT(x['description']), [for (final d in registro.direccionesContacto(x)) (_s(d['street']), _s(d['altura']), _s(d['label']))]);
+      final actual = _C(_s(x['name']), _s(x['phone']), _textoT(x['description']), [for (final d in registro.direccionesContacto(x)) (_s(d['street']), _s(d['altura']), _s(d['label']))], _s(x['apellido']));
       if (actual.firma == c.firma) return;
     }
     // (si el texto de la nota no cambió, se deja la de Trabajo con su formato)
     final nota = i >= 0 && _textoT(registro.contactos[i]['description']) == c.notas ? _s(registro.contactos[i]['description']) : _htmlT(c.notas);
-    registro.guardarContacto(i, nombre: c.nombre, telefono: c.telefono, descripcion: nota, direcciones: [for (final d in c.dirs) {'street': d.$1, 'altura': d.$2, if (d.$3.isNotEmpty) 'label': d.$3}]);
+    registro.guardarContacto(i, nombre: c.nombre, telefono: c.telefono, descripcion: nota, direcciones: [for (final d in c.dirs) {'street': d.$1, 'altura': d.$2, if (d.$3.isNotEmpty) 'label': d.$3}], apellido: c.apellido);
   }
 
   void _sacarContactoT(String clave) {
@@ -339,12 +343,15 @@ class FrecuentesSerie {
     final buscar = claveVieja ?? c.clave;
     final x = editor.contactos.where((y) => normalFrec(y.nombre) == buscar).firstOrNull;
     if (x != null) {
-      final actual = _C(x.nombre.trim(), x.telefono.trim(), _textoP(x.notas), [for (final d in x.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())]);
-      if (actual.firma == c.firma) return;
+      // (un apellido vacío del otro lado no borra el de acá)
+      final ap = c.apellido.isNotEmpty ? c.apellido : x.apellido.trim();
+      final actual = _C(x.nombre.trim(), x.telefono.trim(), _textoP(x.notas), [for (final d in x.direcciones) (d.calle.trim(), d.altura.trim(), d.detalle.trim())], x.apellido.trim());
+      if (actual.firma == _C(c.nombre, c.telefono, c.notas, c.dirs, ap).firma) return;
       // se conserva el piso/depto de las direcciones que siguen
       final deptos = {for (final d in x.direcciones) d.clave: d.depto};
       x
         ..nombre = c.nombre
+        ..apellido = ap
         ..telefono = c.telefono
         ..notas = c.notas;
       x.direcciones
@@ -352,7 +359,7 @@ class FrecuentesSerie {
         ..addAll([for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, depto: deptos[claveLugar(d.$1, d.$2)] ?? '', detalle: d.$3)]);
       editor.guardarContacto(x);
     } else {
-      editor.guardarContacto(Contacto(id: _idLibre('c', 'contacto|${c.clave}', editor.contactos.map((x) => x.id)), nombre: c.nombre, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, detalle: d.$3)]));
+      editor.guardarContacto(Contacto(id: _idLibre('c', 'contacto|${c.clave}', editor.contactos.map((x) => x.id)), nombre: c.nombre, apellido: c.apellido, telefono: c.telefono, notas: c.notas, direcciones: [for (final d in c.dirs) Direccion(calle: d.$1, altura: d.$2, detalle: d.$3)]));
     }
   }
 
