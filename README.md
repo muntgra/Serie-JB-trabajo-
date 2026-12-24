@@ -161,7 +161,7 @@ lib/presupuestos/   Presupuestos
 lib/calendario/     Calendario JB          (app.dart es su raíz; avisos, widget y Google en android/)
 ```
 
-Cada cambio en una rama `revisar/…` corre las pruebas y saca capturas (rama `capturas-pruebas`).
+Cada cambio en `revisar/inicio` (la rama principal; no se crean ramas nuevas) corre las pruebas y saca capturas (rama `capturas-pruebas`).
 En `main` se compila, se prueba el instalador en un Windows real (accesos directos, una sola copia,
 cierre) y se publica la versión en **Releases**.
 
