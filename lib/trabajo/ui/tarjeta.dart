@@ -219,9 +219,10 @@ class _TarjetaJornadaState extends State<TarjetaJornada> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(color: p.oscuro ? const Color(0x1A10B981) : const Color(0xFFECFDF5), borderRadius: BorderRadius.circular(6), border: Border.all(color: p.oscuro ? const Color(0x3310B981) : const Color(0xFFA7F3D0))),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(medio == 'Efectivo' ? Icons.payments_outlined : Icons.account_balance_outlined, size: 13, color: p.verde),
+              Icon(medio == 'Efectivo' ? Icons.payments_outlined : (medio == 'Mixto' ? Icons.call_split_rounded : Icons.account_balance_outlined), size: 13, color: p.verde),
               const SizedBox(width: 5),
-              Text(medio, style: ts(11, w: w7, c: p.verde)),
+              // (mixto: con cuánto fue de cada forma)
+              Text(Registro.textoPago(j, corto: true) ?? medio, style: ts(11, w: w7, c: p.verde)),
             ]),
           ),
       ]);

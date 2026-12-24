@@ -88,6 +88,16 @@ Map<String, dynamic>? movimientoValido(dynamic e) {
   // depender de la fuente elegida ni del monto.
   final jr = e['jr'];
   if (jr is String && _idSeguro.hasMatch(jr)) o['jr'] = jr;
+  // (dic 2026) el GASTO anotado desde una jornada (sus «Gastos de la jornada») recuerda su jornada
+  // en «jg», y los dos —ingreso y gasto— guardan cómo estaban la jornada («jv») y el movimiento
+  // («jm») la última vez que coincidieron: si después uno de los dos cambia, Serie JB ofrece
+  // actualizar el otro (lib/serie/avisos_serie.dart, aviso «cambio»).
+  final jg = e['jg'];
+  if (jg is String && _idSeguro.hasMatch(jg)) o['jg'] = jg;
+  for (final k in const ['jv', 'jm']) {
+    final v = e[k];
+    if (v is num && v.isFinite && v >= 0 && v < maxMonto) o[k] = limpiarNum((v * 100).round() / 100);
+  }
   return o;
 }
 

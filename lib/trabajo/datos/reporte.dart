@@ -246,7 +246,7 @@ List<pw.Widget> _jornadaPdf(Registro r, Map<String, dynamic> j, OpcionesReporte 
       dinero.add(pw.Text('No se cobra', style: st(9.5, f: fu.sb, color: _gris666)));
     } else {
       dinero.add(pw.Text(pesosRedondo(Registro.ingreso(j)), style: st(11, f: fu.xb)));
-      final medio = Registro.medioDePago(j);
+      final medio = Registro.textoPago(j, corto: true);
       if (medio != null) dinero.add(pw.Text(medio, style: st(8.5, f: fu.sb, color: _gris666)));
     }
     if (Registro.gasto(j) > 0) dinero.add(pw.Text('Gastos ${pesosRedondo(Registro.gasto(j))}', style: st(8.5, f: fu.sb, color: _rojo)));

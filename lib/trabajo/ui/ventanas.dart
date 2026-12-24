@@ -247,10 +247,10 @@ class _BusquedaState extends State<_Busqueda> {
 Future<void> abrirCobro(BuildContext context, Registro r, String id) async {
   final j = r.jornadas[id];
   if (j == null) return;
-  final res = await abrirVentana<(num, bool, String?)>(context, builder: (c) => _Cobro(jornada: j));
+  final res = await abrirVentana<(num, bool, String?, num?)>(context, builder: (c) => _Cobro(jornada: j));
   if (res == null || !context.mounted) return;
-  r.cargarCobro(id, monto: res.$1, noSeCobra: res.$2, pago: res.$3);
-  aviso(context, res.$2 ? 'Marcada como "No se cobra"' : 'Cobro cargado: ${pesos(res.$1)}${res.$3 != null ? ' (${res.$3!.toLowerCase()})' : ''}');
+  r.cargarCobro(id, monto: res.$1, noSeCobra: res.$2, pago: res.$3, efectivo: res.$4);
+  aviso(context, res.$2 ? 'Marcada como "No se cobra"' : 'Cobro cargado: ${pesos(res.$1)}${res.$3 != null ? ' (${(Registro.textoPago(r.jornadas[id] ?? {}) ?? res.$3!).toLowerCase()})' : ''}');
 }
 
 class _Cobro extends StatefulWidget {
@@ -262,15 +262,38 @@ class _Cobro extends StatefulWidget {
 
 class _CobroState extends State<_Cobro> {
   final _c = TextEditingController();
+  /// Pago mixto: cuánto fue en efectivo.
+  final _ef = TextEditingController();
   String? _pago;
 
+  int _n(TextEditingController c) => int.tryParse(c.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+
   void _guardar(bool noSeCobra) {
-    final n = int.tryParse(_c.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final n = _n(_c);
     if (!noSeCobra && n <= 0) {
       aviso(context, 'Escribí el monto cobrado', 'warn');
       return;
     }
-    Navigator.of(context).pop((n, noSeCobra, noSeCobra ? null : _pago));
+    final mixto = !noSeCobra && _pago == 'Mixto';
+    if (mixto && _n(_ef) > n) {
+      aviso(context, 'El efectivo es más que el cobro', 'warn');
+      return;
+    }
+    Navigator.of(context).pop((n, noSeCobra, noSeCobra ? null : _pago, mixto ? _n(_ef) : null));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _ef.dispose();
+    super.dispose();
+  }
+
+  void _formatear(TextEditingController c, String v) {
+    final n = v.replaceAll(RegExp(r'\D'), '');
+    final f = n.isEmpty ? '' : montoAR(int.parse(n));
+    if (f != v) c.value = TextEditingValue(text: f, selection: TextSelection.collapsed(offset: f.length));
+    setState(() {});
   }
 
   @override
@@ -297,16 +320,31 @@ class _CobroState extends State<_Cobro> {
             estilo: ts(24, w: w7, c: p.verde),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             prefijo: Padding(padding: const EdgeInsets.only(left: 16), child: Text('\$', style: ts(20, w: w7, c: Z.z400))),
-            onChanged: (v) {
-              final n = v.replaceAll(RegExp(r'\D'), '');
-              final f = n.isEmpty ? '' : montoAR(int.parse(n));
-              if (f != v) _c.value = TextEditingValue(text: f, selection: TextSelection.collapsed(offset: f.length));
-            },
+            onChanged: (v) => _formatear(_c, v),
             onSubmitted: (_) => _guardar(false),
           ),
           const SizedBox(height: 16),
           const Etiqueta('¿Cómo te pagaron? (opcional)'),
           SelectorPago(valor: _pago, alCambiar: (v) => setState(() => _pago = v)),
+          // pago mixto: cuánto en efectivo; el resto es por transferencia
+          if (_pago == 'Mixto') ...[
+            const SizedBox(height: 14),
+            const Etiqueta('¿Cuánto en efectivo?'),
+            Campo(
+              controller: _ef,
+              hint: '0',
+              estilo: ts(18, w: w7, c: p.verde),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              prefijo: Padding(padding: const EdgeInsets.only(left: 16), child: Text('\$', style: ts(16, w: w7, c: Z.z400))),
+              onChanged: (v) => _formatear(_ef, v),
+              onSubmitted: (_) => _guardar(false),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _n(_ef) > _n(_c) ? 'El efectivo es más que el cobro.' : 'Por transferencia: ${pesos(_n(_c) - _n(_ef))}',
+              style: ts(13, w: w6, c: _n(_ef) > _n(_c) ? p.rojo400 : p.suave),
+            ),
+          ],
           const SizedBox(height: 20),
           Row(children: [
             Expanded(child: BotonCaja('Cancelar', tipo: 'secundario', onTap: () => Navigator.of(context).pop())),
@@ -1611,7 +1649,7 @@ class _PegarIAState extends State<_PegarIA> {
 
   List<Widget> _resultado(Pal p, LecturaIA l) {
     String dinero(Map j) {
-      final medio = Registro.medioDePago(j);
+      final medio = Registro.textoPago(j, corto: true);
       final base = j['noCharge'] == true ? 'No se cobra' : ((j['income'] as num) > 0 ? pesos(j['income'] as num) : 'A cobrar');
       return medio == null ? base : '$base (${medio.toLowerCase()})';
     }

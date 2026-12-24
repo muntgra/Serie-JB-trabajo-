@@ -81,6 +81,17 @@ Respaldo parsearRespaldo(dynamic data) {
     j['id'] = idSeguro(_str(j['id']));
     j['income'] = numSeguro(j['income']);
     j['expense'] = numSeguro(j['expense']);
+    // (pago mixto: cuánto en efectivo y por transferencia; si viene algo raro, se saca)
+    for (final k in const ['pagoEfectivo', 'pagoTransferencia']) {
+      if (j.containsKey(k)) {
+        final v = numSeguro(j[k]);
+        if (v > 0 && j['paymentMethod'] == 'Mixto') {
+          j[k] = v;
+        } else {
+          j.remove(k);
+        }
+      }
+    }
     j['profile'] = _str(j['profile']).isNotEmpty ? _str(j['profile']) : 'Sin entorno';
     j['startTime'] = _hora(j['startTime']);
     j['endTime'] = _hora(j['endTime']);

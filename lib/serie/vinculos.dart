@@ -14,7 +14,8 @@
 //
 //  SOLO los vínculos que la app guardó al unirlas (nunca adivinados por parecido), en los datos de
 //  siempre, así viajan con la sincronización y con los respaldos .json:
-//    · movimiento de Gastos:  'jr'          = id de la jornada            (desde 2026)
+//    · movimiento de Gastos:  'jr'          = id de la jornada            (desde 2026; el ingreso)
+//                             'jg'          = id de la jornada            (dic 2026; el gasto de la jornada)
 //    · jornada de Trabajo:    'presupuesto' = id del presupuesto          (dic 2026)
 //                             'hecho'       = id del hecho del Calendario (dic 2026)
 //  Si la otra punta se borró, el botón simplemente no aparece. Fuera de Serie JB (pruebas de cada
@@ -105,7 +106,7 @@ class VinculosSerie {
     return null;
   }
 
-  Iterable<Map<String, dynamic>> _movimientosDe(String jornada) => gastos.entries.where((e) => e['jr'] == jornada);
+  Iterable<Map<String, dynamic>> _movimientosDe(String jornada) => gastos.entries.where((e) => e['jr'] == jornada || e['jg'] == jornada);
   Iterable<String> _jornadasCon(String clave, String id) => [for (final j in registro.jornadas.values) if (j[clave] == id) '${j['id']}'];
 
   // ── Lo relacionado con cada cosa ──
@@ -125,7 +126,7 @@ class VinculosSerie {
   /// Un movimiento de Gastos: la jornada que lo generó (y el presupuesto de esa jornada).
   List<Vinculo> deMovimiento(String? id) {
     final e = id == null ? null : gastos.entries.where((x) => x['id'] == id).firstOrNull;
-    final jr = e == null ? null : _texto(e['jr']);
+    final jr = e == null ? null : (_texto(e['jr']) ?? _texto(e['jg']));
     final j = _jornada(jr);
     if (j == null) return const [];
     final p = _presupuesto(_texto(registro.jornadas[jr]?['presupuesto']));

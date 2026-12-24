@@ -32,6 +32,8 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../calendario/datos/agenda.dart' show Agenda;
+import '../calendario/datos/sistema.dart' as cs;
 import '../gastos/datos/red.dart' as rg;
 import '../gastos/ui/sincro_ui.dart' as ug;
 import '../presupuestos/datos/red.dart' as rp;
@@ -113,6 +115,24 @@ class SincroSerie extends ChangeNotifier {
     if (es.any((e) => e == EstadoSerie.esperando)) return EstadoSerie.esperando;
     return EstadoSerie.alDia;
   }
+
+  /// CELULAR: seguir conectado con la PC con la app en el fondo (las cuatro secciones). Lo prende el
+  /// marco cuando «Siempre activa» mantiene viva la app (lib/serie/segundo_plano.dart).
+  void seguirEnFondo(bool v) {
+    trabajo?.ponerSeguirEnFondo(v);
+    gastos?.ponerSeguirEnFondo(v);
+    presupuestos?.ponerSeguirEnFondo(v);
+    calendario?.ponerSeguirEnFondo(v);
+  }
+
+  /// PC: el celular está conectado pero en el fondo y hace más de 3 minutos que no llama (Android lo
+  /// hace dormir de a ratos): se muestra «celular en reposo», no «esperando».
+  bool get celularEnReposo =>
+      esServidor && estado == EstadoSerie.alDia && (trabajo?.celularEnFondo ?? false) && DateTime.now().millisecondsSinceEpoch - ultimoContacto > 3 * 60000;
+
+  /// CELULAR: lo que hace falta para que siga conectado en el fondo (siempre activa, batería sin
+  /// restricciones, inicio automático). Lo completa el marco en Android; null en la PC.
+  FondoCelular? fondo;
 
   Future<void> activar(bool v) async {
     await Future.wait([
@@ -383,6 +403,32 @@ class SincroSerie extends ChangeNotifier {
   }
 }
 
+/// CELULAR: lo que hace que Serie JB siga conectada con la PC con la app cerrada. Android (y más
+/// todavía Xiaomi, Huawei, Oppo, Vivo…) duerme y mata las apps del fondo; para que no lo haga:
+///   1. «Siempre activa»: la notificación fija (ServicioCalendario.kt) mantiene viva la app, y con
+///      ella la «llamada en espera» con la PC (lib/<sección>/datos/red.dart → seguirEnFondo);
+///   2. «Batería sin restricciones»: sin eso, en reposo Android corta la red de la app;
+///   3. «Inicio automático» (solo algunas marcas): deja que la app vuelva a arrancar sola.
+class FondoCelular {
+  FondoCelular({required this.agenda, required this.sistema});
+  final Agenda agenda;
+  final cs.Sistema sistema;
+
+  bool get siempreActiva => agenda.siempreActiva;
+  Future<void> ponerSiempreActiva(bool v) async {
+    agenda.cambiarSiempreActiva(v);
+    v ? await sistema.iniciarServicio() : await sistema.detenerServicio();
+  }
+
+  Future<bool> bateriaLibre() => sistema.bateriaLibre();
+  Future<void> pedirBateria() => sistema.pedirBateria();
+  Future<String> fabricante() => sistema.fabricante();
+  Future<bool> abrirAutoinicio() => sistema.abrirAutoinicio();
+
+  /// Marcas que tienen su propio «Inicio automático» (Samsung, Motorola, Pixel no lo tienen).
+  static bool marcaConAutoinicio(String f) => RegExp('xiaomi|redmi|poco|huawei|honor|oppo|realme|vivo|iqoo|oneplus|asus').hasMatch(f.toLowerCase());
+}
+
 /// «hace 3 minutos»
 String haceCuantoSerie(int ms) => ms <= 0 ? 'nunca' : ut.haceCuanto(ms);
 
@@ -399,7 +445,7 @@ String textoEstadoSerie(SincroSerie s) {
     EstadoSerie.apagada => 'Apagada',
     EstadoSerie.sinConectar => s.esServidor ? 'Falta conectar el celular' : 'Falta conectar con la PC',
     EstadoSerie.esperando => s.esServidor ? 'Esperando al celular' : 'Esperando a la PC',
-    EstadoSerie.alDia => 'Al día con ${s.nombreOtro}',
+    EstadoSerie.alDia => s.celularEnReposo ? 'Al día · celular en reposo' : 'Al día con ${s.nombreOtro}',
   };
 }
 
@@ -645,7 +691,9 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
     final color = s.ocupado ? p.azul : colorEstadoSerie(e);
     final titulo = s.ocupado ? 'Sincronizando…' : (ok ? 'Conectado con ${s.nombreOtro}' : (s.esServidor ? 'Esperando al celular' : 'Esperando a la PC'));
     final texto = ok
-        ? 'Las tres secciones al día · ${haceCuantoSerie(s.ultimoContacto)}'
+        ? (s.celularEnReposo
+            ? 'El celular está conectado en el fondo y en reposo (Android lo despierta de a ratos). Lo que cambies acá le llega apenas se despierte · último contacto ${haceCuantoSerie(s.ultimoContacto)}'
+            : 'Las tres secciones al día · ${haceCuantoSerie(s.ultimoContacto)}')
         : (s.problema ?? (s.esServidor ? 'Cuando abras Serie JB en el celular (en el mismo Wi-Fi) se sincronizan solas.' : 'La PC tiene que estar prendida, con Serie JB abierta (aunque sea junto al reloj), en el mismo Wi-Fi.'));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
@@ -673,6 +721,7 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
               }, principal: false, icono: Icons.sync_rounded),
         const SizedBox(height: 6),
         Text('No hace falta tocarlo: se sincroniza solo.', textAlign: TextAlign.center, style: _ts(12, c: p.tenue)),
+        if (s.fondo != null) ...[const SizedBox(height: 16), _FondoCelularUI(fondo: s.fondo!)],
       ],
     ]);
   }
@@ -757,6 +806,113 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
         ],
       ],
     ]);
+  }
+}
+
+/// CELULAR — «Conectada aunque no la abras»: los tres pasos de [FondoCelular], con su estado.
+class _FondoCelularUI extends StatefulWidget {
+  const _FondoCelularUI({required this.fondo});
+  final FondoCelular fondo;
+  @override
+  State<_FondoCelularUI> createState() => _FondoCelularUIState();
+}
+
+class _FondoCelularUIState extends State<_FondoCelularUI> with WidgetsBindingObserver {
+  bool? _bateria;
+  String _marca = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _revisar();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // (al volver de los ajustes de Android, se vuelve a mirar si quedó permitido)
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _revisar();
+  }
+
+  Future<void> _revisar() async {
+    final b = await widget.fondo.bateriaLibre();
+    final m = await widget.fondo.fabricante();
+    if (!mounted) return;
+    setState(() {
+      _bateria = b;
+      _marca = m;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PalSerie.de(context);
+    final f = widget.fondo;
+    final listo = f.siempreActiva && _bateria == true;
+    Widget paso(int n, String t, String sub, Widget derecha) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: p.azul.withValues(alpha: 0.12), shape: BoxShape.circle),
+              child: Text('$n', style: _ts(12, w: FontWeight.w800, c: p.azul)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t, style: _ts(14, w: FontWeight.w700, c: p.fuerte)),
+                Text(sub, style: _ts(12, c: p.tenue, h: 1.35)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            derecha,
+          ]),
+        );
+    final ok = Icon(Icons.check_circle_rounded, color: p.verde);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(color: p.tarjeta, borderRadius: BorderRadius.circular(16), border: Border.all(color: listo ? p.verde.withValues(alpha: 0.4) : p.borde)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(listo ? Icons.wifi_tethering_rounded : Icons.wifi_tethering_off_rounded, size: 20, color: listo ? p.verde : p.ambar),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Conectada aunque no la abras', style: _ts(14.5, w: FontWeight.w800, c: p.fuerte))),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+          listo
+              ? 'Listo: Serie JB sigue conectada con la PC en el fondo, con el celular bloqueado. Si Android la duerme un rato, en la PC dice «celular en reposo» y se pone al día apenas se despierta.'
+              : 'Para que la PC vea al celular siempre conectado (sin abrir la app), hacé estos pasos una sola vez:',
+          style: _ts(12.5, c: p.suave, h: 1.4),
+        ),
+        const SizedBox(height: 4),
+        paso(1, 'Siempre activa', 'Una notificación fija y discreta: es lo que mantiene viva la app.', Switch(value: f.siempreActiva, onChanged: (v) async {
+          await f.ponerSiempreActiva(v);
+          if (mounted) setState(() {});
+        })),
+        paso(
+          2,
+          'Batería sin restricciones',
+          _bateria == true ? 'Listo: Android no le corta la red para ahorrar batería.' : 'Tocá «Permitir» y elegí «Permitir» o «Sin restricciones».',
+          _bateria == true ? ok : OutlinedButton(onPressed: () => f.pedirBateria(), child: const Text('Permitir')),
+        ),
+        if (FondoCelular.marcaConAutoinicio(_marca))
+          paso(
+            3,
+            'Inicio automático',
+            'En este celular hay que permitirlo aparte: en la lista, activá «Serie JB». (Xiaomi: también Ajustes → Batería → Serie JB → «Sin restricciones».)',
+            OutlinedButton(onPressed: () => f.abrirAutoinicio(), child: const Text('Abrir')),
+          ),
+      ]),
+    );
   }
 }
 

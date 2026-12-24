@@ -171,6 +171,8 @@ class Sincronizador extends ChangeNotifier {
   ResumenSincro? ultimo;
   /// Última vez que se habló bien con el otro aparato (aunque no hubiera cambios).
   int ultimoContacto = 0;
+  /// PC: la última «llamada en espera» del celular llegó con la app en el fondo (ver [estado]).
+  bool celularEnFondo = false;
   /// Si el último intento falló, por qué (para el estado ámbar).
   String? problema;
 
@@ -195,6 +197,11 @@ class Sincronizador extends ChangeNotifier {
   final List<Completer<void>> _enEspera = [];
   // celular
   bool _enPrimerPlano = true;
+  /// CELULAR: seguir conectado con la PC aunque la app esté en el fondo. Serie JB lo prende cuando
+  /// «Siempre activa» mantiene viva la app con su notificación fija (lib/serie/segundo_plano.dart):
+  /// la «llamada en espera» sigue abierta y la PC ve al celular conectado, sin abrir la app.
+  bool seguirEnFondo = false;
+  bool get _escuchando => _enPrimerPlano || seguirEnFondo;
   int _vueltaEscucha = 0;
   Timer? _envio;
   bool _pendiente = false;
@@ -209,7 +216,8 @@ class Sincronizador extends ChangeNotifier {
     if (pares.isEmpty) return EstadoSincro.sinConectar;
     if (esServidor) {
       if (errorServidor != null) return EstadoSincro.esperando;
-      return _enEspera.isNotEmpty || DateTime.now().millisecondsSinceEpoch - ultimoContacto < 3 * 60000 ? EstadoSincro.alDia : EstadoSincro.esperando;
+      // (celular en el fondo: Android lo hace dormir de a ratos; hasta 30 min sin llamar sigue «al día»)
+      return _enEspera.isNotEmpty || DateTime.now().millisecondsSinceEpoch - ultimoContacto < (celularEnFondo ? 30 : 3) * 60000 ? EstadoSincro.alDia : EstadoSincro.esperando;
     }
     if (problema != null) return EstadoSincro.esperando;
     return ultimoContacto > 0 ? EstadoSincro.alDia : EstadoSincro.esperando;
@@ -445,6 +453,9 @@ class Sincronizador extends ChangeNotifier {
       if (suyo != protocoloSincro) return await responder(409, {'error': _textoVersiones(suyo, '${pedido['version'] ?? '?'}')});
       // (nombre del otro aparato: con tope, es solo para mostrar)
       if (pedido['nombre'] is String) par.nombre = _nombreCorto(pedido['nombre'] as String);
+      // (el celular avisa si está en el fondo: dormido en el bolsillo puede tardar en volver a
+      //  llamar —Android lo hace esperar—, y no por eso está desconectado)
+      if (ruta == '/esperar') celularEnFondo = pedido['fondo'] == true;
       par.ip = q.connectionInfo?.remoteAddress.address;
       final antes = estado;
       ultimoContacto = DateTime.now().millisecondsSinceEpoch;
@@ -576,10 +587,25 @@ class Sincronizador extends ChangeNotifier {
       unawaited(sincronizar(auto: true));
       _escuchar();
     } else {
-      _vueltaEscucha++; // corta la llamada en espera
-      _envio?.cancel();
+      // (con «seguir en el fondo», la llamada en espera NO se corta: la PC lo sigue viendo)
+      if (!seguirEnFondo) {
+        _vueltaEscucha++; // corta la llamada en espera
+        _envio?.cancel();
+      }
       // último envío antes de quedar quieta (si quedó algo sin mandar)
       if (reg.numeroCambios != _cambiosEnviados) unawaited(sincronizar(auto: true));
+    }
+  }
+
+  /// Prende o apaga [seguirEnFondo]. Si la app ya está en el fondo, abre o corta la llamada en espera.
+  void ponerSeguirEnFondo(bool v) {
+    if (seguirEnFondo == v) return;
+    seguirEnFondo = v;
+    if (esServidor || !activa || pares.isEmpty || _enPrimerPlano) return;
+    if (v) {
+      _escuchar();
+    } else {
+      _vueltaEscucha++;
     }
   }
 
@@ -587,14 +613,14 @@ class Sincronizador extends ChangeNotifier {
   /// que cambió algo; ahí sincroniza. Si no encuentra la PC, reintenta cada 10 segundos.
   void _escuchar() {
     final vuelta = ++_vueltaEscucha;
-    bool sigue() => vuelta == _vueltaEscucha && activa && _enPrimerPlano && pares.isNotEmpty && !esServidor;
+    bool sigue() => vuelta == _vueltaEscucha && activa && _escuchando && pares.isNotEmpty && !esServidor;
     Future<void>(() async {
       while (sigue()) {
         final par = pares.first;
         final ip = par.ip;
         if (problema != null) {
           // no encuentra la PC (o hay algo para confirmar): reintenta cada 10 segundos
-          await Future<void>.delayed(const Duration(seconds: 10));
+          await Future<void>.delayed(Duration(seconds: _enPrimerPlano ? 10 : 45)); // (en el fondo, más espaciado: batería)
           if (sigue() && !ocupado) await sincronizar(auto: true);
           continue;
         }
@@ -608,13 +634,13 @@ class Sincronizador extends ChangeNotifier {
           continue;
         }
         try {
-          final r = await _pedir(ip, 'POST', '/esperar', par: par, cuerpo: {'protocolo': protocoloSincro, 'version': versionApp, 'nombre': miNombre, 'huella': _huellaPc}, espera: const Duration(seconds: 40));
+          final r = await _pedir(ip, 'POST', '/esperar', par: par, cuerpo: {'protocolo': protocoloSincro, 'version': versionApp, 'nombre': miNombre, 'huella': _huellaPc, 'fondo': !_enPrimerPlano}, espera: const Duration(seconds: 40));
           if (!sigue()) break;
           if (r['cambio'] == true) await sincronizar(auto: true);
         } catch (_) {
           if (!sigue()) break;
           _huellaPc = null; // al volver: sincronización completa (que además vuelve a buscar la PC)
-          await Future<void>.delayed(const Duration(seconds: 3));
+          await Future<void>.delayed(Duration(seconds: _enPrimerPlano ? 3 : 15));
         }
       }
     });

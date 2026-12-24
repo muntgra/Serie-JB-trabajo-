@@ -80,6 +80,8 @@ class _Ajustes extends StatefulWidget {
 
 class _AjustesState extends State<_Ajustes> {
   bool? _exactas, _bateria;
+  /// Fabricante y marca («xiaomi redmi»): algunas marcas tienen su propio «Inicio automático».
+  String _marca = '';
   List<CalendarioGoogle>? _calendarios;
   bool _trayendo = false;
 
@@ -97,10 +99,12 @@ class _AjustesState extends State<_Ajustes> {
     final s = widget.sistema;
     if (s == null) return;
     final b = await s.bateriaLibre();
+    final m = await s.fabricante();
     final l = a.googleActivo ? await s.calendarios() : null;
     if (mounted) {
       setState(() {
         _bateria = b;
+        _marca = m;
         _calendarios = l;
       });
     }
@@ -141,6 +145,12 @@ class _AjustesState extends State<_Ajustes> {
                   await _revisarCelular();
                 }),
         ),
+        if (RegExp('xiaomi|redmi|poco|huawei|honor|oppo|realme|vivo|iqoo|oneplus|asus').hasMatch(_marca))
+          fila(
+            'Inicio automático',
+            'En este celular la marca no deja que la app vuelva a arrancar sola si no lo permitís: en la lista, activá «Serie JB».',
+            Boton('Abrir', tipo: 'secundario', onTap: () => s.abrirAutoinicio()),
+          ),
       ]),
       _seccion(p, Icons.mic_rounded, 'Google Calendar y Gemini', ayuda: 'Decile a Gemini «agendame el martes a las 10 cambiar el tablero en Av. Siempreviva 742» (o agendalo en Google Calendar) y aparece solo acá y en el widget, en segundos. Solo se LEE tu calendario de Google: nunca se cambia nada ahí. Si cambiás algo acá, lo de acá manda.', [
         fila('Traer lo de Google Calendar', s.estadoGoogle.value ?? (a.googleActivo ? 'Activado' : 'Apagado'), Switch(

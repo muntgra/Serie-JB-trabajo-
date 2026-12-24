@@ -144,6 +144,27 @@ class Sistema {
     } catch (_) {}
   }
 
+  // ── Inicio automático (Xiaomi, Huawei, Oppo, Vivo…: sin esto la marca no deja que la app vuelva
+  //    a arrancar sola y la PC no la encuentra hasta que la abrís) ──
+  /// «xiaomi redmi», «samsung samsung»… (fabricante y marca, en minúsculas).
+  Future<String> fabricante() async {
+    try {
+      return (await _c.invokeMethod<String>('fabricante') ?? '').toLowerCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Abre la pantalla de «Inicio automático» de la marca (o, si no la encuentra, la información de
+  /// la app). true si abrió la pantalla propia de la marca.
+  Future<bool> abrirAutoinicio() async {
+    try {
+      return await _c.invokeMethod<bool>('abrirAutoinicio') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ── Google Calendar / Gemini ──
   Future<bool> pedirPermisoCalendario() async {
     try {

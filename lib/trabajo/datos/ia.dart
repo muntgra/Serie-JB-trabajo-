@@ -9,7 +9,8 @@
 //    (PARTE 7, armada en el momento con los datos actuales: fecha, jefes (entornos), Lugares
 //    Frecuentes y contactos; sin teléfonos). Las dos listas se pueden sacar (Registro.iaOpciones).
 //  · CÓDIGO (JSON): { registro, version, jornadas: [ { entorno, fecha, estado, inicio, fin, cobro,
-//    pago ("efectivo" | "transferencia" | "", lo agregó la app), gastos, notas, destinos: [ { lugar, altura, mapa?, inicio, fin, contactos: [nombre | { nombre,
+//    pago ("efectivo" | "transferencia" | "mixto" | "", lo agregó la app), pago_efectivo (si es
+//    mixto: cuánto en efectivo), gastos, notas, destinos: [ { lugar, altura, mapa?, inicio, fin, contactos: [nombre | { nombre,
 //    telefono }], tareas: [], nota } ] } ] }  — lo describe la PARTE 6 del prompt.
 //  · parsearCodigoIA() NO modifica nada: devuelve las jornadas ya normalizadas al formato del
 //    registro, los avisos para revisar y los contactos / lugares que todavía no están en la base.
@@ -200,13 +201,33 @@ num? _cifra(String c, {bool conMil = false}) {
   return null;
 }
 
-/// Cómo se cobró: «Efectivo», «Transferencia» o null (no se dijo / no se entiende). Lo agregó la
-/// app (el registro original no lo tenía).
+/// Cómo se cobró: «Efectivo», «Transferencia», «Mixto» (una parte de cada una) o null (no se dijo
+/// / no se entiende). Lo agregó la app (el registro original no lo tenía).
 String? iaPago(Object? v) {
   final t = normalizar(v);
   if (t.isEmpty) return null;
-  if (RegExp(r'efectivo|cash|en mano|billete|plata en mano').hasMatch(t)) return 'Efectivo';
-  if (RegExp(r'transf|mercado ?pago|\bmp\b|cbu|cvu|alias|deposit|banco|billetera virtual|uala|naranja x').hasMatch(t)) return 'Transferencia';
+  final ef = RegExp(r'efectivo|cash|en mano|billete|plata en mano').hasMatch(t);
+  final tr = RegExp(r'transf|mercado ?pago|\bmp\b|cbu|cvu|alias|deposit|banco|billetera virtual|uala|naranja x').hasMatch(t);
+  if (RegExp(r'mixto|mitad y mitad|parte y parte').hasMatch(t) || (ef && tr)) return 'Mixto';
+  if (ef) return 'Efectivo';
+  if (tr) return 'Transferencia';
+  return null;
+}
+
+/// Pago mixto: cuánto fue en efectivo. Lo busca en "pago_efectivo" o en el texto («50 mil en
+/// efectivo y 50 por transferencia», «mitad y mitad» → la mitad del cobro). null si no se sabe.
+num? iaEfectivo(Map j, Object? pagoTexto, num cobro) {
+  for (final k in const ['pago_efectivo', 'pagoEfectivo', 'efectivo']) {
+    final m = iaMonto(j[k]);
+    if (m is num && m > 0) return m;
+  }
+  final t = normalizar('${pagoTexto ?? ''} ${j['notas'] ?? ''}');
+  final m = RegExp(r'(\d[\d.,]*\d|\d)\s*(mil\b|k\b|lucas?\b)?\s*(?:pesos\s*)?(?:en |de |por )?(?:efectivo|mano|cash)').firstMatch(t);
+  if (m != null) {
+    final n = _cifra(m[1]!, conMil: m[2] != null);
+    if (n != null && n.isFinite) return limpiarNum(((m[2] != null ? n * 1000 : n) * 100).round() / 100);
+  }
+  if (cobro > 0 && RegExp(r'mitad y mitad|la mitad|parte y parte').hasMatch(t)) return limpiarNum(cobro / 2);
   return null;
 }
 
@@ -454,6 +475,15 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
     final pagoIA = j['pago'] ?? j['forma_pago'] ?? j['formaPago'] ?? j['medio'];
     final pago = noCharge ? null : (iaPago(pagoIA) ?? pagoEnCobro);
     if (!noCharge && pago == null && _v(pagoIA) && !RegExp(r'^(-|—|ninguno|no|sin|nada)$').hasMatch(normalizar(pagoIA))) w.add('La forma de pago «${iaTexto(pagoIA, 40)}» no se entiende: quedó sin anotar.');
+    // pago mixto: cuánto en efectivo (lo demás, por transferencia)
+    num? efectivo;
+    if (pago == 'Mixto') {
+      efectivo = iaEfectivo(j, pagoIA ?? cobroIA, income);
+      if (efectivo == null || efectivo > income) {
+        efectivo = null;
+        w.add('El pago fue mixto pero no queda claro cuánto en efectivo: completalo en «En efectivo».');
+      }
+    }
     var expense = iaMonto(j['gastos']);
     if (expense == null || expense == 'nc') {
       if (_v(j['gastos'])) w.add('Los gastos «${iaTexto(j['gastos'], 40)}» no se entienden: quedaron en 0.');
@@ -475,6 +505,7 @@ LecturaIA parsearCodigoIA(Registro r, String txt, {String? entornoFormulario}) {
       'expense': expense,
       'noCharge': noCharge,
       if (pago != null) 'paymentMethod': pago,
+      if (efectivo != null) ...{'pagoEfectivo': efectivo, 'pagoTransferencia': income - efectivo},
       'description': description,
       'destinations': dests,
       'warns': w,

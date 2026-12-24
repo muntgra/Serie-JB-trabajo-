@@ -107,6 +107,8 @@ class FormularioJornadaState extends State<FormularioJornada> {
   late String _entorno, _fecha, _estado;
   late Hora12 _ini, _fin;
   final _ingreso = TextEditingController(), _gasto = TextEditingController();
+  /// Pago «Mixto»: cuánto fue en efectivo (lo demás, por transferencia).
+  final _efectivo = TextEditingController();
   bool _noCobra = false;
   late NotaControlador _nota;
   final _destinos = <_Destino>[];
@@ -114,7 +116,7 @@ class FormularioJornadaState extends State<FormularioJornada> {
   String? _base; // foto del formulario al abrir (para saber si hay cambios)
   final _scroll = ControlSuave();
   String? _numpad; // 'income' | 'expense'
-  /// Cómo se cobró: 'Efectivo' | 'Transferencia' | null (sin anotar).
+  /// Cómo se cobró: 'Efectivo' | 'Transferencia' | 'Mixto' | null (sin anotar).
   String? _pago;
   List<String> _iaAvisos = [];
   String? _iaTexto;
@@ -145,6 +147,7 @@ class FormularioJornadaState extends State<FormularioJornada> {
     }
     _nota.dispose();
     _ingreso.dispose();
+    _efectivo.dispose();
     _gasto.dispose();
     _scroll.dispose();
     super.dispose();
@@ -178,6 +181,8 @@ class FormularioJornadaState extends State<FormularioJornada> {
     _gasto.text = j == null ? '' : jsNum(Registro.gasto(j));
     _noCobra = j?['noCharge'] == true;
     _pago = j == null ? null : Registro.medioDePago(j);
+    final ef = j == null ? 0 : (Registro.desglosePago(j)?.$1 ?? 0);
+    _efectivo.text = ef > 0 ? jsNum(ef) : '';
     _nota = NotaControlador(j?['description']?.toString() ?? '');
     for (final d in (j != null ? Registro.destinosDe(j) : [<String, dynamic>{}])) {
       _agregarDestino(d);
@@ -206,6 +211,8 @@ class FormularioJornadaState extends State<FormularioJornada> {
     _gasto.text = (job['expense'] as num) > 0 ? jsNum(job['expense'] as num) : '';
     _noCobra = job['noCharge'] == true;
     _pago = Registro.medioDePago(job);
+    final ef = numSeguro(job['pagoEfectivo']);
+    _efectivo.text = _pago == 'Mixto' && ef > 0 ? jsNum(ef) : '';
     _nota.dispose();
     _nota = NotaControlador(job['description'].toString());
     for (final d in _destinos) {
@@ -230,7 +237,7 @@ class FormularioJornadaState extends State<FormularioJornada> {
   // ── Cambios sin guardar ──
 
   String _serializar() {
-    final parts = <Object?>[_entorno, _fecha, _estado, _noCobra, _ini.t24, _fin.t24, _ingreso.text, _gasto.text, _nota.html, _pago];
+    final parts = <Object?>[_entorno, _fecha, _estado, _noCobra, _ini.t24, _fin.t24, _ingreso.text, _gasto.text, _nota.html, _pago, _efectivo.text];
     for (final d in _destinos) {
       parts.addAll([d.lugar.text, d.altura.text, d.mapa.text, d.valorContactos(), d.tipo, d.inicio.t24, d.fin.t24, d.nota.html]);
     }
@@ -305,6 +312,12 @@ class FormularioJornadaState extends State<FormularioJornada> {
         'noCharge': _noCobra,
         // cómo se cobró (solo si se anotó y la jornada se cobra)
         if (_pago != null && !_noCobra) 'paymentMethod': _pago,
+        // pago mixto: cuánto en efectivo y cuánto por transferencia (el resto del cobro)
+        if (_pago == 'Mixto' && !_noCobra) ...(() {
+          final total = parseFloatJs(_ingreso.text);
+          final ef = parseFloatJs(_efectivo.text).clamp(0, total);
+          return <String, dynamic>{'pagoEfectivo': ef, 'pagoTransferencia': total - ef};
+        })(),
         'createdAt': (_creada != null && _creada! > 0) ? _creada : ahora,
         'updatedAt': ahora,
         'location': dests.first['location'],
@@ -481,6 +494,15 @@ class FormularioJornadaState extends State<FormularioJornada> {
                   const SizedBox(height: 24),
                   const Etiqueta('¿Cómo te pagaron? (opcional)'),
                   SelectorPago(valor: _pago, apagado: _noCobra, alCambiar: (v) => setState(() => _pago = v)),
+                  // pago mixto: cuánto en efectivo; lo que falta para el cobro es por transferencia
+                  if (_pago == 'Mixto' && !_noCobra) ...[
+                    const SizedBox(height: 16),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: _monto('En efectivo (\$)', 'cash', _efectivo, p.verde)),
+                      const SizedBox(width: 24),
+                      Expanded(child: _transferenciaMixta(p)),
+                    ]),
+                  ],
                   const SizedBox(height: 24),
                   Pulsable(
                     onTap: () => setState(() => _noCobra = !_noCobra),
@@ -590,6 +612,27 @@ class FormularioJornadaState extends State<FormularioJornada> {
   //    lo guardado sigue siendo el número tal cual (no cambia el JSON ni el respaldo);
   //  · en el celular, tocar el monto abre una hoja ABAJO de la pantalla con el número grande y el
   //    teclado (siempre entera a la vista); en la PC sigue el tecladito al lado del campo.
+  /// Pago mixto: lo que queda por transferencia (cobro − efectivo), calculado solo.
+  Widget _transferenciaMixta(Pal p) {
+    final total = parseFloatJs(_ingreso.text), ef = parseFloatJs(_efectivo.text);
+    final tr = total - ef;
+    final mal = ef > total;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Etiqueta('Por transferencia (\$)'),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(color: p.oscuro ? Z.b(0.03) : Z.z50, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.borde)),
+        child: Row(children: [
+          Text('\$', style: ts(18, w: w7, c: Z.z400)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(mal ? '—' : montoConPuntos(jsNum(tr < 0 ? 0 : tr)), maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(16, w: w7, c: p.suave))),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      Text(mal ? 'El efectivo es más que el cobro: revisalo.' : 'Se calcula solo: cobro menos efectivo.', style: ts(12, c: mal ? p.rojo400 : p.suave)),
+    ]);
+  }
+
   Widget _monto(String etiqueta, String cual, TextEditingController c, Color color) {
     final p = Pal.de(context);
     final abierto = _numpad == cual;

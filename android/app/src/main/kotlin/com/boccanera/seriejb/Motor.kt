@@ -33,7 +33,7 @@ import io.flutter.plugin.common.MethodChannel
 //  (Serie JB: es el motor de TODA la app —las cinco pantallas—, no solo del Calendario.)
 //  CANAL «calendariojb/sistema» (lo usa lib/calendario/datos/sistema.dart):
 //    Dart → acá:  iniciarServicio · detenerServicio · textoServicio {titulo, texto} ·
-//                 bateriaLibre · pedirBateria · permisoCalendario · calendarios ·
+//                 bateriaLibre · pedirBateria · fabricante · abrirAutoinicio · permisoCalendario · calendarios ·
 //                 eventos {calendarios, desde, hasta} · observarCalendario · pendiente
 //    acá → Dart:  calendarioCambio (algo cambió en el calendario de Google: lo que agendás con
 //                 Gemini) · abrir (tocaron el widget: hay un pedido en «pendiente»)
@@ -91,6 +91,8 @@ object Motor {
                         }
                         r.success(true)
                     }
+                    "fabricante" -> r.success("${Build.MANUFACTURER} ${Build.BRAND}")
+                    "abrirAutoinicio" -> r.success(abrirAutoinicio(app))
                     "permisoCalendario" -> r.success(hayPermiso(app))
                     "calendarios" -> {
                         if (!hayPermiso(app)) r.success(emptyList<Any>()) else Thread {
@@ -115,6 +117,38 @@ object Motor {
                 r.error("sistema", e.message ?: e.toString(), null)
             }
         }
+    }
+
+    /** Pantalla de «Inicio automático» de cada marca (Xiaomi/Redmi/POCO, Huawei/Honor, Oppo/Realme,
+     *  Vivo, OnePlus, Asus). Sin ese permiso la marca mata la app al rato y no la deja volver a
+     *  arrancar sola. Si no hay pantalla propia, abre la información de la app (ahí está «Batería»).
+     *  true = abrió la pantalla de la marca. */
+    private fun abrirAutoinicio(app: Context): Boolean {
+        val candidatos = listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            "com.miui.securitycenter" to "com.miui.powercenter.PowerSettings",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.optimize.process.ProtectActivity",
+            "com.hihonor.systemmanager" to "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+            "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+            "com.asus.mobilemanager" to "com.asus.mobilemanager.autostart.AutoStartActivity",
+        )
+        for ((paquete, clase) in candidatos) {
+            val i = Intent().setComponent(android.content.ComponentName(paquete, clase)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                app.startActivity(i) // (si esa marca no la tiene: ActivityNotFoundException → la siguiente)
+                return true
+            } catch (_: Exception) {}
+        }
+        try {
+            app.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {}
+        return false
     }
 
     fun hayPermiso(app: Context) = ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED

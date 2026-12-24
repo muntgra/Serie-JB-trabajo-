@@ -48,6 +48,21 @@
 //     sola) y «Ya está». Al cambiar un presupuesto a «Aceptado», el marco lo pregunta en el
 //     momento (cartel de abajo).
 //
+//  4. «GASTO DE LA JORNADA SIN ANOTAR» (dic 2026): una jornada (no «Pendiente», hasta hoy) con
+//     «Gastos de la jornada» (el almuerzo, materiales…) que en Registro de Gastos no tiene su gasto.
+//     Avisa aunque la jornada no tenga cobro todavía (Javier: «trabajé con mi tío, cobro el fin de
+//     semana, ese día gasté en el almuerzo y no me avisó nada»). El gasto anotado desde el aviso
+//     lleva «jg» = id de la jornada; también cuenta como anotado un gasto del mismo monto entre un
+//     día antes y dos después. Botones: «Anotar en Gastos» (en la categoría elegida para ese
+//     entorno: la primera vez pregunta cuál) y «Ya está».
+//
+//  5. «EL COBRO / EL GASTO CAMBIÓ» (dic 2026): el ingreso («jr») o el gasto («jg») anotado desde una
+//     jornada recuerda cómo estaban la jornada y el movimiento cuando coincidían («jv» y «jm»). Si
+//     después cambia uno de los dos —corregís en Gastos $60.000 por $6.000, o en Trabajo el cobro—,
+//     el aviso ofrece llevar el mismo cambio al otro lado («Actualizar la jornada» / «Actualizar en
+//     Gastos») o «Dejar como está». Nada se cambia solo: siempre lo confirmás vos. Mientras está
+//     este aviso, esa jornada no da además «cobro sin anotar» (sería el mismo problema dos veces).
+//
 //  ADEMÁS, al GUARDAR una jornada con cobro (o al llegar desde el celular), si le falta su
 //  ingreso en Gastos, el marco lo pregunta en el momento (lib/serie/marco.dart, «Aviso al
 //  guardar»): así no se olvida.
@@ -74,18 +89,37 @@ import '../gastos/datos/gastos.dart';
 import '../presupuestos/datos/editor.dart';
 import '../presupuestos/datos/presupuesto.dart';
 import '../trabajo/datos/registro.dart';
-import '../trabajo/datos/util.dart' show normalizar;
+import '../trabajo/datos/util.dart' show normalizar, pesos;
 import 'marco.dart' show PrefsSerie;
 
 /// Hasta cuántos días atrás se avisa.
 const diasAviso = 45;
 
 /// gastos: cobro de Trabajo sin anotar en Gastos · presupuesto: trabajo propio cobrado sin
-/// presupuesto · trabajo: presupuesto aceptado sin jornada en Trabajo.
-enum TipoAviso { gastos, presupuesto, trabajo }
+/// presupuesto · trabajo: presupuesto aceptado sin jornada en Trabajo · gasto: gasto de la jornada
+/// sin anotar en Gastos · cambio: el ingreso o el gasto vinculado cambió de un lado y no del otro.
+enum TipoAviso { gastos, presupuesto, trabajo, gasto, cambio }
+
+/// Aviso «cambio»: qué cambió y qué se propone.
+class CambioVinculo {
+  CambioVinculo({required this.mov, required this.ingreso, required this.enGastos, required this.enTrabajoAhora, required this.enGastosAhora, required this.propuesto});
+  /// Id del movimiento de Gastos vinculado.
+  final String mov;
+  /// true: el cobro (ingreso «jr») · false: el gasto de la jornada («jg»).
+  final bool ingreso;
+  /// true: el cambio se hizo en Gastos (se propone actualizar la jornada) · false: en Trabajo (se
+  /// propone actualizar el movimiento de Gastos).
+  final bool enGastos;
+  /// Lo que dice hoy la jornada (cobro o gastos) y lo que dice hoy el movimiento.
+  final int enTrabajoAhora, enGastosAhora;
+  /// El nuevo valor para el lado que se actualizaría (la jornada si [enGastos], si no el movimiento).
+  final int propuesto;
+  /// El valor de ese lado antes de actualizar.
+  int get antes => enGastos ? enTrabajoAhora : enGastosAhora;
+}
 
 class Aviso {
-  Aviso({required this.tipo, required this.jornada, required this.falta, this.presupuesto});
+  Aviso({required this.tipo, required this.jornada, required this.falta, this.presupuesto, this.cambio});
   final TipoAviso tipo;
   /// La jornada de Trabajo (avisos gastos / presupuesto). En el aviso «trabajo» es la jornada que
   /// se ARMARÍA con el presupuesto ([AvisosSerie.jornadaDesdePresupuesto]), sin guardar.
@@ -94,9 +128,19 @@ class Aviso {
   final int falta;
   /// Aviso «trabajo»: el presupuesto aceptado.
   final Presupuesto? presupuesto;
+  /// Aviso «cambio»: qué cambió.
+  final CambioVinculo? cambio;
 
   String get id => tipo == TipoAviso.trabajo ? presupuesto!.id : '${jornada['id']}';
-  String get clave => '${switch (tipo) { TipoAviso.gastos => 'g', TipoAviso.presupuesto => 'p', TipoAviso.trabajo => 't' }}:$id';
+  String get clave => switch (tipo) {
+        TipoAviso.gastos => 'g:$id',
+        TipoAviso.presupuesto => 'p:$id',
+        TipoAviso.trabajo => 't:$id',
+        TipoAviso.gasto => 'e:$id',
+        TipoAviso.cambio => 'x:${cambio!.mov}',
+      };
+  /// Gastos de la jornada (aviso «gasto»).
+  int get gastoJornada => _num(jornada['expense']);
   /// Título del trabajo del presupuesto («Trabajo de luces»), si hay.
   String get titulo => '${presupuesto?.job['title'] ?? ''}'.trim();
   int get cobro => _num(jornada['income']);
@@ -130,6 +174,7 @@ class AvisosSerie extends ChangeNotifier {
   AvisosSerie({required this.registro, required this.gastos, required this.editor, required this.prefs}) {
     _modelos.addListener(_olvidar);
     _migrar();
+    _vincularViejos();
     _huellasJ = _firmasJornadas();
     _huellasP = _firmasPresupuestos();
     _impR = registro.importaciones;
@@ -230,11 +275,26 @@ class AvisosSerie extends ChangeNotifier {
     if (viejo.isNotEmpty) prefs.avisos = {};
   }
 
+  /// Los ingresos anotados desde un aviso ANTES de dic 2026 no tienen «jv» / «jm» (cómo estaban la
+  /// jornada y el movimiento cuando coincidían): se les pone lo de ahora, una sola vez, para que
+  /// desde acá en adelante se note si uno de los dos cambia.
+  void _vincularViejos() {
+    final cambios = <String, Map<String, dynamic>>{};
+    for (final m in gastos.entries) {
+      final jid = m['k'] == 'i' ? m['jr'] : (m['k'] == 'g' ? m['jg'] : null);
+      if (jid is! String || (m['jv'] is num && m['jm'] is num)) continue;
+      final j = registro.jornadas[jid];
+      if (j == null) continue;
+      cambios['${m['id']}'] = {'jv': m['k'] == 'i' ? _num(j['income']) : _num(j['expense']), 'jm': _num(m['a'])};
+    }
+    if (cambios.isNotEmpty) gastos.ajustarMovimientos(cambios);
+  }
+
   // ── lo importado no avisa ──
 
   late Map<String, String> _huellasJ, _huellasP;
   late int _impR, _impE;
-  Map<String, String> _firmasJornadas() => {for (final j in registro.jornadas.values) '${j['id']}': '${j['income']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}|${j['location']}|${j['contact']}'};
+  Map<String, String> _firmasJornadas() => {for (final j in registro.jornadas.values) '${j['id']}': '${j['income']}|${j['expense']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}|${j['location']}|${j['contact']}'};
   Map<String, String> _firmasPresupuestos() => {for (final x in editor.lista) x.id: '${x.estado}|${x.total}|${x.modificado}'};
 
   /// Cada cambio en Trabajo o Presupuestos: si fue una IMPORTACIÓN, lo que entró (nuevo o
@@ -296,6 +356,15 @@ class AvisosSerie extends ChangeNotifier {
   }
 
   String nombreFuente(String? id) => '${gastos.srcs.where((s) => s['id'] == id).firstOrNull?['name'] ?? ''}';
+
+  /// La CATEGORÍA de gasto de Gastos para los «gastos de la jornada» de un entorno: la elegida
+  /// (guardada como «fg:<entorno>», viaja con la sincronización). null si todavía no se eligió.
+  String? categoriaGastoDe(String perfil) {
+    final v = gastos.serie['fg:$perfil']?['v'];
+    return v is String && gastos.cats.any((c) => c['id'] == v) ? v : null;
+  }
+
+  String nombreCategoria(String? id) => '${gastos.cats.where((c) => c['id'] == id).firstOrNull?['name'] ?? ''}';
 
   // ── el cálculo ──
 
@@ -377,6 +446,81 @@ class AvisosSerie extends ChangeNotifier {
     }
     falta.removeWhere((_, v) => v <= 0);
     return falta;
+  }
+
+  /// Gastos de jornada sin anotar en Gastos (id de la jornada → lo que falta). Cuentan las jornadas
+  /// que no están «Pendiente», de los últimos [diasAviso] días hasta hoy, con gastos > 0, desde que
+  /// se empezó a usar Gastos. Cubre: el gasto anotado desde el aviso («jg») y, si no hay, un gasto
+  /// del mismo monto entre un día antes y dos después (anotado a mano; cada gasto cubre una sola).
+  Map<String, int> gastosSinAnotar({DateTime? hoy}) {
+    final h = _dia(isoDiaSerie(hoy ?? DateTime.now()))!;
+    final desde = h.subtract(const Duration(days: diasAviso));
+    final primero = gastos.entries.map((e) => _dia(e['d'])).whereType<DateTime>().fold<DateTime?>(null, (m, d) => m == null || d.isBefore(m) ? d : m);
+    if (primero == null) return {};
+    final inicio = primero.isAfter(desde) ? primero : desde;
+    final vinculado = <String, int>{};
+    for (final m in gastos.entries) {
+      final jg = m['jg'];
+      if (m['k'] == 'g' && jg is String) vinculado[jg] = (vinculado[jg] ?? 0) + _num(m['a']);
+    }
+    final sueltos = gastos.entries.where((m) => m['k'] == 'g' && m['jg'] is! String).toList();
+    final usados = <String>{};
+    final out = <String, int>{};
+    final js = registro.jornadas.values.where((j) {
+      if (_num(j['expense']) <= 0 || '${j['status'] ?? 'Finalizado'}' == 'Pendiente') return false;
+      final d = _dia(j['date']);
+      return d != null && !d.isBefore(inicio) && !d.isAfter(h);
+    }).toList()
+      ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+    for (final j in js) {
+      final id = '${j['id']}';
+      final g = _num(j['expense']);
+      if (vinculado.containsKey(id)) {
+        // (anotado desde el aviso: si después cambió de un lado, lo dice el aviso «cambio»)
+        continue;
+      }
+      final d = _dia(j['date'])!;
+      final igual = sueltos.where((m) {
+        if (usados.contains('${m['id']}') || _num(m['a']) != g) return false;
+        final dm = _dia(m['d']);
+        if (dm == null) return false;
+        final dif = dm.difference(d).inDays;
+        return dif >= -1 && dif <= 2;
+      }).firstOrNull;
+      if (igual != null) {
+        usados.add('${igual['id']}');
+        continue;
+      }
+      out[id] = g;
+    }
+    return out;
+  }
+
+  /// Ingresos y gastos vinculados con una jornada que cambiaron de un solo lado (aviso «cambio»).
+  List<Aviso> cambios() {
+    final out = <Aviso>[];
+    for (final m in gastos.entries) {
+      final ingreso = m['k'] == 'i';
+      final jid = ingreso ? m['jr'] : (m['k'] == 'g' ? m['jg'] : null);
+      if (jid is! String) continue;
+      final jv = m['jv'], jm = m['jm'];
+      if (jv is! num || jm is! num) continue;
+      final j = registro.jornadas[jid];
+      if (j == null) continue; // (jornada borrada: no hay a qué llevar el cambio)
+      final valor = ingreso ? _num(j['income']) : _num(j['expense']);
+      final a = _num(m['a']);
+      CambioVinculo? c;
+      if (a != jm.round()) {
+        // se cambió en Gastos → la jornada sube o baja lo mismo
+        c = CambioVinculo(mov: '${m['id']}', ingreso: ingreso, enGastos: true, enTrabajoAhora: valor, enGastosAhora: a, propuesto: (valor + a - jm.round()).clamp(0, 1 << 40));
+      } else if (valor != jv.round()) {
+        // se cambió en Trabajo → el movimiento sube o baja lo mismo (si queda en 0, no se propone)
+        final p = a + valor - jv.round();
+        if (p > 0) c = CambioVinculo(mov: '${m['id']}', ingreso: ingreso, enGastos: false, enTrabajoAhora: valor, enGastosAhora: a, propuesto: p);
+      }
+      if (c != null && c.propuesto != c.antes) out.add(Aviso(tipo: TipoAviso.cambio, jornada: j, falta: c.propuesto, cambio: c));
+    }
+    return out;
   }
 
   /// ¿Hay un presupuesto para esta jornada? (misma dirección o mismo cliente, hecho hasta 6 meses
@@ -548,14 +692,26 @@ class AvisosSerie extends ChangeNotifier {
     final desde = h.subtract(const Duration(days: diasAviso));
     final fuera = descartados, espera = esperando;
     final out = <Aviso>[];
+    final cambiados = cambios();
+    final conCambioCobro = {for (final a in cambiados) if (a.cambio!.ingreso) a.id};
+    for (final a in cambiados) {
+      if (!fuera.contains(a.clave)) out.add(a);
+    }
     final faltan = faltantesEnGastos(hoy: h);
     final cobradas = _cobradas(desde, h);
     for (final j in cobradas.reversed) {
       final f = faltan['${j['id']}'];
-      if (f != null) {
+      if (f != null && !conCambioCobro.contains('${j['id']}')) {
         final a = Aviso(tipo: TipoAviso.gastos, jornada: j, falta: f);
         if (!fuera.contains(a.clave) && (conEsperando || !espera.contains(a.clave))) out.add(a);
       }
+    }
+    final sinGasto = gastosSinAnotar(hoy: h);
+    final jornadasGasto = [for (final id in sinGasto.keys) if (registro.jornadas[id] != null) registro.jornadas[id]!]
+      ..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+    for (final j in jornadasGasto) {
+      final a = Aviso(tipo: TipoAviso.gasto, jornada: j, falta: sinGasto['${j['id']}']!);
+      if (!fuera.contains(a.clave)) out.add(a);
     }
     for (final j in cobradas.reversed) {
       if (!esPropio('${j['profile']}') || tienePresupuesto(j)) continue;
@@ -579,10 +735,10 @@ class AvisosSerie extends ChangeNotifier {
   /// Agrega el ingreso a Gastos. Devuelve el id del movimiento.
   String anotarEnGastos(Aviso a, {required String fuente}) {
     final propio = esPropio(a.perfil);
-    final pago = '${a.jornada['paymentMethod'] ?? ''}'.trim();
+    final pago = textoPagoGastos(a.jornada);
     final detalle = [
       if (a.lugar.isNotEmpty) a.lugar,
-      if (pago.isNotEmpty) 'Pago recibido mediante ${pago.toLowerCase()}.',
+      if (pago.isNotEmpty) pago,
     ].join('. ').replaceAll('..', '.');
     final hr = '${a.jornada['endTime'] ?? ''}';
     // trabajo propio con su presupuesto: el título del presupuesto en la descripción
@@ -596,12 +752,67 @@ class AvisosSerie extends ChangeNotifier {
       't': '${propio ? 'Cobro por trabajo propio${titulo.isEmpty ? '' : ': $titulo'}' : 'Cobro por trabajo (${a.perfil})'}${detalle.isEmpty ? '' : '\n$detalle'}',
       'c': fuente,
       'jr': '${a.jornada['id']}',
+      // (cómo estaban la jornada y el movimiento al anotarlo: si después cambia uno, aviso «cambio»)
+      'jv': a.cobro,
+      'jm': a.falta,
     });
     _poner({
       if (fuentesElegidas[a.perfil] != fuente) 'f:${a.perfil}': {'v': fuente},
       'w:${a.clave}': null,
     });
     return id;
+  }
+
+  /// Aviso «gasto»: agrega el gasto de la jornada a Gastos, en [categoria]. Devuelve su id.
+  String anotarGasto(Aviso a, {required String categoria}) {
+    final hr = '${a.jornada['endTime'] ?? ''}';
+    final detalle = [if (a.lugar.isNotEmpty) a.lugar, if (a.contacto.isNotEmpty) a.contacto].join(' · ');
+    final id = gastos.guardarMovimiento({
+      'k': 'g',
+      'd': a.fecha,
+      if (RegExp(r'^\d{1,2}:\d{2}$').hasMatch(hr)) 'hr': hr,
+      'a': a.falta,
+      't': 'Gastos de la jornada (${a.perfil})${detalle.isEmpty ? '' : '\n$detalle'}',
+      'c': categoria,
+      'jg': '${a.jornada['id']}',
+      'jv': a.gastoJornada,
+      'jm': a.falta,
+    });
+    if (categoriaGastoDe(a.perfil) != categoria) _poner({'fg:${a.perfil}': {'v': categoria}});
+    return id;
+  }
+
+  /// Aviso «cambio» → «Actualizar…»: lleva el cambio al otro lado (la jornada si se cambió en
+  /// Gastos; el movimiento si se cambió en Trabajo) y deja anotado que ahora coinciden. Devuelve
+  /// cómo deshacerlo.
+  VoidCallback? aplicarCambio(Aviso a) {
+    final c = a.cambio!;
+    final m = gastos.entries.where((e) => e['id'] == c.mov).firstOrNull;
+    final j = registro.jornadas[a.id];
+    if (m == null || j == null) return null;
+    final antesMov = {'a': m['a'], 'jv': m['jv'], 'jm': m['jm']};
+    final antesJornada = Map<String, dynamic>.from(j);
+    final campo = c.ingreso ? 'income' : 'expense';
+    if (c.enGastos) {
+      registro.guardarJornada({...j, campo: c.propuesto, 'updatedAt': DateTime.now().millisecondsSinceEpoch});
+      gastos.ajustarMovimientos({c.mov: {'jv': c.propuesto, 'jm': c.enGastosAhora}});
+    } else {
+      gastos.ajustarMovimientos({c.mov: {'a': c.propuesto, 'jv': c.enTrabajoAhora, 'jm': c.propuesto}});
+    }
+    _olvidar();
+    return () {
+      if (c.enGastos) registro.guardarJornada(antesJornada);
+      gastos.ajustarMovimientos({c.mov: antesMov});
+      _olvidar();
+    };
+  }
+
+  /// Aviso «cambio» → «Dejar como está»: los dos quedan distintos a propósito (por ejemplo, la
+  /// jornada se cobró una parte); no vuelve a avisar hasta que cambie algo de nuevo.
+  void dejarComoEsta(Aviso a) {
+    final c = a.cambio!;
+    gastos.ajustarMovimientos({c.mov: {'jv': c.enTrabajoAhora, 'jm': c.enGastosAhora}});
+    _olvidar();
   }
 
   /// Crea en Presupuestos uno nuevo para esa jornada (queda abierto en Presupuestos).
@@ -622,3 +833,17 @@ class AvisosSerie extends ChangeNotifier {
 
 /// «$300.000»
 String _plata(int n) => '\$${n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.')}';
+
+/// La forma de pago de una jornada para la descripción del ingreso en Gastos: «Pago recibido
+/// mediante transferencia.» o, si fue mixto, «Pago mixto: $50.000 en efectivo y $50.000 por
+/// transferencia.». Vacío si no se anotó.
+String textoPagoGastos(Map j) {
+  final pago = '${j['paymentMethod'] ?? ''}'.trim();
+  if (pago.isEmpty) return '';
+  if (pago == 'Mixto') {
+    final ef = _num(j['pagoEfectivo']), tr = _num(j['pagoTransferencia']);
+    if (ef > 0 || tr > 0) return 'Pago mixto: ${pesos(ef)} en efectivo y ${pesos(tr)} por transferencia.';
+    return 'Pago mixto (efectivo y transferencia).';
+  }
+  return 'Pago recibido mediante ${pago.toLowerCase()}.';
+}

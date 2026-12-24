@@ -533,15 +533,35 @@ class Registro extends ChangeNotifier {
 
   /// (saveJob) guarda una jornada nueva o editada.
   /// Campos de una jornada que maneja ESTA versión de la app (el formulario los escribe todos).
-  /// Cómo se cobró la jornada: «Efectivo» o «Transferencia» (null si no se anotó). Campo
-  /// opcional 'paymentMethod' (lo agregó la app; el registro original no lo tenía).
-  static const mediosDePago = ['Efectivo', 'Transferencia'];
+  /// Cómo se cobró la jornada: «Efectivo», «Transferencia» o «Mixto» (null si no se anotó). Campo
+  /// opcional 'paymentMethod' (lo agregó la app; el registro original no lo tenía). «Mixto» (dic
+  /// 2026: «me pagaron 50 en efectivo y 50 por transferencia») guarda además cuánto fue en
+  /// efectivo ('pagoEfectivo') y cuánto por transferencia ('pagoTransferencia' = cobro − efectivo).
+  static const mediosDePago = ['Efectivo', 'Transferencia', 'Mixto'];
   static String? medioDePago(Map j) {
     final v = j['paymentMethod'];
     return v is String && mediosDePago.contains(v) ? v : null;
   }
 
-  static const camposConocidos = {'id', 'date', 'profile', 'startTime', 'endTime', 'status', 'income', 'expense', 'noCharge', 'destinations', 'createdAt', 'updatedAt', 'location', 'altura', 'mapLink', 'contact', 'description', 'type', 'paymentMethod'};
+  /// Pago mixto: (efectivo, transferencia). null si no es mixto.
+  static (num, num)? desglosePago(Map j) {
+    if (medioDePago(j) != 'Mixto') return null;
+    final ef = numSeguro(j['pagoEfectivo']);
+    final tr = j['pagoTransferencia'] != null ? numSeguro(j['pagoTransferencia']) : (ingreso(j) - ef).clamp(0, double.infinity);
+    return (ef, tr);
+  }
+
+  /// La forma de pago en palabras: «Efectivo», «Transferencia» o «Mixto: $50.000 en efectivo +
+  /// $50.000 por transferencia». null si no se anotó.
+  static String? textoPago(Map j, {bool corto = false}) {
+    final m = medioDePago(j);
+    if (m != 'Mixto') return m;
+    final d = desglosePago(j)!;
+    if (d.$1 <= 0 && d.$2 <= 0) return 'Mixto';
+    return corto ? 'Mixto (${pesos(d.$1)} + ${pesos(d.$2)})' : 'Mixto: ${pesos(d.$1)} en efectivo + ${pesos(d.$2)} por transferencia';
+  }
+
+  static const camposConocidos = {'id', 'date', 'profile', 'startTime', 'endTime', 'status', 'income', 'expense', 'noCharge', 'destinations', 'createdAt', 'updatedAt', 'location', 'altura', 'mapLink', 'contact', 'description', 'type', 'paymentMethod', 'pagoEfectivo', 'pagoTransferencia'};
 
   void guardarJornada(Map<String, dynamic> j) {
     // Si la jornada tenía datos que esta versión no conoce (los agregó una versión más nueva en el
@@ -562,9 +582,11 @@ class Registro extends ChangeNotifier {
   }
 
   /// (saveCharge) cargar el cobro o marcar «No se cobra».
-  void cargarCobro(String id, {num monto = 0, bool noSeCobra = false, String? pago}) {
+  void cargarCobro(String id, {num monto = 0, bool noSeCobra = false, String? pago, num? efectivo}) {
     final j = jornadas[id];
     if (j == null) return;
+    j.remove('pagoEfectivo');
+    j.remove('pagoTransferencia');
     if (noSeCobra) {
       j['noCharge'] = true;
       j['income'] = 0;
@@ -573,6 +595,11 @@ class Registro extends ChangeNotifier {
       j['income'] = limpiarNum(monto);
       j['noCharge'] = false;
       if (pago != null) j['paymentMethod'] = pago;
+      if (pago == 'Mixto' && efectivo != null) {
+        final ef = limpiarNum(efectivo.clamp(0, monto));
+        j['pagoEfectivo'] = ef;
+        j['pagoTransferencia'] = limpiarNum(monto - ef);
+      }
     }
     j['updatedAt'] = DateTime.now().millisecondsSinceEpoch;
     marcarCambio();

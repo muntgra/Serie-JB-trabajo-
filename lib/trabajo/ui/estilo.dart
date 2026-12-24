@@ -508,7 +508,8 @@ Future<(T,)?> _hojaOpciones<T>(BuildContext context, {String? titulo, required T
   );
 }
 
-/// «¿Cómo te pagaron?»: Efectivo / Transferencia (tocar el elegido lo deja sin anotar).
+/// «¿Cómo te pagaron?»: Efectivo / Transferencia / Mixto (tocar el elegido lo deja sin anotar).
+/// «Mixto» = una parte en efectivo y otra por transferencia (el formulario pide cuánto en efectivo).
 class SelectorPago extends StatelessWidget {
   const SelectorPago({super.key, required this.valor, required this.alCambiar, this.apagado = false});
   final String? valor;
@@ -519,6 +520,7 @@ class SelectorPago extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Pal.de(context);
+    final angosto = MediaQuery.sizeOf(context).width < 430;
     Widget opcion(String nombre, IconData icono) {
       final si = valor == nombre && !apagado;
       return Expanded(
@@ -528,12 +530,12 @@ class SelectorPago extends StatelessWidget {
           hoverColor: si ? (p.oscuro ? const Color(0x3310B981) : const Color(0xFFA7F3D0)) : p.hover,
           border: si ? (p.oscuro ? const Color(0x8010B981) : const Color(0xFF6EE7B7)) : p.borde,
           radius: 12,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          padding: EdgeInsets.symmetric(horizontal: angosto ? 6 : 10, vertical: 12),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icono, size: 18, color: si ? p.verde : (apagado ? p.tenue.withValues(alpha: 0.5) : p.suave)),
-            const SizedBox(width: 8),
+            // (celular angosto: sin ícono, así «Transferencia» entra entera)
+            if (!angosto) ...[Icon(icono, size: 18, color: si ? p.verde : (apagado ? p.tenue.withValues(alpha: 0.5) : p.suave)), const SizedBox(width: 8)],
             Flexible(child: Text(nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(14, w: si ? w7 : w6, c: si ? p.verde : (apagado ? p.tenue.withValues(alpha: 0.5) : p.medio)))),
-            if (si) ...[const SizedBox(width: 6), Icon(Icons.check_rounded, size: 16, color: p.verde)],
+            if (si && !angosto) ...[const SizedBox(width: 6), Icon(Icons.check_rounded, size: 16, color: p.verde)],
           ]),
         ),
       );
@@ -541,8 +543,10 @@ class SelectorPago extends StatelessWidget {
 
     return Row(children: [
       opcion('Efectivo', Icons.payments_outlined),
-      const SizedBox(width: 10),
+      SizedBox(width: angosto ? 6 : 10),
       opcion('Transferencia', Icons.account_balance_outlined),
+      SizedBox(width: angosto ? 6 : 10),
+      opcion('Mixto', Icons.call_split_rounded),
     ]);
   }
 }

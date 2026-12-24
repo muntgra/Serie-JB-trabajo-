@@ -387,7 +387,20 @@ class Gastos extends ChangeNotifier {
 
   /// Aplica el resultado de una sincronización (mismo formato que estadoSincro). Conserva el
   /// orden de lo que ya estaba, los movimientos raros, la vista y el tema de este aparato.
+  /// true mientras se aplica lo que llegó del otro aparato (Serie JB: los carteles de los avisos se
+  /// muestran solo en el aparato donde se hizo el cambio, no en el que lo recibe).
+  bool desdeSincro = false;
+
   void aplicarEstadoSincro(Map<String, dynamic> est) {
+    desdeSincro = true;
+    try {
+      _aplicarEstadoSincro(est);
+    } finally {
+      desdeSincro = false;
+    }
+  }
+
+  void _aplicarEstadoSincro(Map<String, dynamic> est) {
     // SEGURIDAD: lo que llega del otro aparato se revisa como un respaldo importado. Un elemento
     // con forma rara se descarta (no rompe la sincronización); los movimientos pasan además por
     // movimientoValido al cargar (cargar → descripción limpia, montos y fechas válidos).
@@ -686,6 +699,20 @@ class Gastos extends ChangeNotifier {
     irA(data['d'] as String);
     marcarCambio();
     return eid;
+  }
+
+  /// SERIE JB: cambia algunos campos de varios movimientos de una vez, SIN mover la vista (a
+  /// diferencia de [guardarMovimiento], que va al mes del movimiento). Para lo que hace la app sola
+  /// —los vínculos con Trabajo—, no el usuario. Un valor null saca el campo.
+  void ajustarMovimientos(Map<String, Map<String, dynamic>> cambios) {
+    var hubo = false;
+    for (final e in entries) {
+      final c = cambios[e['id']];
+      if (c == null) continue;
+      c.forEach((k, v) => v == null ? e.remove(k) : e[k] = v);
+      hubo = true;
+    }
+    if (hubo) marcarCambio();
   }
 
   /// Borra un movimiento; devuelve el borrado (para «Deshacer»).

@@ -153,7 +153,7 @@ class InicioSerie extends StatelessWidget {
               unidad: 'saldo',
               detalle: movs.isEmpty ? 'Sin movimientos en $nombreMes' : (angosto ? 'Entró ${ug.moneyShort(tot.i)} · salió ${ug.moneyShort(tot.g)}' : 'Entró ${ug.money(tot.i)} · salió ${ug.money(tot.g)}'),
               // (los cobros de Trabajo que faltan anotar, se marcan donde faltan: en Gastos)
-              avisos: lista.where((a) => a.tipo == TipoAviso.gastos).length,
+              avisos: lista.where((a) => a.tipo == TipoAviso.gastos || a.tipo == TipoAviso.gasto || a.tipo == TipoAviso.cambio).length,
             ),
             _Tarjeta(
               seccion: Seccion.presupuestos,
@@ -607,7 +607,7 @@ class _ParaRevisarState extends State<_ParaRevisar> {
               child: Row(children: [
                 Container(width: 34, height: 34, decoration: BoxDecoration(color: p.verde.withValues(alpha: 0.14), shape: BoxShape.circle), child: Center(child: Icono(IcG.check, size: 18, color: p.verde))),
                 const SizedBox(width: 14),
-                Expanded(child: Text('Todo en orden: los presupuestos aceptados tienen su jornada, los cobros de Trabajo están anotados en Gastos y tus trabajos propios tienen su presupuesto.', style: _ts(13.5, c: p.suave, h: 1.4))),
+                Expanded(child: Text('Todo en orden: los presupuestos aceptados tienen su jornada, los cobros y los gastos de Trabajo están anotados en Gastos (y coinciden) y tus trabajos propios tienen su presupuesto.', style: _ts(13.5, c: p.suave, h: 1.4))),
               ]),
             ),
           for (var i = 0; i < l.length; i++) ...[
@@ -663,16 +663,33 @@ class _FilaAvisoState extends State<_FilaAviso> {
     final angosto = widget.angosto, enEspera = widget.enEspera;
     final deGastos = a.tipo == TipoAviso.gastos;
     final deTrabajo = a.tipo == TipoAviso.trabajo;
-    final titulo = deGastos
-        ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias' : 'Cobro sin anotar en Gastos'))
-        : (deTrabajo ? 'Presupuesto aceptado, sin jornada' : 'Trabajo cobrado sin presupuesto');
-    final monto = deGastos && a.falta < a.cobro ? 'faltan ${ug.money(a.falta)}' : ug.money(a.cobro);
+    final deGasto = a.tipo == TipoAviso.gasto;
+    final c = a.cambio;
+    final titulo = c != null
+        ? '${c.ingreso ? 'El cobro' : 'El gasto'} cambió en ${c.enGastos ? 'Gastos' : 'Trabajo'}'
+        : deGasto
+            ? 'Gasto de la jornada sin anotar'
+            : deGastos
+                ? (enEspera ? 'Esperando el cobro' : (a.falta < a.cobro ? 'Cobro anotado a medias' : 'Cobro sin anotar en Gastos'))
+                : (deTrabajo ? 'Presupuesto aceptado, sin jornada' : 'Trabajo cobrado sin presupuesto');
+    final monto = c != null
+        ? '${ug.money(c.antes)} → ${ug.money(c.propuesto)}'
+        : deGasto
+            ? '-${ug.money(a.falta)}'
+            : (deGastos && a.falta < a.cobro ? 'faltan ${ug.money(a.falta)}' : ug.money(a.cobro));
+    final colorMonto = c != null ? p.azul : (deGasto ? p.rojo : (deGastos ? p.verde : p.fuerte));
     // (lo mínimo: cuándo y de qué; el resto está al desplegar)
     final linea = deTrabajo
         ? [fechaCorta(a.fecha), if (a.titulo.isNotEmpty) '«${a.titulo}»' else if (a.contacto.isNotEmpty) a.contacto].join(' · ')
         : [fechaCorta(a.fecha), a.perfil].join(' · ');
     final opciones = <(String, bool, VoidCallback)>[
-      if (deGastos) ...[
+      if (c != null) ...[
+        (c.enGastos ? 'Actualizar la jornada' : 'Actualizar en Gastos', true, () => widget.alAnotar(context, a)),
+        ('Dejar como está', false, () => avisos.dejarComoEsta(a)),
+      ] else if (deGasto) ...[
+        ('Anotar en Gastos', true, () => widget.alAnotar(context, a)),
+        ('Ya está', false, () => avisos.descartar(a)),
+      ] else if (deGastos) ...[
         (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', true, () => widget.alAnotar(context, a)),
         if (!enEspera) ('Todavía no me pagaron', false, () => avisos.esperarCobro(a)),
         ('Ya está', false, () => avisos.descartar(a)),
@@ -687,8 +704,8 @@ class _FilaAvisoState extends State<_FilaAviso> {
     final icono = Container(
       width: 36,
       height: 36,
-      decoration: BoxDecoration(color: deGastos ? p.ambarFondo : p.azulFondo, borderRadius: BorderRadius.circular(11)),
-      child: Center(child: IconoSeccion(deGastos ? Seccion.gastos : (deTrabajo ? Seccion.trabajo : Seccion.presupuestos), size: 26)),
+      decoration: BoxDecoration(color: deGastos || deGasto || c != null ? p.ambarFondo : p.azulFondo, borderRadius: BorderRadius.circular(11)),
+      child: Center(child: IconoSeccion(c != null && c.enGastos ? Seccion.trabajo : (deGastos || deGasto || c != null ? Seccion.gastos : (deTrabajo ? Seccion.trabajo : Seccion.presupuestos)), size: 26)),
     );
     final cabecera = MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -711,11 +728,11 @@ class _FilaAvisoState extends State<_FilaAviso> {
                 // (celular: el monto va en la segunda línea, así el título entra entero)
                 Row(children: [
                   Expanded(child: Text(linea, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ts(12.5, c: p.tenue))),
-                  if (angosto) ...[const SizedBox(width: 8), Text(monto, style: _ts(13.5, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte))],
+                  if (angosto) ...[const SizedBox(width: 8), Text(monto, style: _ts(13.5, w: FontWeight.w800, c: colorMonto))],
                 ]),
               ]),
             ),
-            if (!angosto) ...[const SizedBox(width: 10), Text(monto, style: _ts(14, w: FontWeight.w800, c: deGastos ? p.verde : p.fuerte))],
+            if (!angosto) ...[const SizedBox(width: 10), Text(monto, style: _ts(14, w: FontWeight.w800, c: colorMonto))],
             const SizedBox(width: 8),
             AnimatedRotation(
               turns: _abierto ? 0.5 : 0,

@@ -268,6 +268,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     // aviso al guardar: lo que ya estaba no avisa
     _firmas.addAll(_firmasDeJornadas());
     widget.registro.addListener(_cambioJornadas);
+    // aviso al cambiar en Gastos un ingreso / gasto vinculado con una jornada: lo que ya estaba no avisa
+    _clavesCambioGastos.addAll(_cambiosEnGastos());
+    widget.gastos.addListener(_cambioGastos);
     // aviso al marcar un presupuesto «Aceptado»: los que ya estaban no avisan
     _estados.addAll(_estadosDePresupuestos());
     widget.editor.addListener(_cambioPresupuestos);
@@ -307,6 +310,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     respaldoAutoSerie = _respaldoAuto..iniciar();
     if (Platform.isAndroid) {
       _marcarEnUso(true);
+      // (la ventana de sincronización muestra «Conectada aunque no la abras» con sus tres pasos)
+      if (widget.sistema != null) _sincro.fondo = FondoCelular(agenda: _agenda, sistema: widget.sistema!);
       _sincro.addListener(_revisarSegundoPlano);
       _revisarSegundoPlano();
     }
@@ -326,6 +331,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     _canalNav.setMethodCallHandler(null);
     respaldoSerie = null;
     widget.registro.removeListener(_cambioJornadas);
+    widget.gastos.removeListener(_cambioGastos);
     widget.editor.removeListener(_cambioPresupuestos);
     _tToast?.cancel();
     _avisos.dispose();
@@ -367,7 +373,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     final l = _avisos.lista();
     final m = {
       Seccion.trabajo: l.where((a) => a.tipo == TipoAviso.trabajo).length,
-      Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos).length,
+      Seccion.gastos: l.where((a) => a.tipo == TipoAviso.gastos || a.tipo == TipoAviso.gasto || a.tipo == TipoAviso.cambio).length,
       Seccion.presupuestos: l.where((a) => a.tipo == TipoAviso.presupuesto).length,
       // (Calendario: los trabajos que ya pasaron y esperan «¿Qué pasó?»)
       Seccion.calendario: _agenda.paraRevisar(ahora: widget.ahoraCalendario).length,
@@ -423,7 +429,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   /// cuál se agregó o cambió (a mano, con la IA o desde el celular).
   final _firmas = <String, String>{};
   Map<String, String> _firmasDeJornadas() => {
-        for (final j in widget.registro.jornadas.values) '${j['id']}': '${j['income']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}',
+        for (final j in widget.registro.jornadas.values) '${j['id']}': '${j['income']}|${j['expense']}|${j['date']}|${j['status']}|${j['noCharge']}|${j['profile']}',
       };
 
   /// El cartel de abajo: un aviso para contestar en el momento, o la confirmación de lo hecho.
@@ -451,10 +457,15 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     final hoy = DateTime.now();
     final recientes = _avisos.lista(hoy: hoy).where((a) {
       if (!cambiadas.contains(a.id)) return false;
+      // (el cobro o el gasto de una jornada vieja que corregiste: avisa igual, cualquiera sea la fecha)
+      if (a.tipo == TipoAviso.cambio) return !a.cambio!.enGastos;
       final d = DateTime.tryParse(a.fecha);
       return d != null && hoy.difference(d).inDays <= 7;
     }).toList();
-    final g = recientes.where((a) => a.tipo == TipoAviso.gastos).firstOrNull;
+    // (lo que se pregunta primero: un cambio de un vínculo, después el cobro, después el gasto)
+    final g = recientes.where((a) => a.tipo == TipoAviso.cambio).firstOrNull ??
+        recientes.where((a) => a.tipo == TipoAviso.gastos).firstOrNull ??
+        recientes.where((a) => a.tipo == TipoAviso.gasto).firstOrNull;
     if (g == null) return;
     final sinPresupuesto = recientes.any((a) => a.tipo == TipoAviso.presupuesto && a.id == g.id);
     // (un momento después: la ventana de la jornada ya se cerró y, si la jornada llegó del otro
@@ -470,6 +481,109 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       });
       _tToast?.cancel();
       _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
+    });
+  }
+
+  /// Aviso al cambiar en GASTOS un ingreso o gasto vinculado con una jornada (corregiste $60.000 por
+  /// $6.000): el cartel ofrece llevar el cambio a la jornada. Lo que llega del otro aparato no
+  /// pregunta acá (se pregunta en el aparato donde se cambió; si no, queda en «Para revisar»).
+  final _clavesCambioGastos = <String>{};
+  Set<String> _cambiosEnGastos() => {for (final a in _avisos.cambios()) if (a.cambio!.enGastos) a.clave};
+
+  void _cambioGastos() {
+    final desdeSincro = widget.gastos.desdeSincro;
+    final ahora = _cambiosEnGastos();
+    final nuevos = ahora.difference(_clavesCambioGastos);
+    _clavesCambioGastos
+      ..clear()
+      ..addAll(ahora);
+    if (desdeSincro || nuevos.isEmpty || nuevos.length > 3) return;
+    // (un momento después: la ventana del movimiento ya se cerró)
+    Timer(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      final a = _avisos.lista().where((x) => nuevos.contains(x.clave)).firstOrNull;
+      if (a == null) return;
+      setState(() {
+        _toastAviso = a;
+        _toastPresupuesto = false;
+        _toastHecho = null;
+      });
+      _tToast?.cancel();
+      _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
+    });
+  }
+
+  /// Lo que hace el botón principal de un aviso, según su tipo.
+  Future<void> _accionAviso(Aviso a) => switch (a.tipo) {
+        TipoAviso.trabajo => _anotarEnTrabajo(a),
+        TipoAviso.gasto => _anotarGasto(a),
+        TipoAviso.cambio => _aplicarCambio(a),
+        _ => _anotarEnGastos(a),
+      };
+
+  /// El botón secundario del cartel («Todavía no me pagaron» / «Después» / «Ya está» / «Dejar como está»).
+  void _secundarioAviso(Aviso a) {
+    switch (a.tipo) {
+      case TipoAviso.trabajo:
+        _toastListo('Queda en «Para revisar» (pantalla general).');
+      case TipoAviso.gasto:
+        _avisos.descartar(a);
+        _toastListo('Listo: no vuelve a avisar por ese gasto.', deshacer: () {
+          _avisos.volverAAvisar([a.clave]);
+          _cerrarToast();
+        });
+      case TipoAviso.cambio:
+        _avisos.dejarComoEsta(a);
+        _toastListo('Quedan como están (distintos a propósito).');
+      default:
+        _avisos.esperarCobro(a);
+        _toastListo('Queda en «Esperando cobro» (pantalla general).');
+    }
+  }
+
+  /// «Anotar en Gastos» de un gasto de la jornada: si el entorno no tiene categoría elegida, pregunta cuál.
+  Future<void> _anotarGasto(Aviso a) async {
+    var cat = _avisos.categoriaGastoDe(a.perfil);
+    if (cat == null) {
+      final c = _ctxVentanas;
+      if (c == null || widget.gastos.cats.isEmpty) return;
+      cat = await showDialog<String>(
+        context: c,
+        builder: (d) => SimpleDialog(
+          title: Text('¿En qué categoría de Gastos van los gastos de «${a.perfil}»?'),
+          children: [
+            Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 8), child: Text('Se acuerda para la próxima (se puede cambiar en cada gasto).', style: TextStyle(fontSize: 13, color: Theme.of(d).hintColor))),
+            for (final s in widget.gastos.cats) SimpleDialogOption(onPressed: () => Navigator.pop(d, '${s['id']}'), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text('${s['name']}'))),
+          ],
+        ),
+      );
+      if (cat == null || !mounted) return;
+    }
+    final id = _avisos.anotarGasto(a, categoria: cat);
+    _toastListo('Gasto anotado en Gastos: ${_plataSerie(a.falta)} · ${_avisos.nombreCategoria(cat)}', deshacer: () {
+      widget.gastos.borrarMovimiento(id);
+      _cerrarToast();
+    });
+  }
+
+  /// «Actualizar la jornada» / «Actualizar en Gastos» (aviso de cambio), con «Deshacer».
+  Future<void> _aplicarCambio(Aviso a) async {
+    final c = a.cambio!;
+    final deshacer = _avisos.aplicarCambio(a);
+    if (deshacer == null) {
+      _cerrarToast();
+      return;
+    }
+    _clavesCambioGastos
+      ..clear()
+      ..addAll(_cambiosEnGastos());
+    final que = c.ingreso ? 'el cobro' : 'los gastos';
+    _toastListo(c.enGastos ? 'Jornada actualizada: $que ahora es ${_plataSerie(c.propuesto)}' : 'Gastos actualizado: ${_plataSerie(c.propuesto)}', deshacer: () {
+      deshacer();
+      _clavesCambioGastos
+        ..clear()
+        ..addAll(_cambiosEnGastos());
+      _cerrarToast();
     });
   }
 
@@ -954,11 +1068,18 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     ];
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden || state == AppLifecycleState.detached) {
       _guardarTodo();
+      // CELULAR CON «SIEMPRE ACTIVA»: la app sigue viva en el fondo (la notificación fija), así que
+      // la «llamada en espera» con la PC NO se corta: la PC ve al celular conectado aunque esté
+      // bloqueado en el bolsillo (Javier: «estoy harto de ver "Esperando al celular"»).
+      final vivo = _fondoVivo;
+      _sincro.seguirEnFondo(vivo);
       for (final f in sincros) {
         f(false);
       }
       if (Platform.isAndroid) {
-        _marcarEnUso(false);
+        // (viva en el fondo: sigue marcando «en uso» para que la tarea de Android no abra otra copia
+        //  de los datos a la vez; si Android la mata, la marca vence y la tarea toma la posta)
+        _marcarEnUso(vivo, fondo: vivo);
         // una vuelta extra en un par de minutos, por si recién no encontraba la PC
         if (_sincro.activa && _sincro.conectada) pedirVueltaAlIrse();
       }
@@ -987,7 +1108,11 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   /// Marca «la app está abierta» (cada 30 s) en las cuatro secciones: la tarea de segundo plano no
   /// toca nada mientras tanto (no se pisan).
-  void _marcarEnUso(bool si) {
+  /// ¿La app sigue viva en el fondo? (Android, «Siempre activa» prendida —la notificación fija— y la
+  /// sincronización conectada). Ver lib/serie/segundo_plano.dart.
+  bool get _fondoVivo => Platform.isAndroid && widget.sistema != null && _agenda.siempreActiva && _sincro.activa && _sincro.conectada;
+
+  void _marcarEnUso(bool si, {bool fondo = false}) {
     _enUso?.cancel();
     _tRescate?.cancel();
     void marcar() {
@@ -1001,7 +1126,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       marcar();
       _enUso = Timer.periodic(const Duration(seconds: 30), (_) => marcar());
       // con la app abierta: si alguna sección no encuentra la PC, recorrer la red buscándola
-      _tRescate = Timer.periodic(const Duration(seconds: 45), (_) => _rescatarSiHaceFalta());
+      // (en el fondo, cada 5 minutos: recorrer la red gasta batería y la PC puede estar apagada)
+      _tRescate = Timer.periodic(Duration(seconds: fondo ? 300 : 45), (_) => _rescatarSiHaceFalta());
     } else {
       widget.registro.almacen?.soltarEnUso();
       widget.gastos.almacen?.soltarEnUso();
@@ -1175,7 +1301,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
           modoTema: _modoTema,
           alCambiarTema: _cambiarTema,
           sincro: _sincro,
-          alAnotar: (c, a) => a.tipo == TipoAviso.trabajo ? _anotarEnTrabajo(a) : _anotarEnGastos(a),
+          alAnotar: (c, a) => _accionAviso(a),
           alPresupuesto: (c, a) async => _hacerPresupuesto(a),
           alVerTrabajos: _verTrabajos,
           alVerPresupuestos: _verPresupuestos,
@@ -1241,18 +1367,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
                         _tToast?.cancel();
                         if (!abierto && _toastAviso != null) _tToast = Timer(const Duration(seconds: 40), _cerrarToast);
                       },
-                      fuente: _toastAviso == null ? null : _avisos.nombreFuente(_avisos.fuenteDe(_toastAviso!.perfil)),
+                      fuente: _toastAviso == null
+                          ? null
+                          : (_toastAviso!.tipo == TipoAviso.gasto ? _avisos.nombreCategoria(_avisos.categoriaGastoDe(_toastAviso!.perfil)) : _avisos.nombreFuente(_avisos.fuenteDe(_toastAviso!.perfil))),
                       sinPresupuesto: _toastPresupuesto,
                       hecho: _toastHecho,
-                      alAnotar: () => _toastAviso!.tipo == TipoAviso.trabajo ? _anotarEnTrabajo(_toastAviso!) : _anotarEnGastos(_toastAviso!),
-                      alEsperar: () {
-                        if (_toastAviso!.tipo == TipoAviso.trabajo) {
-                          _toastListo('Queda en «Para revisar» (pantalla general).');
-                          return;
-                        }
-                        _avisos.esperarCobro(_toastAviso!);
-                        _toastListo('Queda en «Esperando cobro» (pantalla general).');
-                      },
+                      alAnotar: () => _accionAviso(_toastAviso!),
+                      alEsperar: () => _secundarioAviso(_toastAviso!),
                       alPresupuesto: () => _hacerPresupuesto(_toastAviso!),
                       alDeshacer: _toastDeshacer,
                       accion: _toastAccion,
@@ -1351,25 +1472,41 @@ class _CartelAvisoState extends State<_CartelAviso> {
       ]);
     } else {
       final deTrabajo = a.tipo == TipoAviso.trabajo;
-      final titulo = deTrabajo ? 'Presupuesto aceptado sin jornada' : 'Cobro sin anotar en Gastos';
+      final c = a.cambio;
+      final titulo = c != null
+          ? '${c.ingreso ? 'El cobro' : 'El gasto'} cambió en ${c.enGastos ? 'Gastos' : 'Trabajo'}'
+          : switch (a.tipo) {
+              TipoAviso.trabajo => 'Presupuesto aceptado sin jornada',
+              TipoAviso.gasto => 'Gasto de la jornada sin anotar',
+              _ => 'Cobro sin anotar en Gastos',
+            };
       // (lo mínimo: de qué se trata, en una línea)
       final linea = deTrabajo
           ? [if (a.titulo.isNotEmpty) '«${a.titulo}»', fechaCorta(a.fecha)].join(' · ')
-          : '${fechaCorta(a.fecha)} · ${a.perfil}${(widget.fuente ?? '').isNotEmpty ? ' → ${widget.fuente}' : ''}';
-      final botones = deTrabajo
-          ? [boton('Anotar en Trabajo', widget.alAnotar, principal: true), boton('Después', widget.alEsperar)]
-          : [
-              boton('Anotar en Gastos', widget.alAnotar, principal: true),
-              boton('Todavía no me pagaron', widget.alEsperar),
-              if (widget.sinPresupuesto) boton('Hacer el presupuesto', widget.alPresupuesto),
-            ];
+          : c != null
+              ? '${fechaCorta(a.fecha)} · ${a.perfil} · ${c.enGastos ? '¿la jornada también?' : '¿en Gastos también?'}'
+              : '${fechaCorta(a.fecha)} · ${a.perfil}${(widget.fuente ?? '').isNotEmpty ? ' → ${widget.fuente}' : ''}';
+      final botones = c != null
+          ? [boton(c.enGastos ? 'Actualizar la jornada' : 'Actualizar en Gastos', widget.alAnotar, principal: true), boton('Dejar como está', widget.alEsperar)]
+          : switch (a.tipo) {
+              TipoAviso.trabajo => [boton('Anotar en Trabajo', widget.alAnotar, principal: true), boton('Después', widget.alEsperar)],
+              TipoAviso.gasto => [boton('Anotar en Gastos', widget.alAnotar, principal: true), boton('Ya está', widget.alEsperar)],
+              _ => [
+                  boton('Anotar en Gastos', widget.alAnotar, principal: true),
+                  boton('Todavía no me pagaron', widget.alEsperar),
+                  if (widget.sinPresupuesto) boton('Hacer el presupuesto', widget.alPresupuesto),
+                ],
+            };
+      final rojo = oscuro ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+      final monto = c != null ? '${_plataSerie(c.antes)} → ${_plataSerie(c.propuesto)}' : (a.tipo == TipoAviso.gasto ? '-${_plataSerie(a.falta)}' : _plataSerie(a.falta));
+      final colorMonto = c != null ? azul : (a.tipo == TipoAviso.gasto ? rojo : verde);
       final alto = MediaQuery.sizeOf(context).height;
       cuerpo = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _alternar,
           child: Row(children: [
-            Image.asset(imagenDe(deTrabajo ? Seccion.trabajo : Seccion.gastos), width: 30, height: 30),
+            Image.asset(imagenDe(deTrabajo || (c != null && c.enGastos) ? Seccion.trabajo : Seccion.gastos), width: 30, height: 30),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1378,7 +1515,7 @@ class _CartelAvisoState extends State<_CartelAviso> {
               ]),
             ),
             const SizedBox(width: 8),
-            Text(_plataSerie(a.falta), style: ts(14.5, w: FontWeight.w800, c: verde)),
+            Text(monto, style: ts(14.5, w: FontWeight.w800, c: colorMonto)),
             IconButton(onPressed: widget.alCerrar, icon: Icon(Icons.close_rounded, size: 18, color: tenue), visualDensity: VisualDensity.compact),
           ]),
         ),

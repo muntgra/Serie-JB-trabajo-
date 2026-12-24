@@ -65,7 +65,7 @@ ContenidoAviso detalleDeAviso(Aviso a, AvisosSerie av, {bool enEspera = false}) 
   final ini = t(j['startTime']), fin = t(j['endTime']);
   final horario = ini.isNotEmpty && fin.isNotEmpty ? '$ini a $fin' : (ini.isNotEmpty ? 'desde las $ini' : (fin.isNotEmpty ? 'hasta las $fin' : ''));
   final notas = _sinHtml(t(j['description']));
-  final pago = t(j['paymentMethod']);
+  final pago = textoPagoGastos(j).replaceAll('Pago recibido mediante ', '').replaceAll(RegExp(r'\.$'), '');
 
   switch (a.tipo) {
     case TipoAviso.gastos:
@@ -94,6 +94,46 @@ ContenidoAviso detalleDeAviso(Aviso a, AvisosSerie av, {bool enEspera = false}) 
           (enEspera ? 'Ya me pagaron' : 'Anotar en Gastos', 'Agrega en Gastos el ingreso de ${plataAviso(a.falta)}${fuente != null ? ' en «${av.nombreFuente(fuente)}»' : ''}, con la fecha y la hora de fin de la jornada.'),
           if (!enEspera) ('Todavía no me pagaron', 'Lo pasa a «Esperando cobro», abajo de esta lista, hasta que anotes el ingreso.'),
           ('Ya está', 'No vuelve a avisar por esta jornada (por ejemplo, si ya lo anotaste de otra forma).'),
+        ],
+      );
+    case TipoAviso.gasto:
+      final cat = av.categoriaGastoDe(a.perfil);
+      return ContenidoAviso(
+        queEs: 'En Registro de Trabajo esta jornada tiene ${plataAviso(a.falta)} de «Gastos de la jornada» (el almuerzo, materiales, viáticos…), pero en Registro de Gastos no encontré ese gasto. Avisa aunque la jornada todavía no esté cobrada.',
+        datos: [
+          ('Fecha', fechaLarga(a.fecha)),
+          if (horario.isNotEmpty) ('Horario', horario),
+          ('Entorno', a.perfil),
+          if (lugares.isNotEmpty) (lugares.length == 1 ? 'Lugar' : 'Lugares', lugares.join(' · ')),
+          ('Gastos de la jornada', plataAviso(a.falta)),
+          ('Cobro de la jornada', a.jornada['noCharge'] == true ? 'No se cobra' : (a.cobro > 0 ? plataAviso(a.cobro) : 'A cobrar')),
+          ('Se anotaría en', cat != null ? 'Gastos → ${av.nombreCategoria(cat)}' : 'Gastos (te pregunto la categoría)'),
+          if (notas.isNotEmpty) ('Notas', notas.length > 300 ? '${notas.substring(0, 300)}…' : notas),
+        ],
+        botones: [
+          ('Anotar en Gastos', 'Agrega en Gastos el gasto de ${plataAviso(a.falta)}${cat != null ? ' en «${av.nombreCategoria(cat)}»' : ''}, con la fecha de la jornada. Queda vinculado: si después cambiás el monto de un lado, te ofrece cambiar el otro.'),
+          ('Ya está', 'No vuelve a avisar por este gasto (por ejemplo, si lo anotaste de otra forma).'),
+        ],
+      );
+    case TipoAviso.cambio:
+      final c = a.cambio!;
+      final que = c.ingreso ? 'el cobro' : 'el gasto';
+      final mov = c.ingreso ? 'ingreso' : 'gasto';
+      return ContenidoAviso(
+        queEs: c.enGastos
+            ? 'Cambiaste en Registro de Gastos el $mov vinculado a esta jornada, y en Registro de Trabajo la jornada sigue con el valor de antes. Si fue una corrección, «Actualizar la jornada» lleva el mismo cambio a Trabajo.'
+            : 'Cambiaste en Registro de Trabajo $que de esta jornada, y en Registro de Gastos el $mov vinculado sigue con el valor de antes. Si fue una corrección, «Actualizar en Gastos» lleva el mismo cambio a Gastos.',
+        datos: [
+          ('Fecha', fechaLarga(a.fecha)),
+          ('Entorno', a.perfil),
+          if (lugares.isNotEmpty) (lugares.length == 1 ? 'Lugar' : 'Lugares', lugares.join(' · ')),
+          (c.ingreso ? 'Cobro en Trabajo' : 'Gastos en Trabajo', plataAviso(c.enTrabajoAhora)),
+          (c.ingreso ? 'Ingreso en Gastos' : 'Gasto en Gastos', plataAviso(c.enGastosAhora)),
+          (c.enGastos ? 'La jornada quedaría con' : 'Gastos quedaría con', plataAviso(c.propuesto)),
+        ],
+        botones: [
+          (c.enGastos ? 'Actualizar la jornada' : 'Actualizar en Gastos', c.enGastos ? 'Cambia $que de la jornada de ${plataAviso(c.antes)} a ${plataAviso(c.propuesto)}. Se puede deshacer.' : 'Cambia el $mov de Gastos de ${plataAviso(c.antes)} a ${plataAviso(c.propuesto)}. Se puede deshacer.'),
+          ('Dejar como está', 'Quedan distintos a propósito (por ejemplo, te pagaron una parte). No vuelve a avisar hasta que cambie algo de nuevo.'),
         ],
       );
     case TipoAviso.presupuesto:
