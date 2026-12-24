@@ -43,6 +43,7 @@ import 'sincro_serie.dart';
 import 'movimiento.dart';
 import 'secciones.dart';
 import 'ventanas_frecuentes.dart';
+import 'vinculos.dart' show vinculosSerie;
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -751,7 +752,12 @@ class _FilaAvisoState extends State<_FilaAviso> {
         DetalleAviso(
           contenido: detalleDeAviso(a, avisos, enEspera: enEspera),
           angosto: angosto,
-          colores: ColoresDetalle(fuerte: p.fuerte, tenue: p.tenue, borde: p.borde, fondo: p.fondo),
+          colores: ColoresDetalle(fuerte: p.fuerte, tenue: p.tenue, borde: p.borde, fondo: p.fondo, acento: p.azul),
+          // ir directo a la jornada / al movimiento / al presupuesto (ver destinosDeAviso)
+          irA: [
+            if (vinculosSerie != null)
+              for (final (t, v) in destinosDeAviso(a, avisos)) (t, () => vinculosSerie!.ir(v)),
+          ],
         ),
         const SizedBox(height: 12),
         if (angosto)

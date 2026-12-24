@@ -1537,6 +1537,11 @@ class _CartelAvisoState extends State<_CartelAviso> {
                       contenido: detalleDeAviso(a, widget.avisos),
                       angosto: esCelular,
                       colores: ColoresDetalle(fuerte: fuerte, tenue: tenue, borde: borde, fondo: fondoDetalle),
+                      // ir directo a la jornada / al movimiento / al presupuesto (ver destinosDeAviso)
+                      irA: [
+                        if (vinculosSerie != null)
+                          for (final (t, v) in destinosDeAviso(a, widget.avisos)) (t, () => vinculosSerie!.ir(v)),
+                      ],
                     ),
                   ),
                 ),

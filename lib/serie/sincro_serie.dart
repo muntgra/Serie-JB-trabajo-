@@ -27,6 +27,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:file_selector/file_selector.dart' show openFile, XTypeGroup;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -589,7 +590,9 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
       Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 16)]),
-        child: QrImageView(data: link, size: 220, padding: EdgeInsets.zero, backgroundColor: Colors.white),
+        // (más grande y con nivel de corrección bajo = puntitos más grandes: el celular lo lee mejor
+        // con poca luz o de lejos. Dic 2026)
+        child: QrImageView(data: link, size: 280, padding: EdgeInsets.zero, backgroundColor: Colors.white, errorCorrectionLevel: QrErrorCorrectLevel.L),
       ),
       const SizedBox(height: 14),
       Text('O en el celular, «Ingresar código»:', textAlign: TextAlign.center, style: _ts(12, c: p.tenue)),
@@ -918,6 +921,17 @@ class _FondoCelularUIState extends State<_FondoCelularUI> with WidgetsBindingObs
 /// El lector de QR de la sincronización única (con la cámara, adentro de la app). Acepta SOLO el
 /// QR de Serie JB («seriejb://conectar?…»); antes se usaba el lector de la sección Trabajo, que
 /// rechazaba este QR y por eso «no lo detectaba».
+///
+/// MEJORAS dic 2026 (Javier: «escaneo con poca luz y no lo detecta bien»):
+///  · analiza TODOS los cuadros de la cámara (DetectionSpeed.unrestricted), en alta resolución
+///    (1920×1080: el QR de la PC tiene muchos puntitos) y con acercamiento automático cuando el QR
+///    queda chico (autoZoom, Android);
+///  · tocar la imagen ENFOCA en ese punto; el control de abajo ACERCA (o pellizcar con dos dedos);
+///  · botón de LINTERNA (apagada de entrada: contra el monitor hace reflejo; sirve si el QR está
+///    impreso o en otra pantalla opaca);
+///  · si a los 6 segundos no leyó nada, sugiere qué probar;
+///  · «Leer de una foto»: elegís una foto del QR (sacada antes con la cámara del celular, que con
+///    poca luz saca mejor que el video, o una captura) y la app busca el QR en esa foto.
 class _EscanerSerie extends StatefulWidget {
   const _EscanerSerie();
   @override
@@ -925,44 +939,138 @@ class _EscanerSerie extends StatefulWidget {
 }
 
 class _EscanerSerieState extends State<_EscanerSerie> {
-  final _camara = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  final _camara = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.unrestricted,
+    cameraResolution: const Size(1920, 1080),
+    autoZoom: true,
+  );
   bool _listo = false;
   String? _aviso;
+  double _zoom = 0, _zoomInicio = 0;
+  bool _ayuda = false;
+  bool _leyendoFoto = false;
+  Offset? _foco;
+  Timer? _tAyuda, _tFoco;
+
+  @override
+  void initState() {
+    super.initState();
+    _tAyuda = Timer(const Duration(seconds: 6), () {
+      if (mounted && !_listo) setState(() => _ayuda = true);
+    });
+  }
+
+  /// true si [crudo] es el QR de Serie JB (y lo devuelve a la ventana de sincronización).
+  bool _probar(String? crudo) {
+    final u = Uri.tryParse((crudo ?? '').trim());
+    if (!esLinkSerie(u)) return false;
+    _listo = true;
+    HapticFeedback.mediumImpact();
+    Navigator.of(context).pop(u);
+    return true;
+  }
 
   void _leer(BarcodeCapture cap) {
     if (_listo) return;
     for (final b in cap.barcodes) {
-      final u = Uri.tryParse((b.rawValue ?? '').trim());
-      if (esLinkSerie(u)) {
-        _listo = true;
-        HapticFeedback.mediumImpact();
-        Navigator.of(context).pop(u);
-        return;
-      }
+      if (_probar(b.rawValue)) return;
       if (_aviso == null && (b.rawValue ?? '').isNotEmpty) setState(() => _aviso = 'Ese QR no es el de Serie JB. Apuntá al que muestra la PC en Sincronización (pantalla general).');
+    }
+  }
+
+  /// Toca la imagen: enfoca ahí (y marca el punto un momento).
+  void _enfocar(TapUpDetails d, Size tam) {
+    if (tam.width <= 0 || tam.height <= 0) return;
+    final x = (d.localPosition.dx / tam.width).clamp(0.0, 1.0), y = (d.localPosition.dy / tam.height).clamp(0.0, 1.0);
+    _camara.setFocusPoint(Offset(x, y)).catchError((_) {});
+    setState(() => _foco = d.localPosition);
+    _tFoco?.cancel();
+    _tFoco = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _foco = null);
+    });
+  }
+
+  void _ponerZoom(double z) {
+    setState(() => _zoom = z.clamp(0.0, 1.0));
+    _camara.setZoomScale(_zoom).catchError((_) {});
+  }
+
+  /// Busca el QR en una foto (la cámara del celular o una captura).
+  Future<void> _deFoto() async {
+    setState(() => _leyendoFoto = true);
+    try {
+      final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: 'Foto', mimeTypes: ['image/*'], extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'])]);
+      if (f == null || !mounted) return;
+      final cap = await _camara.analyzeImage(f.path, formats: const [BarcodeFormat.qrCode]);
+      if (!mounted) return;
+      for (final b in cap?.barcodes ?? const <Barcode>[]) {
+        if (_probar(b.rawValue)) return;
+      }
+      setState(() => _aviso = (cap?.barcodes.isNotEmpty ?? false) ? 'En esa foto hay un QR, pero no es el de Serie JB.' : 'No encontré el QR en esa foto. Sacala más de cerca, derecha y sin reflejos.');
+    } catch (_) {
+      if (mounted) setState(() => _aviso = 'No se pudo leer esa foto. Probá con otra.');
+    } finally {
+      if (mounted) setState(() => _leyendoFoto = false);
     }
   }
 
   @override
   void dispose() {
+    _tAyuda?.cancel();
+    _tFoco?.cancel();
     _camara.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final lado = (MediaQuery.sizeOf(context).width * 0.7).clamp(200.0, 320.0);
+    final lado = (MediaQuery.sizeOf(context).width * 0.72).clamp(200.0, 340.0);
+    const blanco = TextStyle(fontFamily: 'Inter', fontSize: 15, color: Colors.white, height: 1.4);
+    final texto = _aviso ??
+        (_ayuda
+            ? 'Probá: acercá o alejá el celular hasta que el QR llene el cuadro y tocá el QR para enfocar. También podés sacarle una foto con la cámara y usar «Leer de una foto», o cerrar esto y usar «Ingresar código».'
+            : 'Apuntá al QR que muestra la PC (pantalla general → Sincronización). Tocá la imagen para enfocar.');
+    Widget redondo(IconData ic, String t, VoidCallback? f, {bool activo = false}) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Material(
+            color: activo ? Colors.white : Colors.white.withValues(alpha: 0.16),
+            shape: const CircleBorder(),
+            child: InkWell(customBorder: const CircleBorder(), onTap: f, child: Padding(padding: const EdgeInsets.all(14), child: Icon(ic, color: activo ? Colors.black : Colors.white, size: 26))),
+          ),
+          const SizedBox(height: 6),
+          Text(t, style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w600)),
+        ]);
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
-        Positioned.fill(child: MobileScanner(controller: _camara, onDetect: _leer)),
-        Center(
-          child: Container(
-            width: lado,
-            height: lado,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white, width: 4)),
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (c, cons) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _enfocar(d, cons.biggest),
+              onScaleStart: (_) => _zoomInicio = _zoom,
+              onScaleUpdate: (d) {
+                if (d.pointerCount >= 2) _ponerZoom(_zoomInicio + (d.scale - 1) * 0.5);
+              },
+              child: MobileScanner(controller: _camara, onDetect: _leer),
+            ),
           ),
         ),
+        IgnorePointer(
+          child: Center(
+            child: Container(
+              width: lado,
+              height: lado,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white, width: 4)),
+            ),
+          ),
+        ),
+        if (_foco != null)
+          Positioned(
+            left: _foco!.dx - 32,
+            top: _foco!.dy - 32,
+            child: IgnorePointer(child: Container(width: 64, height: 64, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.amberAccent, width: 2.5)))),
+          ),
         SafeArea(
           child: Align(
             alignment: Alignment.topLeft,
@@ -972,13 +1080,37 @@ class _EscanerSerieState extends State<_EscanerSerie> {
         SafeArea(
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                _aviso ?? 'Apuntá al QR que muestra la PC (pantalla general → Sincronización). Si la cámara no se abre, cerrá esto y usá «Ingresar código».',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: 'Inter', fontSize: 15, color: Colors.white, height: 1.4),
-              ),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+              decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.black.withValues(alpha: 0.85), Colors.transparent])),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(texto, textAlign: TextAlign.center, style: blanco),
+                const SizedBox(height: 14),
+                // acercar
+                Row(children: [
+                  const Icon(Icons.zoom_out_rounded, color: Colors.white70, size: 20),
+                  Expanded(
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(activeTrackColor: Colors.white, inactiveTrackColor: Colors.white24, thumbColor: Colors.white, overlayColor: Colors.white24),
+                      child: Slider(value: _zoom, onChanged: _ponerZoom),
+                    ),
+                  ),
+                  const Icon(Icons.zoom_in_rounded, color: Colors.white70, size: 20),
+                ]),
+                const SizedBox(height: 8),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  ValueListenableBuilder<MobileScannerState>(
+                    valueListenable: _camara,
+                    builder: (c, st, _) {
+                      final hay = st.torchState != TorchState.unavailable;
+                      final prendida = st.torchState == TorchState.on;
+                      return redondo(prendida ? Icons.flashlight_on_rounded : Icons.flashlight_off_rounded, hay ? (prendida ? 'Apagar luz' : 'Linterna') : 'Sin linterna', hay ? () => _camara.toggleTorch().catchError((_) {}) : null, activo: prendida);
+                    },
+                  ),
+                  redondo(_leyendoFoto ? Icons.hourglass_top_rounded : Icons.photo_camera_rounded, 'Leer de una foto', _leyendoFoto ? null : _deFoto),
+                ]),
+              ]),
             ),
           ),
         ),

@@ -37,6 +37,7 @@ import '../datos/presupuesto.dart';
 import 'destinos.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/enlaces.dart' show abrirMapa;
 import '../../serie/secciones.dart' show esCelular;
 import '../../serie/movimiento.dart';
 
@@ -334,6 +335,34 @@ class FormularioState extends State<Formulario> {
         alElegir: _elegirLugar,
         campo: campo,
       );
+    }
+    // (dic 2026) al lado del link de Google Maps, un botón que lo abre: con el link pegado va al
+    // lugar exacto; sin link, Maps busca la dirección escrita (lib/serie/enlaces.dart). AZUL con
+    // link, GRIS sin, como en Contactos y Lugares.
+    if (ruta == 'client.mapLink') {
+      final link = campo;
+      campo = Row(children: [
+        Expanded(child: link),
+        const SizedBox(width: 6),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: c,
+          builder: (bc, v, _) {
+            final pal = Pal.de(bc);
+            final conLink = v.text.trim().isNotEmpty;
+            final dir = partirDireccion(p.client['address'] ?? '');
+            final hay = conLink || dir.calle.trim().isNotEmpty;
+            return BotonIcono(
+              Ic.pin,
+              size: 18,
+              padding: 10,
+              radius: 10,
+              color: conLink ? pal.azul : pal.tenue,
+              tooltip: conLink ? 'Abrir en Google Maps' : (hay ? 'Buscar la dirección en Google Maps' : 'Escribí la dirección o pegá el link'),
+              onTap: hay ? () => abrirMapa(dir.calle, dir.altura, link: v.text.trim()) : null,
+            );
+          },
+        ),
+      ]);
     }
     return Column(key: k, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Etiqueta(etiqueta),

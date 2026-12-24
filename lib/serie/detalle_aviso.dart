@@ -10,12 +10,19 @@
 //
 //  [detalleDeAviso] arma el contenido (sin pantallas: se prueba solo); [DetalleAviso] lo dibuja
 //  con los colores que le pasen (la pantalla general y el cartel tienen paletas distintas).
+//
+//  IR DIRECTO (dic 2026, Javier: «si aún así me pierdo, que haya un botón que me lleve a esa
+//  jornada o a ese gasto»): arriba del detalle, botones que llevan a cada cosa que hay que mirar
+//  —la jornada (se abre en su formulario de Trabajo), el ingreso o gasto en Gastos (se abre su
+//  ventana), el presupuesto (se abre en Presupuestos)—. Los arma [destinosDeAviso]; la navegación
+//  es la misma del bloque «Relacionado» (lib/serie/vinculos.dart → marco).
 // =====================================================================================
 
 import 'package:flutter/material.dart';
 
 import 'avisos_serie.dart';
 import '../trabajo/datos/registro.dart';
+import 'vinculos.dart' show Vinculo, TipoVinculo;
 
 const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -53,6 +60,27 @@ class ContenidoAviso {
   final List<(String, String)> datos;
   /// (botón, qué hace).
   final List<(String, String)> botones;
+}
+
+/// A dónde se puede ir desde un aviso: (texto del botón, la cosa).
+List<(String, Vinculo)> destinosDeAviso(Aviso a, AvisosSerie av) {
+  final out = <(String, Vinculo)>[];
+  if (a.tipo == TipoAviso.trabajo) {
+    final x = a.presupuesto;
+    if (x != null) out.add(('Ver el presupuesto', Vinculo(TipoVinculo.presupuesto, x.id, '', '')));
+    return out;
+  }
+  final id = '${a.jornada['id'] ?? ''}';
+  if (id.isNotEmpty && av.registro.jornadas.containsKey(id)) out.add(('Ver la jornada', Vinculo(TipoVinculo.jornada, id, '', '')));
+  // el movimiento de Gastos de esa jornada (el que cambió, o el gasto / ingreso ya anotado)
+  final c = a.cambio;
+  if (c != null) {
+    if (av.gastos.entries.any((e) => e['id'] == c.mov)) out.add((c.ingreso ? 'Ver el ingreso en Gastos' : 'Ver el gasto en Gastos', Vinculo(TipoVinculo.movimiento, c.mov, '', '')));
+  } else if (a.tipo == TipoAviso.presupuesto) {
+    final m = av.gastos.entries.where((e) => e['jr'] == id).firstOrNull;
+    if (m != null) out.add(('Ver el ingreso en Gastos', Vinculo(TipoVinculo.movimiento, '${m['id']}', '', '')));
+  }
+  return out;
 }
 
 ContenidoAviso detalleDeAviso(Aviso a, AvisosSerie av, {bool enEspera = false}) {
@@ -180,16 +208,20 @@ ContenidoAviso detalleDeAviso(Aviso a, AvisosSerie av, {bool enEspera = false}) 
 
 /// Colores del detalle (cada pantalla pasa los suyos).
 class ColoresDetalle {
-  const ColoresDetalle({required this.fuerte, required this.tenue, required this.borde, required this.fondo});
+  const ColoresDetalle({required this.fuerte, required this.tenue, required this.borde, required this.fondo, this.acento = const Color(0xFF3B82F6)});
   final Color fuerte, tenue, borde, fondo;
+  /// El color de los botones «Ver la jornada»…
+  final Color acento;
 }
 
 /// El detalle dibujado: qué significa, los datos en dos columnas y qué hace cada botón.
 class DetalleAviso extends StatelessWidget {
-  const DetalleAviso({super.key, required this.contenido, required this.colores, this.angosto = false});
+  const DetalleAviso({super.key, required this.contenido, required this.colores, this.angosto = false, this.irA = const []});
   final ContenidoAviso contenido;
   final ColoresDetalle colores;
   final bool angosto;
+  /// «Ver la jornada», «Ver el gasto en Gastos»…: (texto, qué hacer). Ver [destinosDeAviso].
+  final List<(String, VoidCallback)> irA;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +246,29 @@ class DetalleAviso extends StatelessWidget {
       decoration: BoxDecoration(color: c.fondo, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.borde)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(contenido.queEs, style: ts(13.5, col: c.fuerte, h: 1.45)),
+        if (irA.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (t, f) in irA)
+              Material(
+                color: c.acento.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: f,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: c.acento.withValues(alpha: 0.45))),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.arrow_outward_rounded, size: 16, color: c.acento),
+                      const SizedBox(width: 6),
+                      Text(t, style: ts(13, w: FontWeight.w700, col: c.acento, h: 1.2)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ],
         const SizedBox(height: 8),
         Container(height: 1, color: c.borde),
         const SizedBox(height: 4),

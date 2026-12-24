@@ -13,6 +13,8 @@ import 'package:serie_jb/gastos/datos/gastos.dart';
 import 'package:serie_jb/gastos/datos/respaldo.dart' as rg;
 import 'package:serie_jb/presupuestos/datos/editor.dart';
 import 'package:serie_jb/serie/avisos_serie.dart';
+import 'package:serie_jb/serie/detalle_aviso.dart' show destinosDeAviso;
+import 'package:serie_jb/serie/vinculos.dart' show TipoVinculo;
 import 'package:serie_jb/serie/marco.dart';
 import 'package:serie_jb/trabajo/datos/ia.dart';
 import 'package:serie_jb/trabajo/datos/registro.dart';
@@ -177,6 +179,24 @@ void main() {
       expect(m['jv'], 60000);
       expect(m['jm'], 50000);
       expect(d.av.lista(hoy: hoy).where((a) => a.tipo == TipoAviso.cambio), isEmpty, reason: 'lo viejo no avisa');
+    });
+  });
+
+  group('ir directo desde el aviso', () {
+    test('gasto sin anotar → la jornada; cambio → la jornada y el movimiento de Gastos', () {
+      final d = _armar([_j('j1', '2026-03-18', cobro: 60000, gasto: 8500)], [
+        viejo,
+        {'id': 'ing1', 'k': 'i', 'd': '2026-03-18', 'a': 60000, 't': 'Cobro', 'c': 's0', 'jr': 'j1', 'jv': 60000, 'jm': 60000},
+      ]);
+      final g = d.av.lista(hoy: hoy).firstWhere((a) => a.tipo == TipoAviso.gasto);
+      final dg = destinosDeAviso(g, d.av);
+      expect(dg.map((x) => x.$2.tipo), [TipoVinculo.jornada]);
+      expect(dg.single.$2.id, 'j1');
+      d.g.ajustarMovimientos({'ing1': {'a': 6000}});
+      final c = d.av.lista(hoy: hoy).firstWhere((a) => a.tipo == TipoAviso.cambio);
+      final dc = destinosDeAviso(c, d.av);
+      expect(dc.map((x) => x.$1), ['Ver la jornada', 'Ver el ingreso en Gastos']);
+      expect(dc.last.$2.id, 'ing1');
     });
   });
 

@@ -16,6 +16,7 @@ import '../datos/agenda.dart';
 import '../datos/modelo.dart';
 import '../datos/puente.dart';
 import 'estilo.dart';
+import 'evento.dart' show verEvento;
 
 /// Todos los pendientes de revisar.
 Future<void> abrirRevisar(BuildContext context, Agenda agenda, {DateTime? ahora}) {
@@ -138,6 +139,8 @@ class _TarjetaRevisarState extends State<TarjetaRevisar> {
             Icon(Icons.handyman_rounded, size: 18, color: colorTipo(TipoEvento.trabajo)),
             const SizedBox(width: 8),
             Expanded(child: Text(e.titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: ts(15, w: FontWeight.w800, c: p.fuerte))),
+            // (dic 2026) ir directo al trabajo, con toda su ficha
+            Boton('Ver', icono: Icons.open_in_new_rounded, tipo: 'texto', onTap: () => verEvento(context, widget.agenda, widget.o)),
           ]),
           const SizedBox(height: 3),
           Text(sub, style: ts(12.5, c: p.tenue)),
