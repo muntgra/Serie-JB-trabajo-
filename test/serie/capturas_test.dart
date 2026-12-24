@@ -139,12 +139,11 @@ void main() {
       final g = gastosInventados('light')
         ..year = 2026
         ..month = 12;
-      await t.pumpWidget(serieInventada(inicial: Seccion.gastos, modo: 'light', gastos: g));
-      // (que termine la intro de la sección: un toque durante la intro solo la saltea)
-      // (la intro avanza de a un cuadro —máximo 1/30 s por cuadro—: hay que dibujar ~5 s de cuadros)
-      for (var i = 0; i < 170; i++) {
-        await t.pump(const Duration(milliseconds: 33));
-      }
+      // (se entra desde la pantalla general, como en las otras capturas: así Gastos abre sin su intro,
+      //  que en las pruebas —Linux— es la de la PC aunque la pantalla sea de celular)
+      await t.pumpWidget(serieInventada(inicial: Seccion.inicio, modo: 'light', gastos: g));
+      await asentar(t);
+      serie!.irA(Seccion.gastos);
       await asentar(t);
       final c = pc ? 'pc' : 'cel';
       Future<void> instante(String nombre) => expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
