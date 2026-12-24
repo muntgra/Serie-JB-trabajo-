@@ -84,6 +84,7 @@ import 'presupuestos/datos/almacen.dart' as ap;
 import 'presupuestos/datos/editor.dart';
 import 'presupuestos/datos/red.dart' as rp;
 import 'serie/marco.dart';
+import 'serie/resumen_launcher.dart';
 import 'serie/rutas.dart';
 import 'serie/secciones.dart';
 import 'serie/carpetas.dart';
@@ -179,6 +180,8 @@ Future<void> main(List<String> args) async {
   recordatorios.iniciar();
   widgetInicio.iniciar();
   sistema.iniciar();
+  // el resumen de solo lectura para Launcher JB (lib/serie/resumen_launcher.dart)
+  ResumenLauncher(registro: registro, gastos: gastos, editor: editor, agenda: agenda).iniciar();
 }
 
 Future<void> _restaurarVentana(PrefsSerie prefs) async {

@@ -33,6 +33,13 @@
          escribe ni borra nada de Google. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+        <!-- Launcher JB lee un resumen de SOLO LECTURA (ResumenLauncher.kt). Nivel «signature»: solo lo
+         obtiene una app firmada con la misma llave que Serie JB. -->
+    <permission
+        android:name="com.boccanera.seriejb.permiso.RESUMEN"
+        android:label="Leer el resumen de Serie JB"
+        android:protectionLevel="signature" />
+
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
@@ -166,6 +173,12 @@
             </intent-filter>
         </receiver>
         <!-- «Mandar a la IA» → «Como archivo»: el prompt como .txt (ArchivoCompartido.kt). -->
+        <provider
+            android:name=".ResumenLauncher"
+            android:authorities="com.boccanera.seriejb.resumen"
+            android:exported="true"
+            android:readPermission="com.boccanera.seriejb.permiso.RESUMEN"
+            android:writePermission="com.boccanera.seriejb.permiso.RESUMEN" />
         <provider
             android:name=".ArchivoCompartido"
             android:authorities="${applicationId}.compartidos"

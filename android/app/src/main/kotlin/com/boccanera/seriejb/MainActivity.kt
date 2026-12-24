@@ -78,10 +78,16 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) delWidget(intent)
+        if (savedInstanceState == null) {
+            delWidget(intent)
+            delLauncher(intent)
+        }
         // (el motor ya corría —la app seguía viva de fondo—: Dart no vuelve a preguntar «inicial»,
         //  así que se le dice ahora qué sección pidió el ícono)
-        if (motorViejo) seccionDe(intent)?.let { canalSerie?.invokeMethod("abrir", it) }
+        if (motorViejo) {
+            seccionDe(intent)?.let { canalSerie?.invokeMethod("abrir", it) }
+            vinculoPendiente?.let { canalSerie?.invokeMethod("ir", it); vinculoPendiente = null }
+        }
     }
 
     private fun delWidget(i: Intent?) {
@@ -89,6 +95,14 @@ class MainActivity : FlutterActivity() {
         Motor.pedir(i.getStringExtra("dia"), i.getBooleanExtra("nuevo", false))
         i.removeExtra("dia")
         i.removeExtra("nuevo")
+    }
+
+    /// LAUNCHER JB: «ir directo» a una jornada, un presupuesto o un movimiento (extra «ir» =
+    /// «jornada:<id>», «presupuesto:<id>» o «movimiento:<id>»). Solo navega: no cambia nada.
+    private fun delLauncher(i: Intent?) {
+        val v = i?.getStringExtra("ir") ?: return
+        if (Regex("^(jornada|presupuesto|movimiento):[A-Za-z0-9_.-]{1,64}$").matches(v)) vinculoPendiente = v
+        i.removeExtra("ir")
     }
 
     /// La sección del ícono (alias) o del atajo con que se abrió; null si fue un link u otra cosa.
@@ -112,15 +126,22 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         delWidget(intent)
+        delLauncher(intent)
         val s = seccionDe(intent) ?: return
         canalSerie?.invokeMethod("abrir", s)
+        vinculoPendiente?.let { canalSerie?.invokeMethod("ir", it); vinculoPendiente = null }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         canalSerie = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "seriejb/abrir").apply {
             setMethodCallHandler { call, result ->
-                if (call.method == "inicial") result.success(seccionDe(intent)) else result.notImplemented()
+                when (call.method) {
+                    "inicial" -> result.success(seccionDe(intent))
+                    // (lo que pidió Launcher JB al abrir: Dart lo pregunta una vez, ya arrancado)
+                    "vinculo" -> { result.success(vinculoPendiente); vinculoPendiente = null }
+                    else -> result.notImplemented()
+                }
             }
         }
         for (canal in listOf("registro/guardar_como", "gastos/guardar_como", "presupuestos/guardar_como", "calendariojb/guardar_como")) {
@@ -322,5 +343,10 @@ class MainActivity : FlutterActivity() {
             }
         } catch (_: Exception) {}
         return uri.lastPathSegment ?: "archivo"
+    }
+
+    companion object {
+        /// Lo que pidió Launcher JB y Dart todavía no atendió (sobrevive a que se recree la pantalla).
+        @JvmStatic var vinculoPendiente: String? = null
     }
 }

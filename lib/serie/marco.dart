@@ -304,6 +304,14 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     cp.alHechoEnSerie = _hechoEnCalendario;
     // los vínculos entre secciones (el bloque «Relacionado»: lib/serie/vinculos.dart)
     vinculosSerie = VinculosSerie(registro: widget.registro, gastos: widget.gastos, editor: widget.editor, agenda: _agenda, ir: _irAVinculo);
+    // Launcher JB: si se abrió para ir directo a algo, ir ahí (lib/serie/resumen_launcher.dart)
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          _irDesdeLauncher(await canalSerie.invokeMethod<String>('vinculo'));
+        } catch (_) {}
+      });
+    }
     // el número de avisos de la fila «Serie JB» del menú ☰ (lib/serie/cambiar.dart)
     _cambiosMarcas = Listenable.merge([widget.registro, widget.gastos, widget.editor, _agenda, _avisos])..addListener(_marcas);
     // si el aviso del cartel quedó contestado (en el otro aparato, al sincronizar), el cartel se va
@@ -840,8 +848,30 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       final s = Seccion.deTexto(c.arguments?.toString()) ?? Seccion.inicio;
       nav.abrirDirecto(s);
       if (Platform.isWindows) await _mostrar();
+    } else if (c.method == 'ir') {
+      _irDesdeLauncher(c.arguments?.toString());
     }
     return null;
+  }
+
+  /// LAUNCHER JB pidió ir directo a algo («jornada:<id>», «presupuesto:<id>», «movimiento:<id>»;
+  /// ver lib/serie/resumen_launcher.dart). Si ya no existe, queda en la sección y listo.
+  void _irDesdeLauncher(String? v) {
+    if (v == null) return;
+    final i = v.indexOf(':');
+    if (i <= 0) return;
+    final tipo = switch (v.substring(0, i)) {
+      'jornada' => TipoVinculo.jornada,
+      'presupuesto' => TipoVinculo.presupuesto,
+      'movimiento' => TipoVinculo.movimiento,
+      _ => null,
+    };
+    if (tipo == null) return;
+    final id = v.substring(i + 1);
+    if (tipo == TipoVinculo.jornada && !widget.registro.jornadas.containsKey(id)) return;
+    if (tipo == TipoVinculo.presupuesto && !widget.editor.lista.any((p) => p.id == id)) return;
+    if (tipo == TipoVinculo.movimiento && !widget.gastos.entries.any((e) => '${e['id']}' == id)) return;
+    _irAVinculo(Vinculo(tipo, id, '', ''));
   }
 
   Future<void> _abrirTimbre() async {
