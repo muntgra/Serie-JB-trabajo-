@@ -387,7 +387,7 @@ class _ContactosState extends State<_Contactos> {
   Widget _formulario(Pal p, bool cel) {
     Widget par(Widget a, Widget b) => cel ? Column(children: [a, const SizedBox(height: 10), b]) : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
     // título / puesto · nombre · apellido (ver partesNombre) y cómo va a quedar escrito
-    final titulo = _conEtiqueta('Título o puesto (opcional)', Campo(controller: _titulo, hint: 'Ej: Encargado', formatos: [LengthLimitingTextInputFormatter(60)], onChanged: (_) => setState(() {})));
+    final titulo = _conEtiqueta('Título o puesto', Campo(controller: _titulo, hint: 'Ej: Encargado', formatos: [LengthLimitingTextInputFormatter(60)], onChanged: (_) => setState(() {})));
     final nombre = _conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Walter', autofocus: _editando == '', onChanged: (_) => setState(() {})));
     final apellido = _conEtiqueta('Apellido (opcional)', Campo(controller: _apellido, hint: 'Ej: Gómez', onChanged: (_) => setState(() {})));
     final queda = componerNombre(_titulo.text, _nombre.text, _apellido.text);
