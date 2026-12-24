@@ -34,7 +34,9 @@ import '../datos/util.dart';
 import 'acciones.dart';
 import 'desplazamiento.dart';
 import 'desc_vista.dart';
+import 'crecer.dart';
 import 'dona.dart';
+import 'ficha.dart';
 import 'estilo.dart';
 import 'iconos.dart';
 import 'movimiento.dart';
@@ -910,46 +912,149 @@ class _Segmentos extends StatelessWidget {
 
 // ── Tablero: donas y listas (con la tarjeta ampliada a todo el ancho) ─────────────────
 
-class _Tablero extends StatelessWidget {
+class _Tablero extends StatefulWidget {
   const _Tablero({required this.s});
   final Gastos s;
+  @override
+  State<_Tablero> createState() => _TableroState();
+}
+
+/// AMPLIAR / ACHICAR (PC, dos columnas): la tarjeta CRECE de verdad desde su lugar (crecer.dart):
+///   ampliar → el tablero toma su forma nueva (la ampliada a todo el ancho) pero la tarjeta se ve
+///             primero del tamaño y en el lugar de antes y se agranda de a poco hacia el costado y
+///             hacia abajo; lo de abajo se corre suave; la otra tarjeta aparece cuando ya creció.
+///   achicar → al revés: la otra se desvanece, la ampliada se encoge hasta su lugar de chica y
+///             recién ahí el tablero vuelve a dos columnas (la de al lado aparece suave).
+/// Con «reducir animaciones» del sistema, cambia al instante. Ventana angosta (una columna): la
+/// tarjeta ya ocupa todo el ancho, así que solo crece su alto, suave.
+class _TableroState extends State<_Tablero> with TickerProviderStateMixin {
+  Gastos get s => widget.s;
+  /// La ampliada a la que se va o se fue (lo pedido).
+  late String? _objetivo = s.exp;
+  /// La forma que se DIBUJA ahora (durante el achicar sigue siendo la ampliada hasta terminar).
+  late String? _forma = s.exp;
+  /// La tarjeta que está creciendo o achicándose (null = ninguna).
+  String? _anima;
+  /// La que se acaba de achicar (al volver a dos columnas no parpadea: ya está en su lugar).
+  String? _achicada;
+  /// Cuánto creció [_anima]: 0 = chica, 1 = ampliada.
+  late final AnimationController _c = AnimationController(vsync: this);
+  /// Las demás tarjetas aparecen cuando la ampliada ya creció un poco (y se van primero al achicar).
+  late final CurvedAnimation _otras = CurvedAnimation(parent: _c, curve: const Interval(0.35, 1, curve: Curves.easeOut));
+  /// Al volver a dos columnas, las otras aparecen suave.
+  late final AnimationController _vuelta = AnimationController(vsync: this, value: 1);
+  /// El alto de cada tarjeta chica (de ahí arranca al crecer y ahí vuelve al achicar).
+  final _altos = <String, double>{};
+
+  static const _crecer = Duration(milliseconds: 680), _encoger = Duration(milliseconds: 560), _aparecer = Duration(milliseconds: 320);
+
+  @override
+  void didUpdateWidget(_Tablero o) {
+    super.didUpdateWidget(o);
+    _seguir();
+  }
+
+  @override
+  void dispose() {
+    _otras.dispose();
+    _c.dispose();
+    _vuelta.dispose();
+    super.dispose();
+  }
+
+  void _seguir() {
+    final pedido = s.exp;
+    if (pedido == _objetivo) return;
+    _objetivo = pedido;
+    final sinAnimar = (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || MediaQuery.sizeOf(context).width < 1024;
+    if (sinAnimar) {
+      _forma = pedido;
+      _anima = null;
+      _achicada = null;
+      _c.value = 1;
+      _vuelta.value = 1;
+      return;
+    }
+    if (pedido != null) {
+      // AMPLIAR: desde chica (o desde donde iba, si se estaba achicando esa misma)
+      final desde = _anima == pedido ? _c.value : 0.0;
+      _forma = pedido;
+      _anima = pedido;
+      _achicada = null;
+      _vuelta.value = 1;
+      _c.value = desde;
+      _c.animateTo(1, duration: _crecer * (1 - desde), curve: Ritmo.crece).then((_) {
+        if (mounted && _anima == pedido) setState(() => _anima = null);
+      });
+    } else {
+      // ACHICAR: la ampliada se encoge hasta su lugar y recién ahí vuelven las dos columnas
+      final k = _forma;
+      if (k == null) return;
+      _anima = k;
+      if (_c.value == 0) _c.value = 1;
+      _c.animateTo(0, duration: _encoger * _c.value, curve: Ritmo.crece).then((_) {
+        if (!mounted || _objetivo != null) return;
+        setState(() {
+          _forma = null;
+          _anima = null;
+          _achicada = k;
+        });
+        _vuelta.value = 0;
+        _vuelta.animateTo(1, duration: _aparecer, curve: Ritmo.entra);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final ancho = MediaQuery.sizeOf(context).width;
     final gap = ancho >= 1280 ? 40.0 : 32.0;
     if (ancho < 1024) {
-      // ventana angosta: una columna, la de la pestaña elegida (al cambiar, con un fundido)
+      // ventana angosta: una columna, la de la pestaña elegida (al cambiar, con un fundido); al
+      // ampliar, la tarjeta ya está a todo el ancho: su alto crece suave
+      Widget suave(Widget w) => ClipRect(child: AnimatedSize(duration: ritmo(context, Ritmo.desplegar), curve: Ritmo.crece, alignment: Alignment.topCenter, child: w));
       return Transicion(
         clave: 'tab-${s.tab}',
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _Resumen(s: s, k: s.tab),
+          suave(_Resumen(s: s, k: s.tab)),
           SizedBox(height: gap),
-          _Lista(s: s, k: s.tab),
+          suave(_Lista(s: s, k: s.tab)),
         ]),
       );
     }
     // (sin IntrinsicHeight: la dona se dibuja con LayoutBuilder, que no lo admite)
-    Widget par(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), SizedBox(width: gap), Expanded(child: b)]);
-    Widget parArriba(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), SizedBox(width: gap), Expanded(child: b)]);
-    final exp = s.exp ?? '';
-    final rg = _Resumen(s: s, k: 'g', exp: exp), ri = _Resumen(s: s, k: 'i', exp: exp), lg = _Lista(s: s, k: 'g', exp: exp), li = _Lista(s: s, k: 'i', exp: exp);
-    final filas = <Widget>[];
-    if (exp.startsWith('sum')) {
-      // la dona ampliada ocupa todo el ancho; su pareja abajo, también a lo ancho; las listas después
-      filas.addAll([exp == 'sum-g' ? rg : ri, exp == 'sum-g' ? ri : rg, parArriba(lg, li)]);
-    } else if (exp.startsWith('list')) {
-      filas.addAll([par(rg, ri), exp == 'list-g' ? lg : li, exp == 'list-g' ? li : lg]);
-    } else {
-      filas.addAll([par(rg, ri), parArriba(lg, li)]);
+    final forma = _forma ?? '';
+    Widget tarjeta(String clave, Widget w) {
+      if (clave == _anima) {
+        return AnimatedBuilder(
+          animation: _c,
+          builder: (c, hijo) => Revelar(t: _c.value, derecha: clave.endsWith('-i'), separacion: gap, altoInicial: _altos[clave], child: hijo),
+          child: w,
+        );
+      }
+      if (_forma == null) {
+        // dos columnas: se anota su alto (de ahí crece) y, si recién se achicó otra, aparece suave
+        final medida = Medir(alMedir: (h) => _altos[clave] = h, child: w);
+        return clave == _achicada ? medida : FadeTransition(opacity: _vuelta, child: medida);
+      }
+      return _anima != null ? FadeTransition(opacity: _otras, child: w) : w;
     }
-    // AMPLIAR / ACHICAR una tarjeta: el tablero cambia de forma (la ampliada pasa a todo el ancho).
-    // En vez de saltar de golpe, la forma vieja se desvanece mientras aparece la nueva y el alto
-    // se acomoda suave (Transicion, abajo).
-    return Transicion(
-      clave: 'exp-$exp',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (var i = 0; i < filas.length; i++) ...[if (i > 0) SizedBox(height: gap), filas[i]]]),
-    );
+
+    Widget par(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), SizedBox(width: gap), Expanded(child: b)]);
+    final rg = tarjeta('sum-g', _Resumen(s: s, k: 'g', exp: forma)),
+        ri = tarjeta('sum-i', _Resumen(s: s, k: 'i', exp: forma)),
+        lg = tarjeta('list-g', _Lista(s: s, k: 'g', exp: forma)),
+        li = tarjeta('list-i', _Lista(s: s, k: 'i', exp: forma));
+    final filas = <Widget>[];
+    if (forma.startsWith('sum')) {
+      // la dona ampliada ocupa todo el ancho; su pareja abajo, también a lo ancho; las listas después
+      filas.addAll([forma == 'sum-g' ? rg : ri, forma == 'sum-g' ? ri : rg, par(lg, li)]);
+    } else if (forma.startsWith('list')) {
+      filas.addAll([par(rg, ri), forma == 'list-g' ? lg : li, forma == 'list-g' ? li : lg]);
+    } else {
+      filas.addAll([par(rg, ri), par(lg, li)]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (var i = 0; i < filas.length; i++) ...[if (i > 0) SizedBox(height: gap), filas[i]]]);
   }
 }
 
@@ -1246,7 +1351,7 @@ class _Resumen extends StatelessWidget {
           : Column(children: [
               for (final e in tops.take(5))
                 Pulsable(
-                  onTap: () => abrirMovimiento(context, s, id: e['id'] as String),
+                  onTap: () => verMovimiento(context, s, e['id'] as String),
                   tooltip: 'Editar',
                   builder: (c, h) {
                     final cc = s.catOf(k, e['c']);
@@ -1467,7 +1572,7 @@ class _Lista extends StatelessWidget {
               const SizedBox(height: 20),
               Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [
                 _Segmentos(opciones: const [('d', 'Por fecha'), ('a', 'Por monto')], valor: s.sort[k]!, alCambiar: (v) => s.ordenar(k, v)),
-                Text('Tocá un movimiento para editarlo', style: ts(12, c: p.suave)),
+                Text('Tocá un movimiento para verlo', style: ts(12, c: p.suave)),
               ]),
             ]),
           );
@@ -1608,7 +1713,7 @@ class _Fila extends StatelessWidget {
     Widget montoW = Text(montoTxt, textAlign: TextAlign.right, style: ts(15, w: w8, c: k == 'g' ? p.fuerte : p.verde, h: 1.25, ls: -0.3));
     if (!cel && montoTxt != money(monto)) montoW = Tooltip(message: money(monto), child: montoW);
     return Pulsable(
-      onTap: () => abrirMovimiento(context, s, id: e['id'] as String),
+      onTap: () => verMovimiento(context, s, e['id'] as String),
       // (en el celular sin carteles de ayuda: no se usan y cada uno suma trabajo por fila)
       tooltip: cel ? null : '${c['name']}${hr != null ? ' · $hr' : ''}',
       builder: (cx, h) => Container(
@@ -1944,7 +2049,7 @@ class _FilaCel extends StatelessWidget {
       if (hr != null) hr,
     ];
     return Pulsable(
-      onTap: () => abrirMovimiento(context, s, id: e['id'] as String),
+      onTap: () => verMovimiento(context, s, e['id'] as String),
       builder: (cx, h) => Container(
         decoration: BoxDecoration(color: h ? (p.oscuro ? Z.b(0.05) : Z.n(0.04)) : Colors.transparent, border: Border(top: BorderSide(color: separador ? p.bordeSuave : Colors.transparent))),
         padding: const EdgeInsets.fromLTRB(12, 11, 16, 11),

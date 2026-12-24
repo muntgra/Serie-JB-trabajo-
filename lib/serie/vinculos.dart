@@ -74,9 +74,11 @@ class VinculosSerie {
 
   Vinculo _movimiento(Map<String, dynamic> e) {
     final ingreso = e['k'] == 'i';
+    final hr = '${e['hr'] ?? ''}';
     return Vinculo(TipoVinculo.movimiento, '${e['id']}', '${ingreso ? 'Ingreso' : 'Gasto'} en Gastos', [
       _plata(Gastos.monto(e)),
-      _dia(e['d']),
+      // (con la hora: así se ve enseguida cuándo quedó anotado el cobro)
+      '${_dia(e['d'])}${hr.isEmpty ? '' : ' $hr'}',
       '${gastos.catOf('${e['k']}', e['c'])['name'] ?? ''}'.trim(),
     ].where((x) => x.isNotEmpty).join(' · '));
   }

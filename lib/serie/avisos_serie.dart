@@ -733,20 +733,25 @@ class AvisosSerie extends ChangeNotifier {
   // ── las acciones ──
 
   /// Agrega el ingreso a Gastos. Devuelve el id del movimiento.
-  String anotarEnGastos(Aviso a, {required String fuente}) {
+  /// [fecha] y [hora]: CUÁNDO llegó el cobro (dic 2026: se pregunta al anotarlo —«Ahora», «Cuando
+  /// terminó el trabajo» u otra—, porque a veces pagan horas o días después y el ingreso quedaba
+  /// en el día y la hora de la jornada, difícil de encontrar). Sin ellas: el día y la hora en que
+  /// terminó la jornada. El vínculo con la jornada va por su id («jr»): cambiar después la fecha o
+  /// la hora del ingreso en Gastos no lo rompe.
+  String anotarEnGastos(Aviso a, {required String fuente, String? fecha, String? hora}) {
     final propio = esPropio(a.perfil);
     final pago = textoPagoGastos(a.jornada);
     final detalle = [
       if (a.lugar.isNotEmpty) a.lugar,
       if (pago.isNotEmpty) pago,
     ].join('. ').replaceAll('..', '.');
-    final hr = '${a.jornada['endTime'] ?? ''}';
+    final hr = hora ?? '${a.jornada['endTime'] ?? ''}';
     // trabajo propio con su presupuesto: el título del presupuesto en la descripción
     // («Cobro por trabajo propio: Trabajo de luces»)
     final titulo = propio ? '${presupuestoDe(a.jornada)?.job['title'] ?? ''}'.trim() : '';
     final id = gastos.guardarMovimiento({
       'k': 'i',
-      'd': a.fecha,
+      'd': fecha != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(fecha) ? fecha : a.fecha,
       if (RegExp(r'^\d{1,2}:\d{2}$').hasMatch(hr)) 'hr': hr,
       'a': a.falta,
       't': '${propio ? 'Cobro por trabajo propio${titulo.isEmpty ? '' : ': $titulo'}' : 'Cobro por trabajo (${a.perfil})'}${detalle.isEmpty ? '' : '\n$detalle'}',

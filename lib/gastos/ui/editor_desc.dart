@@ -86,7 +86,7 @@ class EditorDesc extends StatefulWidget {
   State<EditorDesc> createState() => _EditorDescState();
 }
 
-class _EditorDescState extends State<EditorDesc> {
+class _EditorDescState extends State<EditorDesc> with WidgetsBindingObserver {
   final _foco = FocusNode();
   final _scroll = ScrollController();
   bool _f = false;
@@ -94,8 +94,28 @@ class _EditorDescState extends State<EditorDesc> {
   @override
   void initState() {
     super.initState();
-    _foco.addListener(() => setState(() => _f = _foco.hasFocus));
+    _foco.addListener(() {
+      setState(() => _f = _foco.hasFocus);
+      if (_foco.hasFocus) _mostrarEntero(conEspera: true);
+    });
     q.addListener(_refrescar);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  // CELULAR (dic 2026, Javier: «cuando aprieto la descripción se despliega el tecladito, pero no me
+  // permite ver la ventana completa del texto»): al tocarla y cada vez que el teclado aparece o
+  // cambia de alto, la ventana desplaza su contenido hasta que el editor ENTERO (barra + texto)
+  // quede a la vista arriba del teclado. (La ventana ya se acomoda arriba del teclado: abrirVentana.)
+  @override
+  void didChangeMetrics() {
+    if (_foco.hasFocus) _mostrarEntero();
+  }
+
+  void _mostrarEntero({bool conEspera = false}) {
+    Future<void>.delayed(Duration(milliseconds: conEspera ? 320 : 60), () {
+      if (!mounted || !_foco.hasFocus) return;
+      Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    });
   }
 
   void _refrescar() {
@@ -104,6 +124,7 @@ class _EditorDescState extends State<EditorDesc> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     q.removeListener(_refrescar);
     _foco.dispose();
     _scroll.dispose();
@@ -245,6 +266,10 @@ class _EditorDescState extends State<EditorDesc> {
       placeHolder: DefaultTextBlockStyle(base.copyWith(color: p.suave), HorizontalSpacing.zero, VerticalSpacing.zero, VerticalSpacing.zero, null),
       bold: const TextStyle(fontWeight: FontWeight.w800),
     );
+    // con el teclado del celular abierto, el texto ocupa lo que entra arriba de él (si no, el
+    // editor solo —300 de alto— ya no se veía entero)
+    final teclado = MediaQuery.viewInsetsOf(context).bottom;
+    final double altoMax = teclado > 0 ? ((MediaQuery.sizeOf(context).height - teclado) * 0.38).clamp(96.0, 300.0).toDouble() : 300.0;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter, control: true): () => widget.alGuardar?.call(),
@@ -272,8 +297,8 @@ class _EditorDescState extends State<EditorDesc> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               placeholder: widget.placeholder,
               customStyles: estilos,
-              minHeight: 130,
-              maxHeight: 300,
+              minHeight: altoMax < 130 ? altoMax : 130.0,
+              maxHeight: altoMax,
               expands: false,
               scrollable: true,
             ),

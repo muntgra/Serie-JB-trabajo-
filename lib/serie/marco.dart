@@ -52,7 +52,7 @@ import '../calendario/datos/sistema.dart' as cs;
 import '../calendario/datos/puente.dart' as cp;
 import '../calendario/ui/alerta.dart' as cal;
 import '../calendario/ui/gestion.dart' as cg show abrirHechos;
-import '../gastos/ui/movimiento.dart' as gm show abrirMovimiento;
+import '../gastos/ui/ficha.dart' as gf show verMovimiento;
 import '../gastos/app.dart';
 import '../gastos/datos/gastos.dart';
 import '../gastos/datos/red.dart' as rg;
@@ -697,11 +697,70 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       );
       if (fuente == null || !mounted) return;
     }
-    final id = _avisos.anotarEnGastos(a, fuente: fuente);
-    _toastListo('Anotado en Gastos: ${_plataSerie(a.falta)} · ${_avisos.nombreFuente(fuente)}', deshacer: () {
+    if (!mounted) return;
+    final cuando = await _cuandoCobraste(a);
+    if (cuando == null || !mounted) return;
+    final id = _avisos.anotarEnGastos(a, fuente: fuente, fecha: cuando.$1, hora: cuando.$2);
+    final d = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(cuando.$1);
+    final dia = cuando.$1 == isoDiaSerie(DateTime.now()) ? 'hoy' : (d == null ? cuando.$1 : '${d[3]}/${d[2]}');
+    _toastListo('Anotado en Gastos: ${_plataSerie(a.falta)} · ${_avisos.nombreFuente(fuente)} · $dia${cuando.$2.isEmpty ? '' : ' ${cuando.$2}'}', deshacer: () {
       widget.gastos.borrarMovimiento(id);
       _cerrarToast();
     });
+  }
+
+  /// «Anotar en Gastos» → ¿CUÁNDO te pagaron? (dic 2026: Javier terminó un trabajo, le pagaron dos
+  /// horas después y el ingreso quedó en el día y la hora de la jornada, difícil de encontrar).
+  /// Devuelve (fecha ISO, hora «HH:MM» o '') o null si se cerró sin elegir.
+  Future<(String, String)?> _cuandoCobraste(Aviso a) async {
+    final c = _ctxVentanas;
+    if (c == null) return null;
+    String dos(int n) => n.toString().padLeft(2, '0');
+    final ahora = DateTime.now();
+    final hoy = isoDiaSerie(ahora);
+    final horaAhora = '${dos(ahora.hour)}:${dos(ahora.minute)}';
+    final fin = '${a.jornada['endTime'] ?? ''}';
+    final finOk = RegExp(r'^\d{1,2}:\d{2}$').hasMatch(fin);
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(a.fecha);
+    final diaJornada = m == null ? a.fecha : '${m[3]}/${m[2]}/${m[1]}';
+    Widget opcion(BuildContext d, String titulo, String detalle, String valor) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(d, valor),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+              const SizedBox(height: 2),
+              Text(detalle, style: TextStyle(fontSize: 13, color: Theme.of(d).colorScheme.onSurfaceVariant)),
+            ]),
+          ),
+        );
+    final r = await showDialog<String>(
+      context: c,
+      builder: (d) => SimpleDialog(
+        title: Text('¿Cuándo te llegó el cobro de ${_plataSerie(a.falta)}?'),
+        children: [
+          opcion(d, 'Ahora', 'Hoy a las $horaAhora (lo más común: lo anotás cuando te llega)', 'ahora'),
+          opcion(d, 'Cuando terminó el trabajo', 'El día de la jornada, $diaJornada${finOk ? ' a las $fin' : ''}', 'jornada'),
+          opcion(d, 'Otra fecha y hora…', 'Elegís el día y la hora', 'otra'),
+        ],
+      ),
+    );
+    if (r == null || !mounted) return null;
+    if (r == 'ahora') return (hoy, horaAhora);
+    if (r == 'jornada') return (a.fecha, finOk ? fin : '');
+    final c2 = _ctxVentanas;
+    if (c2 == null) return null;
+    final f = await showDatePicker(context: c2, initialDate: ahora, firstDate: DateTime(2000), lastDate: DateTime(2100, 12, 31), locale: const Locale('es', 'AR'));
+    if (f == null || !mounted) return null;
+    final c3 = _ctxVentanas;
+    if (c3 == null) return null;
+    final h = await showTimePicker(
+      context: c3,
+      initialTime: TimeOfDay.fromDateTime(ahora),
+      builder: (x, ch) => MediaQuery(data: MediaQuery.of(x).copyWith(alwaysUse24HourFormat: true), child: ch!),
+    );
+    if (!mounted) return null;
+    return (isoDiaSerie(f), h == null ? '' : '${dos(h.hour)}:${dos(h.minute)}');
   }
 
   /// Contactos / Lugares de la pantalla general → «Ver sus trabajos»: va a Registro de Trabajo con
@@ -760,7 +819,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         if (_inicioPresupuestos.currentState?.abrirPorId(v.id) == false) _toastListo('Ese presupuesto ya no está (se borró).');
       case TipoVinculo.movimiento:
         final ctx = _navs[Seccion.gastos]!.currentState?.overlay?.context;
-        if (ctx != null) await gm.abrirMovimiento(ctx, widget.gastos, id: v.id);
+        // (la FICHA para ver, con «Editar»: lib/gastos/ui/ficha.dart)
+        if (ctx != null) await gf.verMovimiento(ctx, widget.gastos, v.id);
       case TipoVinculo.hecho:
         final ctx = _navs[Seccion.calendario]!.currentState?.overlay?.context;
         if (ctx != null) await cg.abrirHechos(ctx, _agenda);
@@ -827,6 +887,25 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
   /// El QR único de la PC abrió la app (o llegó con la app abierta): conecta las tres.
   Future<void> _conectarConLink(Uri u) async {
     nav.irA(Seccion.inicio);
+    // SEGURIDAD (dic 2026): un link que llega de AFUERA (no del lector de QR de la app) puede venir
+    // de cualquier lado —un mensaje, una página—: antes de emparejar, se pregunta.
+    for (var i = 0; i < 4 && _ctxVentanas == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final c = _ctxVentanas;
+    if (c == null || !mounted) return;
+    final si = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('¿Conectar con la PC?'),
+        content: Text('Se abrió un link para sincronizar este celular con «${SincroSerie.nombreDeLink(u)}». Conectá solo si es TU PC y acabás de escanear su QR: la PC conectada recibe todos los datos de Serie JB.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Conectar')),
+        ],
+      ),
+    );
+    if (si != true || !mounted) return;
     final error = await _sincro.conectarConLink(u);
     if (!mounted) return;
     _toastListo(error == null ? 'Conectado con la PC: todas las secciones se sincronizan solas.' : 'No se pudo conectar: $error');

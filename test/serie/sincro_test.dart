@@ -28,6 +28,20 @@ void main() {
     expect(esLinkSerie(Uri.parse('seriejbtrabajo://conectar?c=123456')), isFalse);
   });
 
+  test('SEGURIDAD: un link solo lleva a direcciones de una red de casa (nunca a internet)', () async {
+    for (final ip in ['192.168.0.10', '10.0.0.5', '172.16.3.4', '172.31.255.1']) {
+      expect(SincroSerie.ipDeRedLocal(ip), isTrue, reason: ip);
+    }
+    for (final ip in ['8.8.8.8', '200.45.1.1', '172.32.0.1', '127.0.0.1', '169.254.1.1', 'evil.com', '192.168.1', '999.1.1.1', '']) {
+      expect(SincroSerie.ipDeRedLocal(ip), isFalse, reason: ip);
+    }
+    expect(SincroSerie.nombreDeLink(Uri.parse('seriejb://conectar?c=123456&n=PC-Casa')), 'PC-Casa');
+    // un link armado con una dirección de internet no intenta conectarse a ella
+    final s = SincroSerie(trabajo: rt.Sincronizador(Registro()), gastos: rg.Sincronizador(Gastos()), presupuestos: rp.Sincronizador(Editor()));
+    final r = await s.conectarConLink(Uri.parse('seriejb://conectar?c=123456&ip=8.8.8.8&t=zzz&n=Falsa'));
+    expect(r, isNotNull);
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
   test('el código único no cambia cuando una sección se empareja (y se le vuelve a poner)', () {
     final s = SincroSerie(
       trabajo: rt.Sincronizador(Registro(), esServidor: true),

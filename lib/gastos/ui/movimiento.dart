@@ -1,7 +1,8 @@
 // =====================================================================================
 //  VENTANA DE MOVIMIENTO — nuevo / editar gasto o ingreso (openEntry del HTML)
 // =====================================================================================
-//  Se abre con el + de cada lista, G / I, el panel ☰ o tocando una fila. El tipo (gasto o
+//  Se abre con el + de cada lista, G / I, el panel ☰ o con «Editar» de la ficha (tocar una fila
+//  abre primero la FICHA para ver: ficha.dart). El tipo (gasto o
 //  ingreso) lo define dónde se abrió y no se cambia. Solo se cierra con la X o Cancelar (un clic
 //  afuera no pierde lo escrito).
 //  De arriba hacia abajo: MONTO (grande, con la vista previa «= $12.500») · CATEGORÍA o FUENTE
@@ -37,16 +38,26 @@ Future<void> abrirMovimiento(BuildContext context, Gastos s, {String? id, String
     return;
   }
   if (res == 'borrar' && ed != null) {
-    final e = s.borrarMovimiento(ed['id'] as String);
-    if (e != null) {
-      final c = s.catOf(e['k'] as String, e['c']);
-      avisoAccion(context, 'Movimiento eliminado: ${(e['t'] as String).isNotEmpty ? e['t'] : c['name']} ${money(Gastos.monto(e))}', 'Deshacer', () => s.deshacerBorrado(e));
-    }
+    borrarConDeshacer(context, s, ed);
   } else if (res == 'duplicar' && ed != null) {
-    final sem = <String, dynamic>{'k': ed['k'], 'a': ed['a'], 't': ed['t'], if (ed['h'] != null) 'h': ed['h'], 'c': ed['c']};
-    aviso(context, 'Duplicado: cambiá lo que haga falta y agregalo');
-    await abrirMovimiento(context, s, kind: ed['k'] as String, semilla: sem);
+    await duplicarMovimiento(context, s, ed);
   }
+}
+
+/// Borra el movimiento y ofrece «Deshacer» (lo usan esta ventana y la ficha: ficha.dart).
+void borrarConDeshacer(BuildContext context, Gastos s, Mov ed) {
+  final e = s.borrarMovimiento(ed['id'] as String);
+  if (e != null) {
+    final c = s.catOf(e['k'] as String, e['c']);
+    avisoAccion(context, 'Movimiento eliminado: ${(e['t'] as String).isNotEmpty ? e['t'] : c['name']} ${money(Gastos.monto(e))}', 'Deshacer', () => s.deshacerBorrado(e));
+  }
+}
+
+/// Abre uno nuevo con los mismos datos (sin la fecha ni la hora).
+Future<void> duplicarMovimiento(BuildContext context, Gastos s, Mov ed) async {
+  final sem = <String, dynamic>{'k': ed['k'], 'a': ed['a'], 't': ed['t'], if (ed['h'] != null) 'h': ed['h'], 'c': ed['c']};
+  aviso(context, 'Duplicado: cambiá lo que haga falta y agregalo');
+  await abrirMovimiento(context, s, kind: ed['k'] as String, semilla: sem);
 }
 
 class _Movimiento extends StatefulWidget {

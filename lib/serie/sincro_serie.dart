@@ -242,12 +242,28 @@ class SincroSerie extends ChangeNotifier {
   }
 
   /// Conecta con la PC del QR único. null si salió bien; si no, el mensaje.
+  /// ¿[ip] es de una red local (192.168.x.x, 10.x.x.x, 172.16–31.x.x)? Solo esas se aceptan de un
+  /// link (ver conectarConLink).
+  static bool ipDeRedLocal(String ip) {
+    final p = ip.split('.');
+    if (p.length != 4) return false;
+    final n = p.map(int.tryParse).toList();
+    if (n.any((x) => x == null || x < 0 || x > 255)) return false;
+    final a = n[0]!, b = n[1]!;
+    return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
+  }
+
+  /// La PC a la que llevaría el link (nombre y dirección), para preguntar antes de conectar.
+  static String nombreDeLink(Uri u) => (u.queryParameters['n'] ?? 'PC').trim().isEmpty ? 'PC' : u.queryParameters['n']!.trim();
+
   Future<String?> conectarConLink(Uri u) async {
     if (!esLinkSerie(u)) return 'Ese QR no es de Serie JB.';
     final q = u.queryParameters;
     final c = q['c'] ?? '';
     if (!RegExp(r'^\d{6}$').hasMatch(c)) return 'Ese QR no es de Serie JB.';
-    final ips = (q['ip'] ?? '').split(',').where((x) => x.trim().isNotEmpty).toList();
+    // SEGURIDAD (dic 2026): solo direcciones de una red de casa (el Wi-Fi). Un link armado con la
+    // dirección de una máquina en internet podía emparejar el celular con ella y mandarle los datos.
+    final ips = (q['ip'] ?? '').split(',').map((x) => x.trim()).where(ipDeRedLocal).toList();
     final idT = q['t'] ?? '';
     String? ip;
     for (final x in ips) {

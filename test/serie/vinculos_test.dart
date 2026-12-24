@@ -157,7 +157,7 @@ void main() {
       // el ingreso, en Gastos: el bloque con su jornada y su presupuesto
       vinculosSerie!.ir(vinculosSerie!.dePresupuesto(u.pid).firstWhere((x) => x.tipo == TipoVinculo.movimiento));
       await asentar(t);
-      expect(find.text('Editar ingreso'), findsOneWidget);
+      expect(find.text('Detalle del ingreso'), findsOneWidget); // (la ficha para ver, con «Editar»)
       expect(find.text('RELACIONADO'), findsOneWidget);
       expect(find.textContaining('Jornada del '), findsOneWidget);
       await foto(t, 'V1-pc-ingreso-con-su-jornada');
@@ -198,7 +198,7 @@ void main() {
       await foto(t, 'V4-celular-jornada-relacionada');
       vinculosSerie!.ir(vinculosSerie!.deJornada('job_inv_3').firstWhere((x) => x.tipo == TipoVinculo.movimiento));
       await asentar(t);
-      expect(find.text('Editar ingreso'), findsOneWidget);
+      expect(find.text('Detalle del ingreso'), findsOneWidget); // (la ficha para ver, con «Editar»)
       await foto(t, 'V5-celular-ingreso-con-su-jornada');
       await t.pump(const Duration(seconds: 8));
     });

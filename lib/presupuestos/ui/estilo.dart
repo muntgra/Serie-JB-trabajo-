@@ -603,7 +603,11 @@ Future<T?> abrirVentana<T>(BuildContext context, {required WidgetBuilder builder
             ),
           ),
         ),
-        SafeArea(
+        // (celular: con el teclado abierto, la ventana se acomoda ARRIBA de él —se achica y su
+        //  contenido se desplaza— en vez de quedar tapada; dic 2026)
+        Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
           child: Padding(
             padding: margen,
             child: Align(
@@ -611,6 +615,7 @@ Future<T?> abrirVentana<T>(BuildContext context, {required WidgetBuilder builder
               child: Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: Transform.scale(scale: 0.94 + 0.06 * t, child: Builder(builder: builder)))),
             ),
           ),
+        ),
         ),
       ]);
     },

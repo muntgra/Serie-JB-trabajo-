@@ -120,6 +120,25 @@ void main() {
     expect(p, ['prop1'], reason: 'prop2 tiene presupuesto en «Calle Inventada 100»; los de los jefes no necesitan');
   });
 
+  test('anotar en Gastos con la fecha y la hora en que llegó el cobro (el vínculo sigue)', () {
+    final d = armar();
+    final a = d.av;
+    final jose = a.lista(hoy: hoy).firstWhere((x) => x.id == 'jose3');
+    final id = a.anotarEnGastos(jose, fuente: a.fuenteDe(jose.perfil)!, fecha: '2026-03-19', hora: '18:40');
+    final m = d.g.entries.firstWhere((e) => e['id'] == id);
+    expect(m['d'], '2026-03-19', reason: 'el día que llegó, no el de la jornada (2026-03-18)');
+    expect(m['hr'], '18:40');
+    expect(m['jr'], 'jose3');
+    expect(a.lista(hoy: hoy).any((x) => x.id == 'jose3' && x.tipo == TipoAviso.gastos), isFalse, reason: 'cubre su jornada aunque la fecha sea otra');
+    // si después se le cambia la fecha y la hora en Gastos, sigue unido a su jornada
+    d.g.guardarMovimiento({...m, 'd': '2026-03-20', 'hr': '09:15'}, id: id);
+    expect(a.lista(hoy: hoy).any((x) => x.id == 'jose3' && x.tipo == TipoAviso.gastos), isFalse);
+    // sin hora elegida: sin hora
+    final papa = a.lista(hoy: hoy).firstWhere((x) => x.id == 'papa1');
+    final id2 = a.anotarEnGastos(papa, fuente: a.fuenteDe(papa.perfil)!, fecha: '2026-03-19', hora: '');
+    expect(d.g.entries.firstWhere((e) => e['id'] == id2).containsKey('hr'), isFalse);
+  });
+
   test('anotar en Gastos, esperar el cobro y descartar', () {
     final d = armar();
     final a = d.av;
@@ -411,7 +430,14 @@ void main() {
       final antes = g.entries.length;
       await t.tap(find.text('Anotar en Gastos'));
       await asentar(t);
+      // pregunta CUÁNDO llegó el cobro (dic 2026); «Ahora» = hoy, a esta hora
+      expect(find.textContaining('¿Cuándo te llegó el cobro'), findsOneWidget);
+      expect(g.entries.length, antes, reason: 'hasta elegir, no anota nada');
+      await t.tap(find.text('Ahora').last);
+      await asentar(t);
       expect(g.entries.length, antes + 1);
+      expect(g.entries.last['d'], isoDiaSerie(DateTime.now()));
+      expect('${g.entries.last['hr']}', matches(RegExp(r'^\d{2}:\d{2}$')));
       expect(find.textContaining('Anotado en Gastos'), findsOneWidget);
       await t.tap(find.text('Deshacer'));
       await asentar(t);

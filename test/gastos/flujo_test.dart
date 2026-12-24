@@ -90,6 +90,11 @@ void main() {
     final antes = s.entries.length;
     await t.tap(find.text((e['t'] as String).split('\n').first).first);
     await asentar(t);
+    // tocar la fila abre la FICHA para ver (sin editar), con su botón «Editar»
+    expect(find.text('Detalle del gasto'), findsOneWidget);
+    expect(find.text('Editar gasto'), findsNothing);
+    await t.tap(find.text('Editar').last);
+    await asentar(t);
     expect(find.text('Editar gasto'), findsOneWidget);
     await t.tap(find.byTooltip('Eliminar'));
     await asentar(t);

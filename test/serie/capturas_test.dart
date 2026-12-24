@@ -3,6 +3,7 @@
 // ☰), en oscuro y en claro. Con datos INVENTADOS. Se guardan solo con
 // --update-goldens (lo hace la revisión automática y las sube a la rama «capturas-pruebas»).
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' show QuillEditor;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serie_jb/presupuestos/ui/estilo.dart' show MarcoVentana;
 import 'package:serie_jb/serie/cambiar.dart';
@@ -124,6 +125,90 @@ void main() {
       }
       await t.tapAt(const Offset(4, 4));
       await asentar(t);
+    });
+  }
+
+  // dic 2026: Gastos — la tarjeta que CRECE al ampliar (a mitad de camino y al terminar) y al
+  // achicar, la FICHA de un movimiento (normal y maximizada) y, en el celular, la ventana del
+  // movimiento con el TECLADO abierto (la descripción tiene que verse entera arriba de él)
+  for (final pc in [true, false]) {
+    testWidgets('capturas Gastos ampliar, ficha y teclado ${pc ? 'PC' : 'celular'}', (t) async {
+      if (!autoUpdateGoldenFiles) return;
+      forzarCelular = !pc;
+      await tam(t, pc ? const Size(1600, 950) : const Size(400, 860), pc ? 1 : 2);
+      final g = gastosInventados('light')
+        ..year = 2026
+        ..month = 12;
+      await t.pumpWidget(serieInventada(inicial: Seccion.gastos, modo: 'light', gastos: g));
+      await asentar(t);
+      final c = pc ? 'pc' : 'cel';
+      Future<void> instante(String nombre) => expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
+      if (pc) {
+        final amp = find.byTooltip('Ampliar');
+        if (amp.evaluate().isEmpty) {
+          errores.add('Gastos PC: no encontré el botón «Ampliar»');
+        } else {
+          await t.tap(amp.first);
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 300));
+          await instante('G01-pc-ampliar-a-mitad');
+          await foto(t, 'G02-pc-ampliada');
+          final ach = find.byTooltip('Achicar (Esc)');
+          if (ach.evaluate().isEmpty) {
+            errores.add('Gastos PC: la tarjeta ampliada no tiene «Achicar»');
+          } else {
+            await t.tap(ach.first);
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 250));
+            await instante('G03-pc-achicando');
+            await asentar(t);
+            await foto(t, 'G04-pc-achicada');
+          }
+        }
+      }
+      // la FICHA: tocar un movimiento con descripción
+      final mov = g.inPeriod(2026, 12).firstWhere((e) => '${e['t']}'.trim().isNotEmpty);
+      final fila = find.textContaining('${mov['t']}'.split('\n').first.trim());
+      if (fila.evaluate().isEmpty) {
+        errores.add('Gastos $c: no encontré el movimiento «${mov['t']}» en la lista');
+        return;
+      }
+      await t.ensureVisible(fila.first);
+      await asentar(t);
+      await t.tap(fila.first);
+      await asentar(t);
+      if (find.textContaining('Detalle del').evaluate().isEmpty) errores.add('Gastos $c: tocar un movimiento no abrió la ficha');
+      await foto(t, 'G05-$c-ficha');
+      final maxi = find.byTooltip('Maximizar');
+      if (maxi.evaluate().isEmpty) {
+        errores.add('Gastos $c: la ficha no tiene «Maximizar»');
+      } else {
+        await t.tap(maxi.first);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 220));
+        await instante('G06-$c-ficha-maximizando');
+        await foto(t, 'G07-$c-ficha-maximizada');
+        await t.tap(find.byTooltip('Restaurar').first);
+        await asentar(t);
+      }
+      await t.tap(find.text('Editar').last);
+      await asentar(t);
+      await foto(t, 'G08-$c-editar');
+      if (!pc) {
+        // el teclado del celular abierto (300 de alto) con el foco en la descripción
+        t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+        addTearDown(t.view.resetViewInsets);
+        final editor = find.byType(QuillEditor);
+        if (editor.evaluate().isEmpty) {
+          errores.add('Gastos celular: no encontré el editor de la descripción');
+        } else {
+          await t.ensureVisible(editor.first);
+          await t.tap(editor.first, warnIfMissed: false);
+        }
+        await asentar(t);
+        await foto(t, 'G09-cel-descripcion-con-teclado');
+      }
+      await t.pump(const Duration(seconds: 8));
     });
   }
 
