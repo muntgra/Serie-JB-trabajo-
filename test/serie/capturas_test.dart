@@ -141,7 +141,10 @@ void main() {
         ..month = 12;
       await t.pumpWidget(serieInventada(inicial: Seccion.gastos, modo: 'light', gastos: g));
       // (que termine la intro de la sección: un toque durante la intro solo la saltea)
-      await t.pump(const Duration(seconds: 5));
+      // (la intro avanza de a un cuadro —máximo 1/30 s por cuadro—: hay que dibujar ~5 s de cuadros)
+      for (var i = 0; i < 170; i++) {
+        await t.pump(const Duration(milliseconds: 33));
+      }
       await asentar(t);
       final c = pc ? 'pc' : 'cel';
       Future<void> instante(String nombre) => expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
