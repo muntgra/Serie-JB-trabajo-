@@ -493,7 +493,6 @@ class _VentanaSincroSerieState extends State<_VentanaSincroSerie> {
     if (mounted) setState(() {});
   }
 
-  TextStyle _ts(double t, {FontWeight w = FontWeight.w400, Color? c, double? h, double? ls}) => TextStyle(fontFamily: 'Inter', fontSize: t, fontWeight: w, color: c, height: h, letterSpacing: ls);
 
   void _aviso(String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
@@ -987,3 +986,6 @@ class _EscanerSerieState extends State<_EscanerSerie> {
     );
   }
 }
+
+/// El texto de las ventanas de sincronización (Inter).
+TextStyle _ts(double t, {FontWeight w = FontWeight.w400, Color? c, double? h, double? ls}) => TextStyle(fontFamily: 'Inter', fontSize: t, fontWeight: w, color: c, height: h, letterSpacing: ls);
