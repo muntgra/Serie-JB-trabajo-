@@ -191,8 +191,8 @@ class _FichaState extends State<_Ficha> {
           child: Icono(IcG.copy, size: 18, color: p.fuerte),
         ),
         const SizedBox(width: 8),
-        Expanded(flex: 10, child: BotonCaja('Cerrar', tipo: 'secundario', grande: true, onTap: _cerrar)),
-        const SizedBox(width: 8),
+        // (en el celular no entra «Cerrar»: está la ✕ de arriba y tocar afuera también cierra)
+        if (!cel) ...[Expanded(flex: 10, child: BotonCaja('Cerrar', tipo: 'secundario', grande: true, onTap: _cerrar)), const SizedBox(width: 8)],
         Expanded(flex: 13, child: BotonCaja('Editar', icono: IcG.pencil, grande: true, tooltip: cel ? null : 'Editar (E)', onTap: () => _cerrar('editar'))),
       ]),
     );

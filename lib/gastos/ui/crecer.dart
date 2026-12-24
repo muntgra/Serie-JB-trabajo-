@@ -22,8 +22,11 @@ import 'package:flutter/widgets.dart';
 /// lugar de la tarjeta chica (la mitad izquierda, o la derecha si [derecha]; alto [altoInicial]);
 /// con [t] = 1, entera.
 class Revelar extends SingleChildRenderObjectWidget {
-  const Revelar({super.key, required this.t, required this.derecha, required this.separacion, this.altoInicial, this.radio = 28, super.child});
+  const Revelar({super.key, required this.t, required this.derecha, required this.separacion, this.altoInicial, this.radio = 28, this.borde, super.child});
   final double t;
+  /// El color del borde de la tarjeta: se dibuja en el contorno mientras crece (si no, el lado que
+  /// avanza se vería «cortado»).
+  final Color? borde;
   final bool derecha;
   /// El espacio entre las dos columnas del tablero (para saber dónde empezaba la mitad derecha).
   final double separacion;
@@ -31,7 +34,7 @@ class Revelar extends SingleChildRenderObjectWidget {
   final double radio;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderRevelar(t, derecha, separacion, altoInicial, radio);
+  RenderObject createRenderObject(BuildContext context) => _RenderRevelar(t, derecha, separacion, altoInicial, radio, borde);
 
   @override
   void updateRenderObject(BuildContext context, _RenderRevelar r) {
@@ -40,12 +43,20 @@ class Revelar extends SingleChildRenderObjectWidget {
       ..derecha = derecha
       ..separacion = separacion
       ..altoInicial = altoInicial
-      ..radio = radio;
+      ..radio = radio
+      ..borde = borde;
   }
 }
 
 class _RenderRevelar extends RenderProxyBox {
-  _RenderRevelar(this._t, this._derecha, this._separacion, this._altoInicial, this._radio);
+  _RenderRevelar(this._t, this._derecha, this._separacion, this._altoInicial, this._radio, this._borde);
+
+  Color? _borde;
+  set borde(Color? v) {
+    if (v == _borde) return;
+    _borde = v;
+    markNeedsPaint();
+  }
 
   double _t;
   set t(double v) {
@@ -118,14 +129,25 @@ class _RenderRevelar extends RenderProxyBox {
       return;
     }
     final r = _recorte;
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(_radio));
     _capa.layer = context.pushClipRRect(
       needsCompositing,
       offset,
       r,
-      RRect.fromRectAndRadius(r, Radius.circular(_radio)),
+      rr,
       (ctx, o) => ctx.paintChild(c, o),
       oldLayer: _capa.layer,
     );
+    final b = _borde;
+    if (b != null) {
+      context.canvas.drawRRect(
+        rr.shift(offset).deflate(0.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = b,
+      );
+    }
   }
 
   @override

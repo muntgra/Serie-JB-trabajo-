@@ -292,7 +292,9 @@ void main() {
     await t.tap(find.text('Plata que entró'));
     await asentar(t);
     expect(find.text('Agregar ingreso'), findsOneWidget);
-    await t.tap(find.text('Cancelar'));
+    // (celular angosto: sin «Cancelar» —no entraba—; se cierra con la ✕)
+    expect(find.text('Cancelar'), findsNothing);
+    await t.tap(find.byTooltip('Cerrar').last);
     await asentar(t);
     // ‹ Diciembre 2026 ›: la flecha pasa de mes y el centro abre la hoja de meses
     expect(find.text('Diciembre 2026'), findsOneWidget);

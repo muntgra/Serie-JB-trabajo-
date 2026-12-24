@@ -319,9 +319,10 @@ class _MovimientoState extends State<_Movimiento> {
         ),
         const SizedBox(width: 8),
       ],
-      Expanded(flex: 10, child: BotonCaja('Cancelar', tipo: 'secundario', grande: true, onTap: () => Navigator.of(context).pop())),
-      const SizedBox(width: 8),
-      Expanded(flex: 13, child: BotonCaja(ed != null ? 'Guardar cambios' : (k == 'g' ? 'Agregar gasto' : 'Agregar ingreso'), grande: true, onTap: _guardar)),
+      // (celular angosto: los textos se cortaban —«Canc…», «Guardar …»—; ahí queda solo Guardar a lo
+      //  ancho y se cancela con la ✕ de arriba)
+      if (ancho >= 440) ...[Expanded(flex: 10, child: BotonCaja('Cancelar', tipo: 'secundario', grande: true, onTap: () => Navigator.of(context).pop())), const SizedBox(width: 8)],
+      Expanded(flex: 13, child: BotonCaja(ed != null ? (ancho >= 440 ? 'Guardar cambios' : 'Guardar') : (k == 'g' ? 'Agregar gasto' : 'Agregar ingreso'), grande: true, onTap: _guardar)),
     ]);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.enter, control: true): _guardar},

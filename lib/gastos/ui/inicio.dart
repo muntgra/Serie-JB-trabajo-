@@ -1028,7 +1028,7 @@ class _TableroState extends State<_Tablero> with TickerProviderStateMixin {
       if (clave == _anima) {
         return AnimatedBuilder(
           animation: _c,
-          builder: (c, hijo) => Revelar(t: _c.value, derecha: clave.endsWith('-i'), separacion: gap, altoInicial: _altos[clave], child: hijo),
+          builder: (c, hijo) => Revelar(t: _c.value, derecha: clave.endsWith('-i'), separacion: gap, altoInicial: _altos[clave], borde: Pal.de(c).borde, child: hijo),
           child: w,
         );
       }
