@@ -15,6 +15,7 @@
 import 'package:flutter/material.dart';
 
 import 'avisos_serie.dart';
+import '../trabajo/datos/registro.dart';
 
 const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -65,7 +66,7 @@ ContenidoAviso detalleDeAviso(Aviso a, AvisosSerie av, {bool enEspera = false}) 
   final ini = t(j['startTime']), fin = t(j['endTime']);
   final horario = ini.isNotEmpty && fin.isNotEmpty ? '$ini a $fin' : (ini.isNotEmpty ? 'desde las $ini' : (fin.isNotEmpty ? 'hasta las $fin' : ''));
   final notas = _sinHtml(t(j['description']));
-  final pago = textoPagoGastos(j).replaceAll('Pago recibido mediante ', '').replaceAll(RegExp(r'\.$'), '');
+  final pago = Registro.textoPago(j) ?? '';
 
   switch (a.tipo) {
     case TipoAviso.gastos:
