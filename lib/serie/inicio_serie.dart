@@ -42,6 +42,7 @@ import 'respaldo_serie.dart';
 import 'sincro_serie.dart';
 import 'movimiento.dart';
 import 'secciones.dart';
+import 'ventanas_frecuentes.dart';
 
 const _meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -251,7 +252,8 @@ class InicioSerie extends StatelessWidget {
                             titulo: 'Contactos',
                             sub: '${_plural(editor.contactos.length, 'contacto', 'contactos')} · ${agenda != null ? 'compartidos con todas' : 'Trabajo y Presupuestos'}',
                             angosto: angosto,
-                            alTocar: () => abrirContactos(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: true)),
+                            // (la ventana única de toda Serie JB; sin configurar, la de siempre)
+                            alTocar: () => VentanasFrecuentes.contactos(context) ? null : abrirContactos(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: true)),
                           ),
                           _Mosaico(
                             icono: Ic.pin,
@@ -259,7 +261,7 @@ class InicioSerie extends StatelessWidget {
                             titulo: 'Lugares frecuentes',
                             sub: '${_plural(editor.lugares.length, 'lugar', 'lugares')} · ${agenda != null ? 'compartidos con todas' : 'Trabajo y Presupuestos'}',
                             angosto: angosto,
-                            alTocar: () => abrirLugares(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: false)),
+                            alTocar: () => VentanasFrecuentes.lugares(context) ? null : abrirLugares(context, editor, alVerPresupuestos: alVerPresupuestos, trabajos: _trabajos(contacto: false)),
                           ),
                           // la papelera de todas las secciones juntas (lib/serie/papelera_serie.dart)
                           Builder(builder: (_) {

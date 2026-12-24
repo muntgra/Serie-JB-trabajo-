@@ -25,6 +25,7 @@ import '../datos/red.dart';
 import '../datos/sistema.dart';
 import '../jb/plataforma.dart';
 import 'estilo.dart';
+import '../../serie/carpetas.dart';
 
 const _canalGuardar = MethodChannel('calendariojb/guardar_como');
 
@@ -34,11 +35,13 @@ Future<String?> guardarJson(String nombre, String texto) async {
   if (Platform.isAndroid) {
     return _canalGuardar.invokeMethod<String>('guardar', {'nombre': nombre, 'tipo': 'application/json', 'bytes': Uint8List.fromList(bytes)});
   }
-  final lugar = await getSaveLocation(suggestedName: nombre, acceptedTypeGroups: const [XTypeGroup(label: 'Archivo .json', extensions: ['json'])], confirmButtonText: 'Guardar');
+  // (la última carpeta de los .json del Calendario: lib/serie/carpetas.dart)
+  final lugar = await getSaveLocation(suggestedName: nombre, initialDirectory: CarpetasRecordadas.de('calendario.json'), acceptedTypeGroups: const [XTypeGroup(label: 'Archivo .json', extensions: ['json'])], confirmButtonText: 'Guardar');
   if (lugar == null) return null;
   var ruta = lugar.path;
   if (!ruta.toLowerCase().endsWith('.json')) ruta = '$ruta.json';
   await File(ruta).writeAsBytes(bytes, flush: true);
+  CarpetasRecordadas.recordar('calendario.json', ruta);
   return ruta.split(RegExp(r'[\\/]')).last;
 }
 
@@ -47,8 +50,10 @@ Future<String?> leerJson() async {
   final f = await openFile(
     acceptedTypeGroups: Platform.isAndroid ? const [XTypeGroup(label: 'Archivo .json', mimeTypes: ['application/json', 'text/json', 'text/plain'], extensions: ['json'])] : const [XTypeGroup(label: 'Archivo .json', extensions: ['json'])],
     confirmButtonText: 'Importar',
+    initialDirectory: Platform.isAndroid ? null : CarpetasRecordadas.de('calendario.json'),
   );
   if (f == null) return null;
+  CarpetasRecordadas.recordar('calendario.json', f.path);
   if (await f.length() > 30 * 1024 * 1024) throw const FormatException('El archivo es demasiado grande.');
   return decodificarTexto(await f.readAsBytes());
 }

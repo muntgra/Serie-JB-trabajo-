@@ -869,6 +869,7 @@ class Editor extends ChangeNotifier {
           q.notas = _juntarTexto(q.notas, 'Otro teléfono: ${o.telefono.trim()}');
         }
         if (q.email.trim().isEmpty) q.email = o.email;
+        if (q.apellido.trim().isEmpty) q.apellido = o.apellido;
         if (q.cuit.trim().isEmpty) q.cuit = o.cuit;
         if (q.contacto.trim().isEmpty) q.contacto = o.contacto;
         q.notas = _juntarTexto(q.notas, o.notas);

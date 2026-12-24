@@ -26,6 +26,7 @@ import '../datos/reporte.dart';
 import '../datos/respaldo.dart';
 import '../datos/util.dart';
 import 'estilo.dart';
+import '../../serie/carpetas.dart';
 
 /// Carpeta Descargas de Windows (o la que se indique en REGISTRO_DESCARGAS, para las pruebas).
 String carpetaDescargas() {
@@ -90,7 +91,8 @@ Future<void> exportarRespaldo(BuildContext context, Registro r) async {
   }
   final loc = await pedirDondeGuardar(
     suggestedName: nombreRespaldo(),
-    initialDirectory: carpetaDescargas(),
+    // (la última carpeta donde guardaste / abriste un respaldo de Trabajo; si no, Descargas)
+    initialDirectory: CarpetasRecordadas.deO('trabajo.json', carpetaDescargas()),
     acceptedTypeGroups: const [XTypeGroup(label: 'Respaldo del registro (.json)', extensions: ['json'])],
     confirmButtonText: 'Guardar',
   );
@@ -99,6 +101,7 @@ Future<void> exportarRespaldo(BuildContext context, Registro r) async {
   if (!ruta.toLowerCase().endsWith('.json')) ruta += '.json';
   if (!context.mounted) return;
   if (await _escribirEnPc(context, ruta, utf8.encode(r.respaldoTexto())) && context.mounted) {
+    CarpetasRecordadas.recordar('trabajo.json', ruta);
     aviso(context, 'Respaldo guardado: ${ruta.split(Platform.pathSeparator).last}');
   }
 }
@@ -112,8 +115,10 @@ Future<void> importarRespaldo(BuildContext context, Registro r) async {
         ? const [XTypeGroup(label: 'Respaldo (.json)', mimeTypes: ['application/json', 'text/json', 'text/plain'], extensions: ['json'])]
         : const [XTypeGroup(label: 'Respaldo del registro (.json)', extensions: ['json'])],
     confirmButtonText: 'Importar',
+    initialDirectory: Platform.isAndroid ? null : CarpetasRecordadas.deO('trabajo.json', carpetaDescargas()),
   );
   if (f == null || !context.mounted) return;
+  CarpetasRecordadas.recordar('trabajo.json', f.path);
   final tam = await f.length();
   if (tam > importarMaxMB * 1048576) {
     if (context.mounted) await dialogo(context, 'Archivo demasiado grande', 'Ese archivo pesa ${(tam / 1048576).round()} MB. Un respaldo de la agenda pesa mucho menos (el máximo que se acepta es $importarMaxMB MB): fijate que sea el archivo correcto.');
@@ -185,7 +190,7 @@ Future<void> imprimirReporte(BuildContext context, Registro r, List<Map<String, 
     }
     final loc = await pedirDondeGuardar(
       suggestedName: '$nombre.pdf',
-      initialDirectory: carpetaDescargas(),
+      initialDirectory: CarpetasRecordadas.deO('trabajo.pdf', carpetaDescargas()),
       acceptedTypeGroups: const [XTypeGroup(label: 'PDF', extensions: ['pdf'])],
       confirmButtonText: 'Guardar',
     );
@@ -193,7 +198,10 @@ Future<void> imprimirReporte(BuildContext context, Registro r, List<Map<String, 
     var ruta = loc.path;
     if (!ruta.toLowerCase().endsWith('.pdf')) ruta += '.pdf';
     if (!context.mounted) return;
-    if (await _escribirEnPc(context, ruta, bytes) && context.mounted) aviso(context, 'PDF guardado: ${ruta.split(Platform.pathSeparator).last}');
+    if (await _escribirEnPc(context, ruta, bytes) && context.mounted) {
+      CarpetasRecordadas.recordar('trabajo.pdf', ruta);
+      aviso(context, 'PDF guardado: ${ruta.split(Platform.pathSeparator).last}');
+    }
   } catch (e) {
     if (context.mounted) await dialogo(context, 'No se pudo armar el PDF', 'Detalle: $e');
   }

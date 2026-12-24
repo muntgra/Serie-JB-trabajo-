@@ -28,6 +28,7 @@ import '../datos/respaldo.dart';
 import '../datos/util.dart';
 import 'estilo.dart';
 import 'iconos.dart';
+import '../../serie/carpetas.dart';
 
 /// Carpeta Descargas de Windows (o la que se indique en GASTOS_DESCARGAS, para las pruebas).
 String carpetaDescargas() {
@@ -72,9 +73,11 @@ Future<String?> guardarComo(BuildContext context, {required String nombre, requi
       return null;
     }
   }
+  // (cada tipo de archivo de Gastos recuerda su última carpeta: lib/serie/carpetas.dart)
+  final clave = 'gastos.$extension';
   final loc = await pedirDondeGuardar(
     suggestedName: nombre,
-    initialDirectory: carpetaDescargas(),
+    initialDirectory: CarpetasRecordadas.deO(clave, carpetaDescargas()),
     acceptedTypeGroups: [XTypeGroup(label: etiqueta, extensions: [extension])],
     confirmButtonText: 'Guardar',
   );
@@ -82,6 +85,7 @@ Future<String?> guardarComo(BuildContext context, {required String nombre, requi
   var ruta = loc.path;
   if (!ruta.toLowerCase().endsWith('.$extension')) ruta += '.$extension';
   if (!await _escribirEnPc(context, ruta, bytes)) return null;
+  CarpetasRecordadas.recordar(clave, ruta);
   return ruta.split(Platform.pathSeparator).last;
 }
 
@@ -95,7 +99,7 @@ Future<void> exportarRespaldo(BuildContext context, Gastos s) async {
 }
 
 /// Para las pruebas: lo que devuelve el selector de archivos.
-Future<XFile?> Function({List<XTypeGroup> acceptedTypeGroups, String? confirmButtonText}) elegirArchivo = openFile;
+Future<XFile?> Function({List<XTypeGroup> acceptedTypeGroups, String? confirmButtonText, String? initialDirectory}) elegirArchivo = openFile;
 
 Future<void> importarRespaldo(BuildContext context, Gastos s) async {
   final f = await elegirArchivo(
@@ -103,8 +107,10 @@ Future<void> importarRespaldo(BuildContext context, Gastos s) async {
         ? const [XTypeGroup(label: 'Respaldo (.json)', mimeTypes: ['application/json', 'text/json', 'text/plain'], extensions: ['json'])]
         : const [XTypeGroup(label: 'Respaldo de gastos (.json)', extensions: ['json'])],
     confirmButtonText: 'Importar',
+    initialDirectory: Platform.isAndroid ? null : CarpetasRecordadas.deO('gastos.json', carpetaDescargas()),
   );
   if (f == null || !context.mounted) return;
+  CarpetasRecordadas.recordar('gastos.json', f.path);
   if (await f.length() > maxRespaldoBytes) {
     if (context.mounted) await dialogo(context, 'Archivo no válido', 'El archivo es demasiado grande para ser un respaldo de este registro.');
     return;

@@ -86,6 +86,7 @@ import 'presupuestos/datos/red.dart' as rp;
 import 'serie/marco.dart';
 import 'serie/rutas.dart';
 import 'serie/secciones.dart';
+import 'serie/carpetas.dart';
 import 'serie/segundo_plano.dart';
 import 'serie/timbre.dart';
 import 'trabajo/datos/almacen.dart' as at;
@@ -130,6 +131,8 @@ Future<void> main(List<String> args) async {
   final editor = Editor(almacen: await ap.Almacen.delDispositivo())..abrir();
   final agenda = Agenda(almacen: await ac.Almacen.delDispositivo())..abrir();
   final prefs = PrefsSerie(await carpetaGeneral());
+  // (cada sección recuerda su carpeta de respaldos / PDF: lib/serie/carpetas.dart)
+  CarpetasRecordadas.archivo = '${prefs.carpeta}${Platform.pathSeparator}preferencias.json';
 
   if (_escritorio) {
     await windowManager.ensureInitialized();

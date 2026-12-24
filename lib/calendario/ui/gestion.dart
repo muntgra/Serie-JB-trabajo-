@@ -17,6 +17,7 @@ import '../datos/modelo.dart';
 import '../jb/frecuentes_ui.dart' as jb;
 import 'estilo.dart';
 import 'lista.dart';
+import '../../serie/ventanas_frecuentes.dart';
 
 /// Escucha la agenda y se redibuja (para las ventanas).
 class _Oyente extends StatefulWidget {
@@ -188,5 +189,12 @@ Widget _papelera(BuildContext context, Agenda agenda) {
 //  CONTACTOS Y LUGARES — las MISMAS ventanas de Serie JB (lib/jb/frecuentes_ui.dart)
 // =====================================================================================
 
-Future<void> abrirContactos(BuildContext context, Agenda agenda) => jb.abrirContactos(context, agenda);
-Future<void> abrirLugares(BuildContext context, Agenda agenda) => jb.abrirLugares(context, agenda);
+// (dic 2026: en Serie JB, la ventana ÚNICA de toda la serie —lib/serie/ventanas_frecuentes.dart—;
+// la copia del Calendario queda solo para cuando no está configurada, en las pruebas)
+Future<void> abrirContactos(BuildContext context, Agenda agenda) async {
+  if (!VentanasFrecuentes.contactos(context)) await jb.abrirContactos(context, agenda);
+}
+
+Future<void> abrirLugares(BuildContext context, Agenda agenda) async {
+  if (!VentanasFrecuentes.lugares(context)) await jb.abrirLugares(context, agenda);
+}

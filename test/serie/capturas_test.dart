@@ -93,6 +93,37 @@ void main() {
         await t.tapAt(const Offset(4, 4));
         await asentar(t);
       }
+      // (dic 2026) Contactos: el formulario con nombre, apellido y título o puesto
+      await t.scrollUntilVisible(find.text('Contactos').first, -300, scrollable: find.byType(Scrollable).first);
+      await asentar(t);
+      await t.tap(find.text('Contactos').first);
+      await asentar(t);
+      await t.tap(find.descendant(of: find.byType(MarcoVentana), matching: find.text(pc ? 'Nuevo contacto' : 'Nuevo')));
+      await asentar(t);
+      final cs = find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField));
+      await t.enterText(cs.at(1), 'Walter');
+      await t.enterText(cs.at(2), 'Inventado');
+      await t.enterText(cs.at(3), 'Encargado');
+      await asentar(t);
+      await foto(t, 'S27-${pc ? 'pc' : 'cel'}-contacto-nuevo');
+      await t.tapAt(const Offset(4, 4));
+      await asentar(t);
+      // Lugares: editar uno (esquina y entornos de Trabajo)
+      await t.tap(find.text('Lugares frecuentes').first);
+      await asentar(t);
+      final chevL = find.descendant(of: find.byType(MarcoVentana), matching: find.byWidgetPredicate((w) => w is AnimatedRotation));
+      if (chevL.evaluate().isNotEmpty) {
+        await t.tap(chevL.first);
+        await asentar(t);
+        final editar = find.descendant(of: find.byType(MarcoVentana), matching: find.text('Editar'));
+        await t.ensureVisible(editar.first);
+        await asentar(t);
+        await t.tap(editar.first);
+        await asentar(t);
+        await foto(t, 'S28-${pc ? 'pc' : 'cel'}-lugar-editar');
+      }
+      await t.tapAt(const Offset(4, 4));
+      await asentar(t);
     });
   }
 

@@ -31,6 +31,7 @@ import 'sincro_ui.dart';
 import 'ventanas.dart';
 import '../../serie/cambiar.dart';
 import '../../serie/secciones.dart';
+import '../../serie/ventanas_frecuentes.dart';
 
 class PanelGestion extends StatelessWidget {
   const PanelGestion({super.key, required this.registro, required this.inicio, this.sincro});
@@ -139,7 +140,8 @@ class PanelGestion extends StatelessWidget {
                   fondoIcono: p.oscuro ? const Color(0x4D1E3A8A) : const Color(0xFFDBEAFE),
                   titulo: 'Lugares Frecuentes',
                   sub: '${r.lugares.length} ${r.lugares.length == 1 ? 'lugar' : 'lugares'}: calle, altura, mapa y sus contactos.',
-                  onTap: () => abrirLugares(context, r),
+                  // (Serie JB: la MISMA ventana en todas las secciones, lib/serie/ventanas_frecuentes.dart)
+                  onTap: () => VentanasFrecuentes.lugares(context) ? null : abrirLugares(context, r),
                 ),
                 const SizedBox(height: 12),
                 _BotonMenu(
@@ -148,7 +150,7 @@ class PanelGestion extends StatelessWidget {
                   fondoIcono: p.oscuro ? const Color(0x4D581C87) : const Color(0xFFF3E8FF),
                   titulo: 'Contactos',
                   sub: '${r.contactos.length} ${r.contactos.length == 1 ? 'contacto' : 'contactos'}: teléfono, direcciones y notas.',
-                  onTap: () => abrirContactos(context, r, alVerHistorial: (n) {
+                  onTap: () => VentanasFrecuentes.contactos(context) ? null : abrirContactos(context, r, alVerHistorial: (n) {
                     inicio.cerrarPaneles();
                     r.verHistorialContacto(n);
                     inicio.irArriba();

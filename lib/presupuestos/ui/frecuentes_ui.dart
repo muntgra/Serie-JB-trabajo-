@@ -38,6 +38,17 @@
 //    · en los lugares, sus contactos con el detalle de esa dirección («Bratter · Oficina»).
 //  Todo queda igual en Registro de Trabajo (lib/serie/frecuentes_serie.dart: el detalle viaja
 //  como 'label') y en el otro aparato (sincronización).
+//
+//  3.ª AUDITORÍA dic 2026 — UNA SOLA VENTANA PARA TODA SERIE JB (lib/serie/ventanas_frecuentes.
+//  dart): Trabajo, Presupuestos, el Calendario y la pantalla general abren ESTA. Para eso:
+//    · CONTACTOS: «Título o puesto» (Encargado, Administrador…), «Nombre» y «Apellido» en campos
+//      separados; el nombre completo sigue siendo «(Encargado) Walter Pérez» (ver partesNombre en
+//      lib/presupuestos/datos/frecuentes.dart). Los títulos que ya usaste aparecen como atajos.
+//      A–Z ordena por el NOMBRE (no por el paréntesis) y las iniciales salen del nombre; el título
+//      se ve como etiqueta violeta. Si ya hay otro contacto con ese nombre, avisa antes de guardar.
+//    · LUGARES (con Trabajo): ESQUINA y ENTORNOS de Trabajo en el formulario; en la ficha, los
+//      entornos como puntos de color que se tocan para marcar / desmarcar (como en la de Trabajo).
+//    · Comodidad: Ctrl+Enter o Ctrl+S guarda, Esc cancela la edición; al guardar queda desplegado.
 // =====================================================================================
 
 import 'package:flutter/material.dart';
@@ -57,12 +68,41 @@ const _violeta = Color(0xFFA855F7);
 /// Lo que Serie JB le agrega a estas ventanas desde la pantalla general: los trabajos de
 /// Registro de Trabajo de cada contacto / lugar y cómo ir a verlos.
 class TrabajosFrecuentes {
-  const TrabajosFrecuentes({required this.deContacto, required this.enLugar, required this.alVer});
+  const TrabajosFrecuentes({required this.deContacto, required this.enLugar, required this.alVer, this.lugares});
   final int Function(String nombre) deContacto;
   final int Function(String calle, String altura) enLugar;
   /// Va a Registro de Trabajo con ese contacto (o esa dirección) buscado.
   final void Function(String buscar) alVer;
+  /// La esquina y los entornos de los lugares (solo los tiene Trabajo). null: no se muestran.
+  final LugaresTrabajo? lugares;
 }
+
+/// Lo que solo tienen los lugares de Registro de Trabajo: la ESQUINA (allá va aparte; acá la calle
+/// es «Calle y Esquina») y los ENTORNOS (de qué jefe / cliente es el lugar). Lo arma
+/// lib/serie/ventanas_frecuentes.dart.
+class LugaresTrabajo {
+  const LugaresTrabajo({required this.entornos, required this.de, required this.guardar, required this.alternar});
+  /// Los entornos de Trabajo con su color.
+  final List<(String, Color)> Function() entornos;
+  /// La calle sola, la esquina y los entornos del lugar en Trabajo (por la calle completa y la
+  /// altura de acá). null si Trabajo todavía no lo tiene.
+  final ({String calle, String esquina, List<String> entornos})? Function(String calle, String altura) de;
+  /// Después de guardar el lugar acá: separa la esquina y marca los entornos en Trabajo.
+  final void Function({required String calleCompleta, required String altura, required String calle, required String esquina, required List<String> entornos}) guardar;
+  /// Marca / desmarca un entorno (el punto de color de la ficha).
+  final void Function(String calle, String altura, String entorno) alternar;
+}
+
+/// Guardar con Ctrl+Enter / Ctrl+S y cancelar con Esc mientras se edita (formularios de acá).
+Widget _atajos({required Widget child, required VoidCallback guardar, required VoidCallback cancelar}) => CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): guardar,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter, control: true): guardar,
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): guardar,
+        const SingleActivator(LogicalKeyboardKey.escape): cancelar,
+      },
+      child: child,
+    );
 
 /// Qué se eligió al cerrar: ver presupuestos ('p:…') o trabajos ('t:…').
 Future<void> abrirContactos(BuildContext context, Editor ed, {void Function(String buscar)? alVerPresupuestos, TrabajosFrecuentes? trabajos}) async {
@@ -171,7 +211,8 @@ class _Contactos extends StatefulWidget {
 class _ContactosState extends State<_Contactos> {
   Editor get ed => widget.editor;
   final _buscar = TextEditingController();
-  final _nombre = TextEditingController(), _tel = TextEditingController(), _email = TextEditingController(), _cuit = TextEditingController(), _contacto = TextEditingController(), _notas = TextEditingController();
+  /// [_nombre]: el nombre de pila (sin título ni apellido: ver partesNombre).
+  final _titulo = TextEditingController(), _nombre = TextEditingController(), _apellido = TextEditingController(), _tel = TextEditingController(), _email = TextEditingController(), _cuit = TextEditingController(), _contacto = TextEditingController(), _notas = TextEditingController();
   final _dirs = <_FilaDir>[];
   /// null = el formulario está cerrado; '' = contacto nuevo; si no, el id del que se edita.
   String? _editando;
@@ -189,7 +230,7 @@ class _ContactosState extends State<_Contactos> {
   @override
   void dispose() {
     ed.removeListener(_cambio);
-    for (final c in [_buscar, _nombre, _tel, _email, _cuit, _contacto, _notas]) {
+    for (final c in [_buscar, _titulo, _nombre, _apellido, _tel, _email, _cuit, _contacto, _notas]) {
       c.dispose();
     }
     _soltarDirs();
@@ -209,7 +250,10 @@ class _ContactosState extends State<_Contactos> {
 
   void _abrirFormulario([Contacto? c]) {
     _editando = c?.id ?? '';
-    _nombre.text = c?.nombre ?? '';
+    final partes = c?.partes;
+    _titulo.text = partes?.titulo ?? '';
+    _nombre.text = partes?.nombre ?? '';
+    _apellido.text = partes?.apellido ?? '';
     _tel.text = c?.telefono ?? '';
     _email.text = c?.email ?? '';
     _cuit.text = c?.cuit ?? '';
@@ -228,9 +272,16 @@ class _ContactosState extends State<_Contactos> {
   void _cerrarFormulario() => setState(() => _editando = null);
 
   Future<void> _guardar() async {
-    final nombre = _nombre.text.trim();
-    if (nombre.isEmpty) {
-      await dialogo(context, 'Falta el nombre', 'El contacto necesita un nombre.');
+    final nombre = componerNombre(_titulo.text, _nombre.text, _apellido.text);
+    if (_nombre.text.trim().isEmpty && _apellido.text.trim().isEmpty) {
+      await dialogo(context, 'Falta el nombre', 'El contacto necesita un nombre (o al menos el apellido).');
+      return;
+    }
+    // (un contacto por nombre en toda Serie JB: si ya hay otro igual, se avisa en vez de juntarlos
+    // sin querer)
+    final igual = ed.contactos.where((x) => x.id != _editando && normalFrec(x.nombre) == normalFrec(nombre)).firstOrNull;
+    if (igual != null) {
+      await dialogo(context, 'Ya hay un contacto así', '«${igual.nombre}» ya está en tus contactos. Cambiá el nombre (o el título) o editá ese.');
       return;
     }
     final filas = [for (final d in _dirs) if (d.calle.text.trim().isNotEmpty) d];
@@ -239,6 +290,7 @@ class _ContactosState extends State<_Contactos> {
     final c = Contacto(
       id: viejo?.id,
       nombre: nombre,
+      apellido: _apellido.text.trim().replaceAll(RegExp(r'\s+'), ' '),
       telefono: _tel.text.trim(),
       email: _email.text.trim(),
       cuit: _cuit.text.trim(),
@@ -269,8 +321,9 @@ class _ContactosState extends State<_Contactos> {
     final q = _buscar.text;
     final usos = {for (final c in ed.contactos) c.id: ed.presupuestosDe(c).length + (widget.trabajos?.deContacto(c.nombre) ?? 0)};
     final todos = [...ed.contactos]..sort((a, b) => switch (_orden) {
-          _Orden.alfabetico => normalFrec(a.nombre).compareTo(normalFrec(b.nombre)),
-          _Orden.masUsados => usos[b.id]!.compareTo(usos[a.id]!) != 0 ? usos[b.id]!.compareTo(usos[a.id]!) : normalFrec(a.nombre).compareTo(normalFrec(b.nombre)),
+          // (A–Z por el nombre, no por el título entre paréntesis)
+          _Orden.alfabetico => normalFrec(a.sinTitulo).compareTo(normalFrec(b.sinTitulo)),
+          _Orden.masUsados => usos[b.id]!.compareTo(usos[a.id]!) != 0 ? usos[b.id]!.compareTo(usos[a.id]!) : normalFrec(a.sinTitulo).compareTo(normalFrec(b.sinTitulo)),
           _Orden.recientes => b.modificado.compareTo(a.modificado),
         });
     final visibles = [
@@ -321,7 +374,7 @@ class _ContactosState extends State<_Contactos> {
           Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Nada coincide con «${q.trim()}».', style: ts(14, c: p.tenue))))
         else
           for (final (k, c) in visibles.indexed) ...[
-            if (letras && (k == 0 || _inicial(visibles[k - 1].nombre) != _inicial(c.nombre))) _letra(p, _inicial(c.nombre)),
+            if (letras && (k == 0 || _inicial(visibles[k - 1].sinTitulo) != _inicial(c.sinTitulo))) _letra(p, _inicial(c.sinTitulo)),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: _editando == c.id ? KeyedSubtree(key: _claveForm, child: _formulario(p, cel)) : _ficha(p, c, cel),
@@ -333,13 +386,52 @@ class _ContactosState extends State<_Contactos> {
 
   Widget _formulario(Pal p, bool cel) {
     Widget par(Widget a, Widget b) => cel ? Column(children: [a, const SizedBox(height: 10), b]) : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
-    return Container(
+    // título / puesto · nombre · apellido (ver partesNombre) y cómo va a quedar escrito
+    final titulo = _conEtiqueta('Título o puesto (opcional)', Campo(controller: _titulo, hint: 'Ej: Encargado', formatos: [LengthLimitingTextInputFormatter(60)], onChanged: (_) => setState(() {})));
+    final nombre = _conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Walter', autofocus: _editando == '', onChanged: (_) => setState(() {})));
+    final apellido = _conEtiqueta('Apellido (opcional)', Campo(controller: _apellido, hint: 'Ej: Gómez', onChanged: (_) => setState(() {})));
+    final queda = componerNombre(_titulo.text, _nombre.text, _apellido.text);
+    // los títulos que ya usás, del más usado al menos (atajos para no escribirlos cada vez)
+    final usados = <String, int>{};
+    for (final x in ed.contactos) {
+      final t = x.titulo;
+      if (t.isNotEmpty) usados[t] = (usados[t] ?? 0) + 1;
+    }
+    final titulos = (usados.keys.toList()..sort((a, b) => usados[b]!.compareTo(usados[a]!))).take(10).toList();
+    return _atajos(
+      guardar: _guardar,
+      cancelar: _cerrarFormulario,
+      child: Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(_editando == '' ? 'Nuevo contacto' : 'Editar contacto', style: ts(14, w: w7, c: p.medio)),
         const SizedBox(height: 12),
-        par(_conEtiqueta('Nombre', Campo(controller: _nombre, hint: 'Ej: Marta Gómez', autofocus: _editando == '')), _conEtiqueta('Teléfono / WhatsApp', Campo(controller: _tel, hint: 'Ej: 11 5555-1234', teclado: TextInputType.phone))),
+        if (cel) ...[
+          nombre,
+          const SizedBox(height: 10),
+          apellido,
+          const SizedBox(height: 10),
+          titulo,
+        ] else
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(flex: 5, child: nombre), const SizedBox(width: 12), Expanded(flex: 5, child: apellido), const SizedBox(width: 12), Expanded(flex: 4, child: titulo)]),
+        if (titulos.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final t in titulos)
+              Pulsable(
+                onTap: () => setState(() => _titulo.text = normalFrec(_titulo.text) == normalFrec(t) ? '' : t),
+                tooltip: normalFrec(_titulo.text) == normalFrec(t) ? 'Sacar el título' : 'Poner «$t» como título',
+                builder: (c, h) => _Chip(t, color: normalFrec(_titulo.text) == normalFrec(t) ? _violeta : (h ? p.azul : p.tenue)),
+              ),
+          ]),
+        ],
+        if (queda.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text.rich(TextSpan(children: [TextSpan(text: 'Va a quedar: ', style: ts(12, c: p.tenue)), TextSpan(text: queda, style: ts(12.5, w: w7, c: p.medio))])),
+        ],
+        const SizedBox(height: 12),
+        _conEtiqueta('Teléfono / WhatsApp', Campo(controller: _tel, hint: 'Ej: 11 5555-1234', teclado: TextInputType.phone)),
         const SizedBox(height: 10),
         par(_conEtiqueta('Email', Campo(controller: _email, teclado: TextInputType.emailAddress)), _conEtiqueta('CUIT / DNI', Campo(controller: _cuit))),
         const SizedBox(height: 10),
@@ -359,12 +451,14 @@ class _ContactosState extends State<_Contactos> {
         const SizedBox(height: 10),
         _conEtiqueta('Notas (opcional)', Campo(controller: _notas, lineas: 5, maxLineas: 14, teclado: TextInputType.multiline)),
         const SizedBox(height: 14),
-        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Row(children: [
+          if (!cel) Expanded(child: Text('Ctrl+Enter guarda · Esc cancela', style: ts(11.5, c: p.tenue))) else const Spacer(),
           BotonCaja('Cancelar', tipo: 'secundario', onTap: _cerrarFormulario),
           const SizedBox(width: 8),
           BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
         ]),
       ]),
+      ),
     );
   }
 
@@ -486,12 +580,17 @@ class _ContactosState extends State<_Contactos> {
       if (c.telefono.isNotEmpty) c.telefono,
       if (primera.isNotEmpty) c.direcciones.length > 1 ? '$primera (+${c.direcciones.length - 1})' : primera,
     ].join('  ·  ');
+    final titulo = c.titulo;
     final cabeza = Row(children: [
-      _Avatar(texto: c.nombre, color: _violeta),
+      _Avatar(texto: c.sinTitulo, color: _violeta),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(c.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte)),
+          // el nombre y, al lado, el título como etiqueta («Walter  [Encargado]»)
+          Row(children: [
+            Flexible(child: Text(c.sinTitulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15.5, w: w7, c: p.fuerte))),
+            if (titulo.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: _Chip(titulo, color: _violeta))],
+          ]),
           const SizedBox(height: 2),
           Text(resumen.isEmpty ? 'Sin teléfono ni dirección' : resumen, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.tenue)),
         ]),
@@ -580,7 +679,10 @@ class _Lugares extends StatefulWidget {
 class _LugaresState extends State<_Lugares> {
   Editor get ed => widget.editor;
   final _buscar = TextEditingController();
-  final _calle = TextEditingController(), _altura = TextEditingController(), _link = TextEditingController(), _notas = TextEditingController();
+  final _calle = TextEditingController(), _esquina = TextEditingController(), _altura = TextEditingController(), _link = TextEditingController(), _notas = TextEditingController();
+  /// Los entornos de Trabajo marcados en el formulario (solo con Trabajo: [LugaresTrabajo]).
+  final _entornos = <String>{};
+  LugaresTrabajo? get _lt => widget.trabajos?.lugares;
   String? _editando;
   /// El lugar desplegado.
   String? _abierto;
@@ -596,7 +698,7 @@ class _LugaresState extends State<_Lugares> {
   @override
   void dispose() {
     ed.removeListener(_cambio);
-    for (final c in [_buscar, _calle, _altura, _link, _notas]) {
+    for (final c in [_buscar, _calle, _esquina, _altura, _link, _notas]) {
       c.dispose();
     }
     super.dispose();
@@ -608,7 +710,14 @@ class _LugaresState extends State<_Lugares> {
 
   void _abrirFormulario([Lugar? l]) {
     _editando = l?.id ?? '';
-    _calle.text = l?.calle ?? '';
+    // (con Trabajo: la calle y la esquina por separado, como las tiene allá, y sus entornos)
+    final t = l == null ? null : _lt?.de(l.calle, l.altura);
+    final conEsquina = t != null && t.esquina.isNotEmpty && normalFrec('${t.calle} y ${t.esquina}') == normalFrec(l!.calle);
+    _calle.text = conEsquina ? t.calle : (l?.calle ?? '');
+    _esquina.text = conEsquina ? t.esquina : '';
+    _entornos
+      ..clear()
+      ..addAll(t?.entornos ?? const []);
     _altura.text = l?.altura ?? '';
     _link.text = l?.link ?? '';
     _notas.text = l?.notas ?? '';
@@ -617,8 +726,11 @@ class _LugaresState extends State<_Lugares> {
   }
 
   Future<void> _guardar() async {
-    final calle = _calle.text.trim(), altura = _altura.text.trim();
-    if (calle.isEmpty || altura.isEmpty) {
+    final soloCalle = _calle.text.trim(), esquina = _lt == null ? '' : _esquina.text.trim();
+    // (la esquina, como en Trabajo: «Córdoba y Medrano»)
+    final calle = esquina.isEmpty ? soloCalle : '$soloCalle y $esquina';
+    final altura = _altura.text.trim();
+    if (soloCalle.isEmpty || altura.isEmpty) {
       await dialogo(context, 'Faltan datos', 'El lugar necesita la calle y la altura (cada una en su campo).');
       return;
     }
@@ -630,6 +742,8 @@ class _LugaresState extends State<_Lugares> {
     }
     final nuevo = Lugar(id: viejo?.id, calle: calle, altura: altura, link: _link.text.trim(), notas: _notas.text.trim());
     ed.guardarLugar(nuevo, claveVieja: viejo?.clave);
+    // (lo que solo tiene Trabajo: la esquina aparte y los entornos)
+    _lt?.guardar(calleCompleta: calle, altura: altura, calle: soloCalle, esquina: esquina, entornos: _entornos.toList());
     setState(() {
       _editando = null;
       _abierto = nuevo.id; // queda abierto, para ver cómo quedó
@@ -649,7 +763,7 @@ class _LugaresState extends State<_Lugares> {
         });
     final visibles = [
       for (final l in todos)
-        if (_coincide(q, [l.texto, l.notas, for (final c in ed.contactosEn(l)) c.nombre])) l,
+        if (_coincide(q, [l.texto, l.notas, for (final c in ed.contactosEn(l)) c.nombre, ...?_lt?.de(l.calle, l.altura)?.entornos])) l,
     ];
     final cel = MediaQuery.sizeOf(context).width < 640;
     final letras = _orden == _Orden.alfabetico && q.trim().isEmpty && todos.length > 8;
@@ -705,7 +819,12 @@ class _LugaresState extends State<_Lugares> {
   }
 
   Widget _formulario(Pal p, bool cel) {
-    return Container(
+    final lt = _lt;
+    final entornos = lt?.entornos() ?? const <(String, Color)>[];
+    return _atajos(
+      guardar: _guardar,
+      cancelar: () => setState(() => _editando = null),
+      child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(color: p.oscuro ? const Color(0x8018181B) : Z.z100, borderRadius: BorderRadius.circular(16), border: Border.all(color: p.bordeSuave)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -716,6 +835,10 @@ class _LugaresState extends State<_Lugares> {
                       const SizedBox(width: 10),
                       SizedBox(width: cel ? 90 : 120, child: _conEtiqueta('Altura', Campo(controller: _altura, hint: '1460', alineacion: TextAlign.center))),
                     ]),
+                    if (lt != null) ...[
+                      const SizedBox(height: 10),
+                      _conEtiqueta('Esquina (opcional)', Campo(controller: _esquina, hint: 'Ej: Córdoba')),
+                    ],
                     const SizedBox(height: 10),
                     _conEtiqueta(
                       'Link de Google Maps (opcional)',
@@ -741,15 +864,25 @@ class _LugaresState extends State<_Lugares> {
                       ]),
                     ),
                     const SizedBox(height: 10),
+                    if (entornos.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      const Etiqueta('Entornos de Trabajo (tocá para marcar)', size: 11),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final (e, color) in entornos) _ChipEntorno(nombre: e, color: color, marcado: _entornos.contains(e), alTocar: () => setState(() => _entornos.contains(e) ? _entornos.remove(e) : _entornos.add(e))),
+                      ]),
+                    ],
+                    const SizedBox(height: 10),
                     _conEtiqueta('Notas (opcional)', Campo(controller: _notas, lineas: 5, maxLineas: 14, teclado: TextInputType.multiline)),
                     const SizedBox(height: 14),
-                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Row(children: [
+                      if (!cel) Expanded(child: Text('Ctrl+Enter guarda · Esc cancela', style: ts(11.5, c: p.tenue))) else const Spacer(),
                       BotonCaja('Cancelar', tipo: 'secundario', onTap: () => setState(() => _editando = null)),
                       const SizedBox(width: 8),
                       BotonCaja(_editando == '' ? 'Guardar' : 'Actualizar', onTap: _guardar),
                     ]),
                   ]),
-                );
+                ),
+    );
   }
 
   /// Un lugar: PLEGADO, la calle con su altura y quién está ahí; DESPLEGADO, abrir el mapa o
@@ -761,6 +894,10 @@ class _LugaresState extends State<_Lugares> {
     final nt = widget.trabajos?.enLugar(l.calle, l.altura) ?? 0;
     final abierta = _abierto == l.id;
     final conLink = l.link.isNotEmpty;
+    // (con Trabajo: de qué entornos es, como puntos de color)
+    final lt = _lt;
+    final entornos = lt?.entornos() ?? const <(String, Color)>[];
+    final marcados = lt?.de(l.calle, l.altura)?.entornos ?? const <String>[];
     final resumen = [
       if (quienes.isNotEmpty) quienes.length > 2 ? '${quienes.take(2).map((c) => c.nombre).join(', ')} y ${quienes.length - 2} más' : quienes.map((c) => c.nombre).join(', '),
       if (quienes.isEmpty && l.notas.trim().isNotEmpty) l.notas.trim().split('\n').first,
@@ -784,11 +921,35 @@ class _LugaresState extends State<_Lugares> {
           Text(resumen.isEmpty ? (conLink ? 'Con link de Google Maps' : 'Sin contactos todavía') : resumen, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, c: p.tenue)),
         ]),
       ),
+      for (final (e, color) in entornos)
+        if (marcados.contains(e)) Padding(padding: const EdgeInsets.only(left: 4), child: Tooltip(message: e, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)))),
       if (!cel && n + nt > 0) ...[const SizedBox(width: 8), _Chip([if (n > 0) '$n presup.', if (nt > 0) '$nt trab.'].join(' · '))],
       const SizedBox(width: 6),
       AnimatedRotation(turns: abierta ? 0.5 : 0, duration: const Duration(milliseconds: 220), child: Icono(IcG.down, size: 18, color: abierta ? p.azul : p.tenue)),
     ]);
     Widget cuerpo() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (entornos.isNotEmpty) ...[
+            Text('ENTORNOS DE TRABAJO', style: ts(11, w: w7, c: p.tenue, ls: 0.5)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (e, color) in entornos)
+                _ChipEntorno(
+                  nombre: e,
+                  color: color,
+                  marcado: marcados.contains(e),
+                  alTocar: () {
+                    // (si Trabajo todavía no tiene el lugar, se crea con ese entorno)
+                    if (lt!.de(l.calle, l.altura) == null) {
+                      lt.guardar(calleCompleta: l.calle, altura: l.altura, calle: l.calle, esquina: '', entornos: [e]);
+                    } else {
+                      lt.alternar(l.calle, l.altura, e);
+                    }
+                    setState(() {});
+                  },
+                ),
+            ]),
+            const SizedBox(height: 12),
+          ],
           Wrap(spacing: 8, runSpacing: 8, children: [
             BotonCaja('Abrir en Google Maps', icono: Ic.pin, tipo: 'azul', onTap: () => abrirMapa(l.calle, l.altura, link: l.link)),
             BotonCaja('Copiar dirección', icono: Ic.copiar, tipo: 'secundario', onTap: () async {
@@ -858,6 +1019,37 @@ class _LugaresState extends State<_Lugares> {
 //  Los datos, el formulario y lo que se sincroniza no cambiaron.
 
 enum _Orden { alfabetico, masUsados, recientes }
+
+/// Un entorno de Trabajo (Tío José, Papá…): lleno con su color si el lugar es de ese entorno.
+class _ChipEntorno extends StatelessWidget {
+  const _ChipEntorno({required this.nombre, required this.color, required this.marcado, required this.alTocar});
+  final String nombre;
+  final Color color;
+  final bool marcado;
+  final VoidCallback alTocar;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.de(context);
+    return Pulsable(
+      onTap: alTocar,
+      tooltip: marcado ? 'Es de $nombre (tocá para sacarlo)' : 'Marcar que es de $nombre',
+      builder: (c, h) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: marcado ? color.withValues(alpha: p.oscuro ? 0.25 : 0.15) : (h ? p.hover : Colors.transparent),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: marcado ? color : p.bordeSuave),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 9, height: 9, decoration: BoxDecoration(color: marcado ? color : Colors.transparent, shape: BoxShape.circle, border: Border.all(color: color, width: 1.5))),
+          const SizedBox(width: 6),
+          Text(nombre, style: ts(12.5, w: marcado ? w7 : w5, c: marcado ? p.fuerte : p.suave)),
+        ]),
+      ),
+    );
+  }
+}
 
 Widget _chipsOrden(Pal p, _Orden actual, ValueChanged<_Orden> alElegir) => Wrap(spacing: 6, runSpacing: 6, children: [
       for (final (o, t) in const [(_Orden.alfabetico, 'A–Z'), (_Orden.masUsados, 'Más usados'), (_Orden.recientes, 'Recientes')])

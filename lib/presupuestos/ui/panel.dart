@@ -37,6 +37,7 @@ import 'papelera.dart';
 import 'sincro_ui.dart';
 import '../../serie/cambiar.dart';
 import '../../serie/secciones.dart';
+import '../../serie/ventanas_frecuentes.dart';
 
 class PanelMenu extends StatelessWidget {
   const PanelMenu({super.key, required this.editor, required this.alCerrar, required this.pantalla, required this.alNuevo, required this.alVolver, this.sincro, this.alBuscar});
@@ -165,8 +166,13 @@ class PanelMenu extends StatelessWidget {
             tarjeta(Ic.portapapeles, violeta, 'Prompt para la IA', 'Copiarlo una vez en un chat nuevo (ChatGPT, Gemini, Claude…)', () => accion(() => abrirPromptIA(pantalla, editor))),
             entre,
             seccion('Contactos y lugares', 'Se arman solos con tus presupuestos. Al escribir el nombre o la dirección del cliente, te completan el resto.'),
-            tarjeta(Ic.grupo, violeta, 'Contactos frecuentes', '${editor.contactos.length} ${editor.contactos.length == 1 ? 'contacto' : 'contactos'}: teléfono, direcciones y sus presupuestos', () => accion(() => abrirContactos(pantalla, editor, alVerPresupuestos: alBuscar))),
-            tarjeta(Ic.pin, azul, 'Lugares frecuentes', '${editor.lugares.length} ${editor.lugares.length == 1 ? 'lugar' : 'lugares'}: calle, altura, link de Google Maps y quién está ahí', () => accion(() => abrirLugares(pantalla, editor, alVerPresupuestos: alBuscar))),
+            tarjeta(Ic.grupo, violeta, 'Contactos frecuentes', '${editor.contactos.length} ${editor.contactos.length == 1 ? 'contacto' : 'contactos'}: teléfono, direcciones y sus presupuestos', () => accion(() async {
+                  // (Serie JB: la MISMA ventana en todas las secciones, lib/serie/ventanas_frecuentes.dart)
+                  if (!VentanasFrecuentes.contactos(pantalla)) await abrirContactos(pantalla, editor, alVerPresupuestos: alBuscar);
+                })),
+            tarjeta(Ic.pin, azul, 'Lugares frecuentes', '${editor.lugares.length} ${editor.lugares.length == 1 ? 'lugar' : 'lugares'}: calle, altura, link de Google Maps y quién está ahí', () => accion(() async {
+                  if (!VentanasFrecuentes.lugares(pantalla)) await abrirLugares(pantalla, editor, alVerPresupuestos: alBuscar);
+                })),
             // Serie JB: la sincronización es una sola, en la pantalla general (lib/serie/sincro_serie.dart)
             if (sincro != null && serie == null) ...[
               entre,

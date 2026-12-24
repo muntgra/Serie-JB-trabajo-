@@ -117,18 +117,77 @@ class Direccion {
   Map<String, dynamic> toJson() => {'calle': calle, 'altura': altura, 'depto': depto, if (detalle.isNotEmpty) 'detalle': detalle};
 }
 
+// ── TÍTULO / PUESTO, NOMBRE Y APELLIDO (dic 2026) ─────────────────────────────────────────────
+//  Javier escribe el puesto primero, entre paréntesis: «(Encargado) Walter», «(Administrador)
+//  Bratter». El formulario ahora tiene tres campos (Título o puesto · Nombre · Apellido), pero el
+//  NOMBRE COMPLETO sigue siendo uno solo —«(Encargado) Walter Pérez»—, porque es lo que reconoce
+//  al contacto en toda Serie JB: las jornadas de Trabajo lo guardan así, Trabajo y el Calendario
+//  lo comparan por ese texto (lib/serie/frecuentes_serie.dart) y los respaldos viejos lo traen así.
+//  · El título se SACA del nombre (lo de entre paréntesis al principio; o al final, si alguien lo
+//    escribió «Walter (Encargado)»): no se guarda aparte, así nunca se contradicen.
+//  · El apellido SÍ se guarda aparte ([Contacto.apellido]): con «Juan Carlos Pérez» no hay forma
+//    de saber dónde termina el nombre. Si el nombre ya no termina con ese apellido (lo renombraron
+//    en otra sección), se toma como que no tiene.
+
+final _tituloAdelante = RegExp(r'^\s*\(([^()]{1,60})\)\s*');
+final _tituloAtras = RegExp(r'\s+\(([^()]{1,60})\)\s*$');
+
+/// «(Encargado) Walter Pérez» + apellido «Pérez» → (Encargado, Walter, Pérez).
+({String titulo, String nombre, String apellido}) partesNombre(String completo, {String apellido = ''}) {
+  var t = completo.trim().replaceAll(RegExp(r'\s+'), ' ');
+  var titulo = '';
+  final a = _tituloAdelante.firstMatch(t);
+  if (a != null) {
+    titulo = a.group(1)!.trim();
+    t = t.substring(a.end).trim();
+  } else {
+    final b = _tituloAtras.firstMatch(t);
+    if (b != null && b.start > 0) {
+      titulo = b.group(1)!.trim();
+      t = t.substring(0, b.start).trim();
+    }
+  }
+  final ap = apellido.trim();
+  if (ap.isNotEmpty && t.length > ap.length && t.toLowerCase().endsWith(' ${ap.toLowerCase()}')) {
+    return (titulo: titulo, nombre: t.substring(0, t.length - ap.length).trim(), apellido: t.substring(t.length - ap.length));
+  }
+  return (titulo: titulo, nombre: t, apellido: '');
+}
+
+/// (Encargado, Walter, Pérez) → «(Encargado) Walter Pérez». Sin título: «Walter Pérez».
+String componerNombre(String titulo, String nombre, String apellido) {
+  final ti = titulo.trim().replaceAll(RegExp(r'[()]'), '').trim();
+  return [if (ti.isNotEmpty) '($ti)', nombre.trim(), apellido.trim()].where((x) => x.isNotEmpty).join(' ').replaceAll(RegExp(r'\s+'), ' ');
+}
+
+/// El nombre sin el título: «(Encargado) Walter» → «Walter» (para ordenar A–Z y las iniciales).
+String nombreSinTitulo(String completo) {
+  final p = partesNombre(completo);
+  final n = p.nombre.trim();
+  return n.isEmpty ? completo.trim() : n;
+}
+
+/// Solo el título: «(Encargado) Walter» → «Encargado»; sin título, ''.
+String tituloDe(String completo) => partesNombre(completo).titulo;
+
 class Contacto {
-  Contacto({String? id, this.nombre = '', this.telefono = '', this.email = '', this.cuit = '', this.contacto = '', this.notas = '', List<Direccion>? direcciones, int? modificado})
+  Contacto({String? id, this.nombre = '', this.apellido = '', this.telefono = '', this.email = '', this.cuit = '', this.contacto = '', this.notas = '', List<Direccion>? direcciones, int? modificado})
       : id = id ?? idNuevo(),
         direcciones = direcciones ?? [],
         modificado = modificado ?? DateTime.now().millisecondsSinceEpoch;
-  String id, nombre, telefono, email, cuit, contacto, notas;
+  /// [nombre]: el nombre COMPLETO («(Encargado) Walter Pérez», ver arriba). [apellido]: cuál parte
+  /// del final es el apellido («Pérez»; vacío si no se cargó).
+  String id, nombre, apellido, telefono, email, cuit, contacto, notas;
+  ({String titulo, String nombre, String apellido}) get partes => partesNombre(nombre, apellido: apellido);
+  String get titulo => partes.titulo;
+  String get sinTitulo => nombreSinTitulo(nombre);
   final List<Direccion> direcciones;
   int modificado;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'nombre': nombre,
+        if (apellido.isNotEmpty) 'apellido': apellido,
         'telefono': telefono,
         'email': email,
         'cuit': cuit,
@@ -147,6 +206,7 @@ class Contacto {
     return Contacto(
       id: i is String && idValido.hasMatch(i) ? i : null,
       nombre: nombre,
+      apellido: _str(d['apellido'], 100).trim(),
       telefono: _str(d['telefono'], 100).trim(),
       email: _str(d['email'], 200).trim(),
       cuit: _str(d['cuit'], 100).trim(),

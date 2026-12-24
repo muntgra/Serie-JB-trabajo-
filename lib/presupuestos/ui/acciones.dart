@@ -33,6 +33,7 @@ import '../datos/editor.dart';
 import '../datos/pdf.dart';
 import '../datos/presupuesto.dart';
 import 'estilo.dart';
+import '../../serie/carpetas.dart';
 
 /// Tope de un respaldo (con miles de presupuestos sigue siendo mucho menos).
 const maxRespaldoBytes = 300 * 1024 * 1024;
@@ -119,9 +120,10 @@ Future<String?> guardarComo(BuildContext context, {required String nombre, requi
       return null;
     }
   }
+  // (cada tipo de archivo de Presupuestos recuerda su última carpeta: lib/serie/carpetas.dart)
   final loc = await pedirDondeGuardar(
     suggestedName: nombre,
-    initialDirectory: carpetaDescargas(),
+    initialDirectory: CarpetasRecordadas.deO('presupuestos.$extension', carpetaDescargas()),
     acceptedTypeGroups: [XTypeGroup(label: etiqueta, extensions: [extension])],
     confirmButtonText: 'Guardar',
   );
@@ -129,6 +131,7 @@ Future<String?> guardarComo(BuildContext context, {required String nombre, requi
   var ruta = loc.path;
   if (!ruta.toLowerCase().endsWith('.$extension')) ruta += '.$extension';
   _ultimaRuta = ruta;
+  CarpetasRecordadas.recordar('presupuestos.$extension', ruta);
   try {
     // (primero un .tmp y después se renombra encima: si se corta a la mitad o el disco se llena,
     // el respaldo anterior con el mismo nombre queda entero)
@@ -306,9 +309,10 @@ Future<void> importar(BuildContext context, Editor ed) async {
         ? const [XTypeGroup(label: 'Presupuestos (.json)', mimeTypes: ['application/json', 'text/json', 'text/plain', 'application/octet-stream'], extensions: ['json'])]
         : const [XTypeGroup(label: 'Presupuestos o respaldo (.json)', extensions: ['json'])],
     confirmButtonText: 'Importar',
-    initialDirectory: Platform.isAndroid ? null : carpetaDescargas(),
+    initialDirectory: Platform.isAndroid ? null : CarpetasRecordadas.deO('presupuestos.json', carpetaDescargas()),
   );
   if (fs.isEmpty || !context.mounted) return;
+  CarpetasRecordadas.recordar('presupuestos.json', fs.first.path);
   final l = Lectura();
   for (final f in fs.take(maxArchivosCarpeta)) {
     try {

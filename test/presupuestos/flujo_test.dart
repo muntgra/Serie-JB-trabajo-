@@ -286,14 +286,16 @@ void main() {
     await t.pumpAndSettle();
     // (el primero es el buscador, arriba; después el formulario del contacto nuevo)
     final campos = find.descendant(of: find.byType(MarcoVentana), matching: find.byType(TextField));
-    await t.enterText(campos.at(1), 'Persona Nueva');
-    await t.enterText(campos.at(2), '11 5555-0000');
+    // (nombre, apellido y título o puesto, cada uno en su campo; después el teléfono)
+    await t.enterText(campos.at(1), 'Persona');
+    await t.enterText(campos.at(2), 'Nueva');
+    await t.enterText(campos.at(4), '11 5555-0000');
     // (cada dirección es una ficha: detalle, calle, altura, depto y link de Maps)
-    await t.enterText(campos.at(6), 'Oficina');
-    await t.enterText(campos.at(7), 'Calle Nueva');
-    await t.enterText(campos.at(8), '50');
-    await t.enterText(campos.at(9), '3C');
-    await t.enterText(campos.at(10), 'https://maps.app.goo.gl/inventado');
+    await t.enterText(campos.at(8), 'Oficina');
+    await t.enterText(campos.at(9), 'Calle Nueva');
+    await t.enterText(campos.at(10), '50');
+    await t.enterText(campos.at(11), '3C');
+    await t.enterText(campos.at(12), 'https://maps.app.goo.gl/inventado');
     await t.pumpAndSettle();
     expect(find.textContaining('queda también en tus lugares frecuentes, con este link'), findsOneWidget);
     await t.ensureVisible(find.text('Guardar'));
@@ -301,6 +303,7 @@ void main() {
     await t.tap(find.text('Guardar'));
     await t.pumpAndSettle();
     final nueva = ed.contactos.firstWhere((c) => c.nombre == 'Persona Nueva');
+    expect(nueva.apellido, 'Nueva');
     expect(nueva.direcciones.single.texto, 'Calle Nueva 50 3C');
     expect(nueva.direcciones.single.detalle, 'Oficina');
     expect(ed.lugarDe('calle nueva', '50')?.link, 'https://maps.app.goo.gl/inventado', reason: 'la dirección nueva queda como lugar CON su link');

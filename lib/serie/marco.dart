@@ -85,6 +85,7 @@ import 'secciones.dart';
 import 'segundo_plano.dart';
 import 'sincro_serie.dart';
 import 'timbre.dart';
+import 'ventanas_frecuentes.dart';
 
 /// Canal con la parte nativa: «abrir» (una sección pedida desde afuera con la app abierta) e
 /// «inicial» (Android: con qué ícono se abrió la app).
@@ -252,6 +253,8 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     // (los avisos se crean PRIMERO: escuchan a las secciones para tirar su lista guardada, y eso
     // tiene que pasar antes que los «avisos al guardar» de abajo, que la vuelven a pedir)
     _avisos.hashCode;
+    // una sola ventana de Contactos y Lugares para todas las secciones (lib/serie/ventanas_frecuentes.dart)
+    VentanasFrecuentes.configurar(editor: widget.editor, registro: widget.registro, verTrabajos: _verTrabajos, verPresupuestos: _verPresupuestos);
     _armadas.add(nav.actual);
     nav.addListener(_cambioSeccion);
     np.navegacionActiva = () => nav.actual == Seccion.presupuestos;
@@ -320,6 +323,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
 
   @override
   void dispose() {
+    VentanasFrecuentes.olvidar();
     _paso.dispose();
     nav.removeListener(_cambioSeccion);
     _tHora?.cancel();
