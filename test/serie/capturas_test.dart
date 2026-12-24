@@ -182,8 +182,17 @@ void main() {
       await t.runAsync(() async {});
       Scrollable.ensureVisible(t.element(fila.first), alignment: 0.5);
       await asentar(t);
+      {
+        // (si algo se desbordó ANTES de abrir la ficha, que quede dicho dónde)
+        final e = t.takeException();
+        if (e != null) errores.add('Gastos $c antes de la ficha: ${e.toString().split('\n').where((l) => l.contains('overflowed') || l.contains('.dart:')).take(4).join(' | ')}');
+      }
       await t.tap(fila.first);
       await asentar(t);
+      {
+        final e = t.takeException();
+        if (e != null) errores.add('Gastos $c ficha: ${e.toString().split('\n').where((l) => l.contains('overflowed') || l.contains('.dart:')).take(4).join(' | ')}');
+      }
       if (find.textContaining('Detalle del').evaluate().isEmpty) errores.add('Gastos $c: tocar un movimiento no abrió la ficha');
       await foto(t, 'G05-$c-ficha');
       final maxi = find.byTooltip('Maximizar');
