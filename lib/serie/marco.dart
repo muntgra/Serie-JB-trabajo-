@@ -561,6 +561,9 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       if (c == null || widget.gastos.cats.isEmpty) return;
       cat = await showDialog<String>(
         context: c,
+        // (en el navegador de la sección a la vista: el de la app entera queda escondido adentro de la
+        //  pantalla general cuando se está en una sección, y la pregunta no se veía)
+        useRootNavigator: false,
         builder: (d) => SimpleDialog(
           title: Text('¿En qué categoría de Gastos van los gastos de «${a.perfil}»?'),
           children: [
@@ -688,6 +691,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
       if (c == null || widget.gastos.srcs.isEmpty) return;
       fuente = await showDialog<String>(
         context: c,
+        useRootNavigator: false,
         builder: (d) => SimpleDialog(
           title: Text('¿De qué fuente es el cobro de «${a.perfil}»?'),
           children: [
@@ -736,6 +740,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
         );
     final r = await showDialog<String>(
       context: c,
+      useRootNavigator: false,
       builder: (d) => SimpleDialog(
         title: Text('¿Cuándo te llegó el cobro de ${_plataSerie(a.falta)}?'),
         children: [
@@ -750,12 +755,13 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (r == 'jornada') return (a.fecha, finOk ? fin : '');
     final c2 = _ctxVentanas;
     if (c2 == null) return null;
-    final f = await showDatePicker(context: c2, initialDate: ahora, firstDate: DateTime(2000), lastDate: DateTime(2100, 12, 31), locale: const Locale('es', 'AR'));
+    final f = await showDatePicker(context: c2, useRootNavigator: false, initialDate: ahora, firstDate: DateTime(2000), lastDate: DateTime(2100, 12, 31), locale: const Locale('es', 'AR'));
     if (f == null || !mounted) return null;
     final c3 = _ctxVentanas;
     if (c3 == null) return null;
     final h = await showTimePicker(
       context: c3,
+      useRootNavigator: false,
       initialTime: TimeOfDay.fromDateTime(ahora),
       builder: (x, ch) => MediaQuery(data: MediaQuery.of(x).copyWith(alwaysUse24HourFormat: true), child: ch!),
     );
@@ -896,6 +902,7 @@ class SerieAppState extends State<SerieApp> with WindowListener, WidgetsBindingO
     if (c == null || !mounted) return;
     final si = await showDialog<bool>(
       context: c,
+      useRootNavigator: false,
       builder: (d) => AlertDialog(
         title: const Text('¿Conectar con la PC?'),
         content: Text('Se abrió un link para sincronizar este celular con «${SincroSerie.nombreDeLink(u)}». Conectá solo si es TU PC y acabás de escanear su QR: la PC conectada recibe todos los datos de Serie JB.'),

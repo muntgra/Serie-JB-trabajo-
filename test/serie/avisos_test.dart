@@ -418,6 +418,8 @@ void main() {
       final r = registroInventado();
       final g = gastosInventados();
       await t.pumpWidget(serieInventada(inicial: Seccion.trabajo, registro: r, gastos: g));
+      // (que termine la intro de Trabajo: está encima de las ventanas de la sección)
+      await t.pump(const Duration(seconds: 4));
       await asentar(t);
       expect(find.text('Cobro sin anotar en Gastos'), findsNothing, reason: 'lo que ya estaba no avisa al abrir');
       final h = DateTime.now();

@@ -140,6 +140,8 @@ void main() {
         ..year = 2026
         ..month = 12;
       await t.pumpWidget(serieInventada(inicial: Seccion.gastos, modo: 'light', gastos: g));
+      // (que termine la intro de la sección: un toque durante la intro solo la saltea)
+      await t.pump(const Duration(seconds: 5));
       await asentar(t);
       final c = pc ? 'pc' : 'cel';
       Future<void> instante(String nombre) => expectLater(find.byType(MaterialApp).first, matchesGoldenFile('../capturas/$nombre.png'));
@@ -173,7 +175,9 @@ void main() {
         errores.add('Gastos $c: no encontré el movimiento «${mov['t']}» en la lista');
         return;
       }
-      await t.ensureVisible(fila.first);
+      // (centrada: arriba queda tapada por el encabezado)
+      await t.runAsync(() async {});
+      Scrollable.ensureVisible(t.element(fila.first), alignment: 0.5);
       await asentar(t);
       await t.tap(fila.first);
       await asentar(t);
