@@ -15,6 +15,7 @@
 // =====================================================================================
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -159,15 +160,10 @@ const sombraMd = [BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Off
 const sombraLg = [BoxShadow(color: Color(0x1A000000), blurRadius: 15, offset: Offset(0, 10), spreadRadius: -3), BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 4), spreadRadius: -4)];
 const sombra2xl = [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, 25), spreadRadius: -12)];
 
-/// EFECTO VIDRIO (desenfoque de lo que queda detrás): APAGADO en todos lados (dic 2026), igual que
-/// en Presupuestos y en el Calendario. Es lo que más le cuesta a la placa de video: se recalcula en
-/// cada cuadro sobre todo lo que queda detrás (el encabezado al desplazar la lista, el fondo de
-/// cada ventana al abrirse), y con Serie JB abierta en la PC Javier notaba que Brave se trababa
-/// (no lo dejaba cerrar ni hacer nada) — lo mismo que pasó con Presupuestos JB y se arregló
-/// apagando esto en su 1.0.12. Los paneles y el encabezado usan el mismo color, apenas más
-/// opaco (como en el celular): se ven casi igual y no cargan la placa de video.
-/// NO volver a prenderlo en la PC sin probar Brave (o Chrome) abierto al mismo tiempo.
-final bool conDesenfoque = false;
+/// EFECTO VIDRIO (desenfoque de lo que queda detrás): solo en la PC. En el celular es lo que más
+/// cuesta dibujar (se recalcula en cada cuadro al desplazar), así que ahí los paneles y el
+/// encabezado usan el mismo color, apenas más opaco, sin desenfoque: se ven igual y van fluidos.
+final bool conDesenfoque = !Platform.isAndroid && !Platform.isIOS;
 
 /// Desenfoca lo de atrás en la PC; en el celular devuelve [child] tal cual.
 Widget vidrio({required double sigma, required Widget child}) =>
