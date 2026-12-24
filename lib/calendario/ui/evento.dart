@@ -44,8 +44,11 @@ String? numeroWhatsapp(String tel) {
   return '549$d';
 }
 
+/// (SEGURIDAD: el link guardado solo se usa si es una página web —http/https—. Puede venir del
+/// celular, de un respaldo importado o de «Pegar de la IA», y en Windows un link «file:» o de otro
+/// tipo podría abrir un programa. Si no es web, se busca la dirección en Google Maps.)
 String linkMapa(String calle, String altura, {String link = ''}) =>
-    link.trim().isNotEmpty ? link.trim() : 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent('$calle $altura, Buenos Aires, Argentina')}';
+    RegExp(r'^https?://', caseSensitive: false).hasMatch(link.trim()) ? link.trim() : 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent('$calle $altura, Buenos Aires, Argentina')}';
 
 // =====================================================================================
 //  VER

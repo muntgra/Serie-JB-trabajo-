@@ -23,6 +23,36 @@ std::wstring Ancho(const std::string& s) {
   ::MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
   return w;
 }
+
+// ── SIN ACCESIBILIDAD DE WINDOWS (dic 2026) ─────────────────────────────────────────────
+//  POR QUÉ: con Serie JB abierta (sobre todo en Presupuestos) a Javier se le trababan TODAS las
+//  ventanas de la PC (no podía maximizar ni cerrar nada, ni Brave) hasta salir de Serie JB, y
+//  Windows tenía guardados decenas de cierres forzados de las apps JB. La causa está en el motor
+//  de Flutter para Windows: cuando un programa de «UI Automation» (lectores de pantalla y muchas
+//  herramientas comunes que leen otras ventanas) le pregunta a la app qué muestra, Flutter arma
+//  su árbol de accesibilidad, y ese código tiene fallas conocidas y abiertas:
+//    · se cuelga varios segundos con textos de muchas líneas (flutter/flutter#196183): la hoja
+//      de Presupuestos y las descripciones largas son justo eso; mientras tanto el programa que
+//      preguntó también queda esperando, y si es parte de Windows se traba todo;
+//    · cierra la app de golpe (flutter/flutter#175041, #195399, #198684).
+//  QUÉ SE HACE: la ventana de Flutter (la hija, la que dibuja) NO contesta los pedidos de
+//  accesibilidad (WM_GETOBJECT para UI Automation y para MSAA): contesta Windows por ella, como
+//  con cualquier ventana sin contenido accesible. Así Flutter nunca arma ese árbol.
+//  QUÉ SE PIERDE: Narrador u otro lector de pantalla no puede leer el contenido de Serie JB en
+//  la PC (Javier no los usa). El celular no cambia. Si algún día se necesita, sacar este bloque
+//  SOLO cuando Flutter haya arreglado esas fallas, y probarlo con Presupuestos abierto.
+WNDPROC g_proc_vista = nullptr;
+constexpr LONG kUiaRootObjectId = -25;  // (de uiautomationcoreapi.h)
+
+LRESULT CALLBACK VistaSinAccesibilidad(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+  if (message == WM_GETOBJECT) {
+    const LONG pedido = static_cast<LONG>(lparam);
+    if (pedido == kUiaRootObjectId || pedido == static_cast<LONG>(OBJID_CLIENT)) {
+      return ::DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+  }
+  return ::CallWindowProcW(g_proc_vista, hwnd, message, wparam, lparam);
+}
 }  // namespace
 
 // true = no mostrar la ventana al arrancar (ver main.cpp: «--escondida» / «--salir»).
@@ -108,6 +138,11 @@ bool FlutterWindow::OnCreate() {
   msg_barra_creada_ = ::RegisterWindowMessageW(L"TaskbarCreated");
   PonerBandeja();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  // la ventana que dibuja no contesta pedidos de accesibilidad (ver VistaSinAccesibilidad)
+  if (HWND vista = flutter_controller_->view()->GetNativeWindow(); vista && !g_proc_vista) {
+    g_proc_vista = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
+        vista, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(VistaSinAccesibilidad)));
+  }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     if (!g_arrancar_escondida) this->Show();
